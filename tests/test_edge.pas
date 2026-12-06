@@ -14,6 +14,7 @@ function RunEdge: Integer;
 implementation
 
 uses
+  SysUtils,
   C900P.Cpu.K, C900P.Cpu, z8001_kit;
 
 procedure TestAddFlagBoundaries;
