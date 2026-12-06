@@ -791,6 +791,213 @@ begin
   C.Free;
 end;
 
+procedure FillTable(C: TCore);
+var
+  I: Integer;
+begin
+  for I := 0 to $FF do
+    C.Mem^[$030000 + I] := (I + 1) and $FF;
+end;
+
+procedure TestBlockLdi;
+var
+  C: TCore;
+begin
+  C := Fresh;
+  SegPair(C, 10, 3, $0100);
+  SegPair(C, 12, 3, $0200);
+  C.SetRw(3, 1);
+  C.WrW($030100, $7777);
+  Step1(C, [AsmWord('ZBB_ssN0_0001_0000_rrrr_ddN0_x000', 10, -1, -1, -1, -1, 0, -1, -1, -1, 0),
+            (3 shl 8) or (12 shl 4) or 8]);
+  Check('ldi move', C.RdW($030200) = $7777, Hex16(C.RdW($030200)));
+  Check('ldi count', C.Rw(3) = 0, Hex16(C.Rw(3)));
+  Check('ldi V', (C.Fcw and F_PV) <> 0, Hex16(C.Fcw));
+  Check('ldi src advance', C.Rw(11) = $0102, Hex16(C.Rw(11)));
+  Check('ldi dst advance', C.Rw(13) = $0202, Hex16(C.Rw(13)));
+  C.Free;
+end;
+
+procedure TestBlockLdir;
+var
+  C: TCore;
+  I: Integer;
+begin
+  C := Fresh;
+  SegPair(C, 10, 3, $0100);
+  SegPair(C, 12, 3, $0200);
+  C.SetRw(3, 3);
+  for I := 0 to 2 do
+    C.WrW($030100 + 2 * I, $A000 + I);
+  Load(C, [AsmWord('ZBB_ssN0_0001_0000_rrrr_ddN0_x000', 10, -1, -1, -1, -1, 0, -1, -1, -1, 0),
+           (3 shl 8) or (12 shl 4) or 0]);
+  C.Pc := 0;
+  for I := 1 to 3 do
+    Step(C);
+  Check('ldir moved', C.RdW($030204) = $A002, Hex16(C.RdW($030204)));
+  Check('ldir count', C.Rw(3) = 0, Hex16(C.Rw(3)));
+  C.Free;
+end;
+
+procedure TestBlockCp;
+var
+  C: TCore;
+begin
+  C := Fresh;
+  SegPair(C, 10, 3, $0100);
+  C.SetRw(3, 3);
+  C.SetRw(4, $33);
+  C.WrW($030100, $11);
+  C.WrW($030102, $22);
+  C.WrW($030104, $33);
+  Load(C, [AsmWord('ZBB_ssN0_0100_0000_rrrr_dddd_cccc', 10, -1, -1, -1, -1, 0, -1, -1, -1, 0),
+           (3 shl 8) or (4 shl 4) or 6]);
+  C.Pc := 0;
+  Step(C);
+  Step(C);
+  Step(C);
+  Check('cpir stops at match', C.Rw(3) = 0, Hex16(C.Rw(3)));
+  Check('cpir Z', (C.Fcw and F_Z) <> 0, Hex16(C.Fcw));
+  Check('cpir V', (C.Fcw and F_PV) <> 0, Hex16(C.Fcw));
+  C.Free;
+end;
+
+procedure TestTranslateTrib;
+var
+  C: TCore;
+begin
+  C := Fresh;
+  SegPair(C, 10, 3, $0100);
+  SegPair(C, 12, 3, $0000);
+  FillTable(C);
+  C.WrB($030100, $40);
+  C.SetRw(3, 1);
+  Step1(C, [AsmWord('ZB8_ddN0_0000_0000_rrrr_ssN0_0000', -1, 10, -1, -1, -1, 0, -1, -1, -1, 0),
+            (3 shl 8) or (12 shl 4) or 0]);
+  Check('trib translated', C.RdB($030100) = $41, Hex16(C.RdB($030100)));
+  Check('trib RH1', C.Rb(1) = $41, Hex16(C.Rb(1)));
+  Check('trib count', C.Rw(3) = 0, Hex16(C.Rw(3)));
+  Check('trib V', (C.Fcw and F_PV) <> 0, Hex16(C.Fcw));
+  Check('trib string advance', C.Rw(11) = $0101, Hex16(C.Rw(11)));
+  C.Free;
+end;
+
+procedure TestTranslateTrirb;
+var
+  C: TCore;
+  I: Integer;
+  AllOk: Boolean;
+begin
+  C := Fresh;
+  SegPair(C, 10, 3, $0100);
+  SegPair(C, 12, 3, $0000);
+  FillTable(C);
+  for I := 0 to 3 do
+    C.WrB($030100 + I, $40 + I);
+  C.SetRw(3, 4);
+  Load(C, [AsmWord('ZB8_ddN0_0100_0000_rrrr_ssN0_0000', -1, 10, -1, -1, -1, 0, -1, -1, -1, 0),
+           (3 shl 8) or (12 shl 4) | 0]);
+  C.Pc := 0;
+  for I := 1 to 4 do
+    Step(C);
+  AllOk := True;
+  for I := 0 to 3 do
+    if C.RdB($030100 + I) <> ($41 + I) then
+      AllOk := False;
+  Check('trirb translated all', AllOk, '');
+  Check('trirb RH1 = last', C.Rb(1) = $44, Hex16(C.Rb(1)));
+  Check('trirb count', C.Rw(3) = 0, Hex16(C.Rw(3)));
+  C.Free;
+end;
+
+procedure TestTranslateTrdb;
+var
+  C: TCore;
+begin
+  C := Fresh;
+  SegPair(C, 10, 3, $0104);
+  SegPair(C, 12, 3, $0000);
+  FillTable(C);
+  C.WrB($030104, $50);
+  C.SetRw(3, 1);
+  Step1(C, [AsmWord('ZB8_ddN0_1000_0000_rrrr_ssN0_0000', -1, 10, -1, -1, -1, 0, -1, -1, -1, 0),
+            (3 shl 8) or (12 shl 4) or 0]);
+  Check('trdb translated', C.RdB($030104) = $51, Hex16(C.RdB($030104)));
+  Check('trdb string down', C.Rw(11) = $0103, Hex16(C.Rw(11)));
+  C.Free;
+end;
+
+procedure TestTranslateTrtib;
+var
+  C: TCore;
+begin
+  C := Fresh;
+  SegPair(C, 10, 3, $0100);
+  SegPair(C, 12, 3, $0000);
+  C.Mem^[$030000 + $40] := 0;
+  C.Mem^[$030000 + $41] := $99;
+  C.WrB($030100, $40);
+  C.SetRw(3, 1);
+  C.Fcw := C.Fcw and not F_Z;
+  Step1(C, [AsmWord('ZB8_ddN0_0010_0000_rrrr_ssN0_0000', -1, 10, -1, -1, -1, 0, -1, -1, -1, 0),
+            (3 shl 8) or (12 shl 4) or 0]);
+  Check('trtib no writeback', C.RdB($030100) = $40, Hex16(C.RdB($030100)));
+  Check('trtib Z set on zero xlt', (C.Fcw and F_Z) <> 0, Hex16(C.Fcw));
+  Check('trtib RH1', C.Rb(1) = 0, Hex16(C.Rb(1)));
+  C.WrB($030101, $41);
+  C.SetRw(3, 1);
+  Step1(C, [AsmWord('ZB8_ddN0_0010_0000_rrrr_ssN0_0000', -1, 10, -1, -1, -1, 0, -1, -1, -1, 0),
+            (3 shl 8) or (12 shl 4) or 0]);
+  Check('trtib Z cleared on nonzero xlt', (C.Fcw and F_Z) = 0, Hex16(C.Fcw));
+  Check('trtib RH1 nonzero', C.Rb(1) = $99, Hex16(C.Rb(1)));
+  C.Free;
+end;
+
+procedure TestTranslateTrtirb;
+var
+  C: TCore;
+begin
+  C := Fresh;
+  SegPair(C, 10, 3, $0100);
+  SegPair(C, 12, 3, $0000);
+  C.Mem^[$030000 + $40] := 0;
+  C.Mem^[$030000 + $41] := $99;
+  C.WrB($030100, $40);
+  C.WrB($030101, $41);
+  C.WrB($030102, $41);
+  C.SetRw(3, 5);
+  Load(C, [AsmWord('ZB8_ddN0_0110_0000_rrrr_ssN0_1110', -1, 10, -1, -1, -1, 0, -1, -1, -1, 0),
+           (3 shl 8) or (12 shl 4) or $E]);
+  C.Pc := 0;
+  Step(C);
+  Check('trtirb repeats on zero xlt', C.Pc = 0, IntToHex(C.Pc, 4));
+  Check('trtirb count 4', C.Rw(3) = 4, Hex16(C.Rw(3)));
+  Step(C);
+  Check('trtirb stops on nonzero xlt', C.Pc = 4, IntToHex(C.Pc, 4));
+  Check('trtirb count 3', C.Rw(3) = 3, Hex16(C.Rw(3)));
+  Check('trtirb Z clear', (C.Fcw and F_Z) = 0, Hex16(C.Fcw));
+  Check('trtirb V clear (count remains)', (C.Fcw and F_PV) = 0, Hex16(C.Fcw));
+  C.Free;
+end;
+
+procedure TestTranslateTrtdb;
+var
+  C: TCore;
+begin
+  C := Fresh;
+  SegPair(C, 10, 3, $0104);
+  SegPair(C, 12, 3, $0000);
+  C.Mem^[$030000 + $40] := $99;
+  C.WrB($030104, $40);
+  C.SetRw(3, 1);
+  Step1(C, [AsmWord('ZB8_ddN0_1010_0000_rrrr_ssN0_0000', -1, 10, -1, -1, -1, 0, -1, -1, -1, 0),
+            (3 shl 8) or (12 shl 4) or 0]);
+  Check('trtdb no writeback', C.RdB($030104) = $40, Hex16(C.RdB($030104)));
+  Check('trtdb RH1', C.Rb(1) = $99, Hex16(C.Rb(1)));
+  Check('trtdb string down', C.Rw(11) = $0103, Hex16(C.Rw(11)));
+  C.Free;
+end;
+
 function RunConformance: Integer;
 begin
   PassCount := 0;
@@ -823,6 +1030,15 @@ begin
   TestDjnz;
   TestJpCallRet;
   TestCalr;
+  TestBlockLdi;
+  TestBlockLdir;
+  TestBlockCp;
+  TestTranslateTrib;
+  TestTranslateTrirb;
+  TestTranslateTrdb;
+  TestTranslateTrtib;
+  TestTranslateTrtirb;
+  TestTranslateTrtdb;
   WriteLn('conformance: ', PassCount, ' pass, ', FailCount,
     ' fail, 0 skipped  (M1 subset; gate: 129 pass, identical to Python @ 0c58b81)');
   if FailCount > 0 then

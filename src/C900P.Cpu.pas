@@ -141,6 +141,38 @@ begin
     mnNop: OpNop(C, Op, OpFormIdx[Op]);
     mnSc: OpSc(C, Op, OpFormIdx[Op]);
     mnBpt: OpBpt(C, Op, OpFormIdx[Op]);
+    mnLdi: OpLdi(C, Op, OpFormIdx[Op]);
+    mnLdir: OpLdir(C, Op, OpFormIdx[Op]);
+    mnLdd: OpLdd(C, Op, OpFormIdx[Op]);
+    mnLddr: OpLddr(C, Op, OpFormIdx[Op]);
+    mnLdib: OpLdib(C, Op, OpFormIdx[Op]);
+    mnLdirb: OpLdirb(C, Op, OpFormIdx[Op]);
+    mnLddb: OpLddb(C, Op, OpFormIdx[Op]);
+    mnLddrb: OpLddrb(C, Op, OpFormIdx[Op]);
+    mnCpi: OpCpi(C, Op, OpFormIdx[Op]);
+    mnCpir: OpCpir(C, Op, OpFormIdx[Op]);
+    mnCpd: OpCpd(C, Op, OpFormIdx[Op]);
+    mnCpdr: OpCpdr(C, Op, OpFormIdx[Op]);
+    mnCpib: OpCpib(C, Op, OpFormIdx[Op]);
+    mnCpirb: OpCpirb(C, Op, OpFormIdx[Op]);
+    mnCpdb: OpCpdb(C, Op, OpFormIdx[Op]);
+    mnCpdrb: OpCpdrb(C, Op, OpFormIdx[Op]);
+    mnCpsi: OpCpsi(C, Op, OpFormIdx[Op]);
+    mnCpsir: OpCpsir(C, Op, OpFormIdx[Op]);
+    mnCpsd: OpCpsd(C, Op, OpFormIdx[Op]);
+    mnCpsdr: OpCpsdr(C, Op, OpFormIdx[Op]);
+    mnCpsib: OpCpsib(C, Op, OpFormIdx[Op]);
+    mnCpsirb: OpCpsirb(C, Op, OpFormIdx[Op]);
+    mnCpsdb: OpCpsdb(C, Op, OpFormIdx[Op]);
+    mnCpsdrb: OpCpsdrb(C, Op, OpFormIdx[Op]);
+    mnTrib: OpTrib(C, Op, OpFormIdx[Op]);
+    mnTrirb: OpTrirb(C, Op, OpFormIdx[Op]);
+    mnTrdb: OpTrdb(C, Op, OpFormIdx[Op]);
+    mnTrdrb: OpTrdrb(C, Op, OpFormIdx[Op]);
+    mnTrtib: OpTrtib(C, Op, OpFormIdx[Op]);
+    mnTrtirb: OpTrtirb(C, Op, OpFormIdx[Op]);
+    mnTrtdb: OpTrtdb(C, Op, OpFormIdx[Op]);
+    mnTrtdrb: OpTrtdrb(C, Op, OpFormIdx[Op]);
   else
     raise EMachineError.CreateFmt(
       'unimplemented family %d at %06x (op %04x)',

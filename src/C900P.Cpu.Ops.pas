@@ -118,6 +118,38 @@ procedure OpHalt(C: TCore; Op: Word; FormIdx: Word);
 procedure OpNop(C: TCore; Op: Word; FormIdx: Word);
 procedure OpSc(C: TCore; Op: Word; FormIdx: Word);
 procedure OpBpt(C: TCore; Op: Word; FormIdx: Word);
+procedure OpLdi(C: TCore; Op: Word; FormIdx: Word);
+procedure OpLdir(C: TCore; Op: Word; FormIdx: Word);
+procedure OpLdd(C: TCore; Op: Word; FormIdx: Word);
+procedure OpLddr(C: TCore; Op: Word; FormIdx: Word);
+procedure OpLdib(C: TCore; Op: Word; FormIdx: Word);
+procedure OpLdirb(C: TCore; Op: Word; FormIdx: Word);
+procedure OpLddb(C: TCore; Op: Word; FormIdx: Word);
+procedure OpLddrb(C: TCore; Op: Word; FormIdx: Word);
+procedure OpCpi(C: TCore; Op: Word; FormIdx: Word);
+procedure OpCpir(C: TCore; Op: Word; FormIdx: Word);
+procedure OpCpd(C: TCore; Op: Word; FormIdx: Word);
+procedure OpCpdr(C: TCore; Op: Word; FormIdx: Word);
+procedure OpCpib(C: TCore; Op: Word; FormIdx: Word);
+procedure OpCpirb(C: TCore; Op: Word; FormIdx: Word);
+procedure OpCpdb(C: TCore; Op: Word; FormIdx: Word);
+procedure OpCpdrb(C: TCore; Op: Word; FormIdx: Word);
+procedure OpCpsi(C: TCore; Op: Word; FormIdx: Word);
+procedure OpCpsir(C: TCore; Op: Word; FormIdx: Word);
+procedure OpCpsd(C: TCore; Op: Word; FormIdx: Word);
+procedure OpCpsdr(C: TCore; Op: Word; FormIdx: Word);
+procedure OpCpsib(C: TCore; Op: Word; FormIdx: Word);
+procedure OpCpsirb(C: TCore; Op: Word; FormIdx: Word);
+procedure OpCpsdb(C: TCore; Op: Word; FormIdx: Word);
+procedure OpCpsdrb(C: TCore; Op: Word; FormIdx: Word);
+procedure OpTrib(C: TCore; Op: Word; FormIdx: Word);
+procedure OpTrirb(C: TCore; Op: Word; FormIdx: Word);
+procedure OpTrdb(C: TCore; Op: Word; FormIdx: Word);
+procedure OpTrdrb(C: TCore; Op: Word; FormIdx: Word);
+procedure OpTrtib(C: TCore; Op: Word; FormIdx: Word);
+procedure OpTrtirb(C: TCore; Op: Word; FormIdx: Word);
+procedure OpTrtdb(C: TCore; Op: Word; FormIdx: Word);
+procedure OpTrtdrb(C: TCore; Op: Word; FormIdx: Word);
 
 implementation
 
@@ -1635,5 +1667,290 @@ procedure OpBpt(C: TCore; Op: Word; FormIdx: Word);
 begin
   C.TrapReq := TRAP_BREAKPOINT;
 end;
+
+{ ======================================================== block }
+
+procedure BlockMove(C: TCore; Op: Word; FormIdx: Word; Down: Boolean; Sz: TSize);
+var
+  W2, SrcReg, Cnt, DstReg, Cc, Step, Sa, Da, NewCnt: LongWord;
+begin
+  W2 := C.FetchW;
+  SrcReg := (Op shr 4) and 15;
+  Cnt := (W2 shr 8) and 15;
+  DstReg := (W2 shr 4) and 15;
+  Cc := W2 and 15;
+  if Sz = szB then
+    Step := 1
+  else
+    Step := 2;
+  Sa := C.AddrFromReg(SrcReg);
+  Da := C.AddrFromReg(DstReg);
+  if Sz = szB then
+    C.WrB(Da, C.RdB(Sa))
+  else
+    C.WrW(Da, C.RdW(Sa));
+  if Down then
+    Step := LongWord(-Integer(Step));
+  C.AddToAddrReg(SrcReg, Step);
+  C.AddToAddrReg(DstReg, Step);
+  NewCnt := (LongWord(C.Rw(Cnt)) - 1) and $FFFF;
+  C.SetRw(Cnt, NewCnt);
+  if NewCnt <> 0 then
+  begin
+    C.Fcw := C.Fcw and not F_PV;
+    if (Cc and 8) = 0 then
+      C.Advance(LongWord(-4));
+  end
+  else
+    C.Fcw := C.Fcw or F_PV;
+end;
+
+procedure BlockCp(C: TCore; Op: Word; FormIdx: Word; Down, Repeat: Boolean; Sz: TSize);
+var
+  W2, SrcReg, Cnt, Dst, Cc, Step, Sa, NewCnt: LongWord;
+begin
+  W2 := C.FetchW;
+  SrcReg := (Op shr 4) and 15;
+  Cnt := (W2 shr 8) and 15;
+  Dst := (W2 shr 4) and 15;
+  Cc := W2 and 15;
+  if Sz = szB then
+    Step := 1
+  else
+    Step := 2;
+  Sa := C.AddrFromReg(SrcReg);
+  if Sz = szB then
+    C.KSub(C.Rb(Dst), C.RdB(Sa), $FF, 8, False)
+  else
+    C.KSub(C.Rw(Dst), C.RdW(Sa), $FFFF, 16, False);
+  if C.Cc(Cc) then
+    C.Fcw := C.Fcw or F_Z
+  else
+    C.Fcw := C.Fcw and not F_Z;
+  if Down then
+    Step := LongWord(-Integer(Step));
+  C.AddToAddrReg(SrcReg, Step);
+  NewCnt := (LongWord(C.Rw(Cnt)) - 1) and $FFFF;
+  C.SetRw(Cnt, NewCnt);
+  if NewCnt <> 0 then
+  begin
+    C.Fcw := C.Fcw and not F_PV;
+    if Repeat and ((C.Fcw and F_Z) = 0) then
+      C.Advance(LongWord(-4));
+  end
+  else
+    C.Fcw := C.Fcw or F_PV;
+end;
+
+procedure BlockString(C: TCore; Op: Word; FormIdx: Word; Down, Repeat: Boolean; Sz: TSize);
+var
+  W2, SrcReg, Cnt, DstReg, Cc, Step, Sa, Da, NewCnt: LongWord;
+begin
+  W2 := C.FetchW;
+  SrcReg := (Op shr 4) and 15;
+  Cnt := (W2 shr 8) and 15;
+  DstReg := (W2 shr 4) and 15;
+  Cc := W2 and 15;
+  if Sz = szB then
+    Step := 1
+  else
+    Step := 2;
+  Sa := C.AddrFromReg(SrcReg);
+  Da := C.AddrFromReg(DstReg);
+  if Sz = szB then
+    C.KSub(C.RdB(Da), C.RdB(Sa), $FF, 8, False)
+  else
+    C.KSub(C.RdW(Da), C.RdW(Sa), $FFFF, 16, False);
+  if C.Cc(Cc) then
+    C.Fcw := C.Fcw or F_Z
+  else
+    C.Fcw := C.Fcw and not F_Z;
+  if Down then
+    Step := LongWord(-Integer(Step));
+  C.AddToAddrReg(SrcReg, Step);
+  C.AddToAddrReg(DstReg, Step);
+  NewCnt := (LongWord(C.Rw(Cnt)) - 1) and $FFFF;
+  C.SetRw(Cnt, NewCnt);
+  if NewCnt <> 0 then
+  begin
+    C.Fcw := C.Fcw and not F_PV;
+    if Repeat and ((C.Fcw and F_Z) = 0) then
+      C.Advance(LongWord(-4));
+  end
+  else
+    C.Fcw := C.Fcw or F_PV;
+end;
+
+procedure TrInplace(C: TCore; Op: Word; Down, Repeat: Boolean);
+var
+  W2, DstReg, Cnt, Tbl, Da, Xlt, NewCnt: LongWord;
+begin
+  W2 := C.FetchW;
+  DstReg := (Op shr 4) and 15;
+  Cnt := (W2 shr 8) and 15;
+  Tbl := (W2 shr 4) and 15;
+  Da := C.AddrFromReg(DstReg);
+  Xlt := C.RdB(TCore.AddrAdd(C.AddrFromReg(Tbl), C.RdB(Da)));
+  C.WrB(Da, Xlt);
+  C.SetRb(1, Xlt);
+  if Down then
+    C.SubFromAddrReg(DstReg, 1)
+  else
+    C.AddToAddrReg(DstReg, 1);
+  NewCnt := (LongWord(C.Rw(Cnt)) - 1) and $FFFF;
+  C.SetRw(Cnt, NewCnt);
+  if NewCnt <> 0 then
+  begin
+    C.Fcw := C.Fcw and not F_PV;
+    if Repeat then
+      C.Advance(LongWord(-4));
+  end
+  else
+    C.Fcw := C.Fcw or F_PV;
+end;
+
+procedure TrTest(C: TCore; Op: Word; Down, Repeat: Boolean);
+var
+  W2, DstReg, Cnt, Tbl, Da, Xlt, NewCnt: LongWord;
+begin
+  W2 := C.FetchW;
+  DstReg := (Op shr 4) and 15;
+  Cnt := (W2 shr 8) and 15;
+  Tbl := (W2 shr 4) and 15;
+  Da := C.AddrFromReg(DstReg);
+  Xlt := C.RdB(TCore.AddrAdd(C.AddrFromReg(Tbl), C.RdB(Da)));
+  if Xlt <> 0 then
+    C.Fcw := C.Fcw and not F_Z
+  else
+    C.Fcw := C.Fcw or F_Z;
+  C.SetRb(1, Xlt);
+  if Down then
+    C.SubFromAddrReg(DstReg, 1)
+  else
+    C.AddToAddrReg(DstReg, 1);
+  NewCnt := (LongWord(C.Rw(Cnt)) - 1) and $FFFF;
+  C.SetRw(Cnt, NewCnt);
+  if NewCnt <> 0 then
+  begin
+    C.Fcw := C.Fcw and not F_PV;
+    if Repeat and (Xlt = 0) then
+      C.Advance(LongWord(-4));
+  end
+  else
+    C.Fcw := C.Fcw or F_PV;
+end;
+
+function BlockSz(const Handler: string): TSize;
+begin
+  if (Length(Handler) >= 3) and (Handler[3] = 'A') then
+    Result := szB
+  else
+    Result := szW;
+end;
+
+procedure OpLdi(C: TCore; Op: Word; FormIdx: Word);
+var F: TFormRec;
+begin
+  F := FormOf(FormIdx);
+  BlockMove(C, Op, FormIdx, Pos('_1001_', F.Handler) > 0, BlockSz(F.Handler));
+end;
+
+procedure OpLdir(C: TCore; Op: Word; FormIdx: Word);
+var F: TFormRec;
+begin
+  F := FormOf(FormIdx);
+  BlockMove(C, Op, FormIdx, Pos('_1001_', F.Handler) > 0, BlockSz(F.Handler));
+end;
+
+procedure OpLdd(C: TCore; Op: Word; FormIdx: Word);
+var F: TFormRec;
+begin
+  F := FormOf(FormIdx);
+  BlockMove(C, Op, FormIdx, Pos('_1001_', F.Handler) > 0, BlockSz(F.Handler));
+end;
+
+procedure OpLddr(C: TCore; Op: Word; FormIdx: Word);
+var F: TFormRec;
+begin
+  F := FormOf(FormIdx);
+  BlockMove(C, Op, FormIdx, Pos('_1001_', F.Handler) > 0, BlockSz(F.Handler));
+end;
+
+procedure OpLdib(C: TCore; Op: Word; FormIdx: Word); begin OpLdi(C, Op, FormIdx); end;
+procedure OpLdirb(C: TCore; Op: Word; FormIdx: Word); begin OpLdir(C, Op, FormIdx); end;
+procedure OpLddb(C: TCore; Op: Word; FormIdx: Word); begin OpLdd(C, Op, FormIdx); end;
+procedure OpLddrb(C: TCore; Op: Word; FormIdx: Word); begin OpLddr(C, Op, FormIdx); end;
+
+procedure OpCpi(C: TCore; Op: Word; FormIdx: Word);
+var F: TFormRec;
+begin
+  F := FormOf(FormIdx);
+  BlockCp(C, Op, FormIdx,
+          (Pos('_1000_', F.Handler) > 0) or (Pos('_1100_', F.Handler) > 0),
+          (Pos('_0100_', F.Handler) > 0) or (Pos('_1100_', F.Handler) > 0),
+          BlockSz(F.Handler));
+end;
+
+procedure OpCpir(C: TCore; Op: Word; FormIdx: Word); begin OpCpi(C, Op, FormIdx); end;
+procedure OpCpd(C: TCore; Op: Word; FormIdx: Word); begin OpCpi(C, Op, FormIdx); end;
+procedure OpCpdr(C: TCore; Op: Word; FormIdx: Word); begin OpCpi(C, Op, FormIdx); end;
+procedure OpCpib(C: TCore; Op: Word; FormIdx: Word); begin OpCpi(C, Op, FormIdx); end;
+procedure OpCpirb(C: TCore; Op: Word; FormIdx: Word); begin OpCpi(C, Op, FormIdx); end;
+procedure OpCpdb(C: TCore; Op: Word; FormIdx: Word); begin OpCpi(C, Op, FormIdx); end;
+procedure OpCpdrb(C: TCore; Op: Word; FormIdx: Word); begin OpCpi(C, Op, FormIdx); end;
+
+procedure OpCpsi(C: TCore; Op: Word; FormIdx: Word);
+var F: TFormRec;
+begin
+  F := FormOf(FormIdx);
+  BlockString(C, Op, FormIdx,
+              (Pos('_1010_', F.Handler) > 0) or (Pos('_1110_', F.Handler) > 0),
+              (Pos('_0110_', F.Handler) > 0) or (Pos('_1110_', F.Handler) > 0),
+              BlockSz(F.Handler));
+end;
+
+procedure OpCpsir(C: TCore; Op: Word; FormIdx: Word); begin OpCpsi(C, Op, FormIdx); end;
+procedure OpCpsd(C: TCore; Op: Word; FormIdx: Word); begin OpCpsi(C, Op, FormIdx); end;
+procedure OpCpsdr(C: TCore; Op: Word; FormIdx: Word); begin OpCpsi(C, Op, FormIdx); end;
+procedure OpCpsib(C: TCore; Op: Word; FormIdx: Word); begin OpCpsi(C, Op, FormIdx); end;
+procedure OpCpsirb(C: TCore; Op: Word; FormIdx: Word); begin OpCpsi(C, Op, FormIdx); end;
+procedure OpCpsdb(C: TCore; Op: Word; FormIdx: Word); begin OpCpsi(C, Op, FormIdx); end;
+procedure OpCpsdrb(C: TCore; Op: Word; FormIdx: Word); begin OpCpsi(C, Op, FormIdx); end;
+
+procedure OpTrib(C: TCore; Op: Word; FormIdx: Word);
+var F: TFormRec;
+begin
+  F := FormOf(FormIdx);
+  TrInplace(C, Op, (Pos('_1000_', F.Handler) > 0) or (Pos('_1100_', F.Handler) > 0),
+            (Pos('_0100_', F.Handler) > 0) or (Pos('_1100_', F.Handler) > 0));
+end;
+
+procedure OpTrirb(C: TCore; Op: Word; FormIdx: Word);
+var F: TFormRec;
+begin
+  F := FormOf(FormIdx);
+  TrInplace(C, Op, Pos('_1100_', F.Handler) > 0, True);
+end;
+
+procedure OpTrdb(C: TCore; Op: Word; FormIdx: Word); begin OpTrib(C, Op, FormIdx); end;
+procedure OpTrdrb(C: TCore; Op: Word; FormIdx: Word); begin OpTrirb(C, Op, FormIdx); end;
+
+procedure OpTrtib(C: TCore; Op: Word; FormIdx: Word);
+var F: TFormRec;
+begin
+  F := FormOf(FormIdx);
+  TrTest(C, Op, (Pos('_1010_', F.Handler) > 0) or (Pos('_1110_', F.Handler) > 0),
+         (Pos('_0110_', F.Handler) > 0) or (Pos('_1110_', F.Handler) > 0));
+end;
+
+procedure OpTrtirb(C: TCore; Op: Word; FormIdx: Word);
+var F: TFormRec;
+begin
+  F := FormOf(FormIdx);
+  TrTest(C, Op, Pos('_1110_', F.Handler) > 0, True);
+end;
+
+procedure OpTrtdb(C: TCore; Op: Word; FormIdx: Word); begin OpTrtib(C, Op, FormIdx); end;
+procedure OpTrtdrb(C: TCore; Op: Word; FormIdx: Word); begin OpTrtirb(C, Op, FormIdx); end;
 
 end.
