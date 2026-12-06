@@ -80,6 +80,32 @@ procedure OpPush(C: TCore; Op: Word; FormIdx: Word);
 procedure OpPushl(C: TCore; Op: Word; FormIdx: Word);
 procedure OpPop(C: TCore; Op: Word; FormIdx: Word);
 procedure OpPopl(C: TCore; Op: Word; FormIdx: Word);
+procedure OpMult(C: TCore; Op: Word; FormIdx: Word);
+procedure OpMultl(C: TCore; Op: Word; FormIdx: Word);
+procedure OpDiv(C: TCore; Op: Word; FormIdx: Word);
+procedure OpDivl(C: TCore; Op: Word; FormIdx: Word);
+procedure OpSllb(C: TCore; Op: Word; FormIdx: Word);
+procedure OpSlab(C: TCore; Op: Word; FormIdx: Word);
+procedure OpSll(C: TCore; Op: Word; FormIdx: Word);
+procedure OpSla(C: TCore; Op: Word; FormIdx: Word);
+procedure OpSlll(C: TCore; Op: Word; FormIdx: Word);
+procedure OpSlal(C: TCore; Op: Word; FormIdx: Word);
+procedure OpSdab(C: TCore; Op: Word; FormIdx: Word);
+procedure OpSdlb(C: TCore; Op: Word; FormIdx: Word);
+procedure OpSda(C: TCore; Op: Word; FormIdx: Word);
+procedure OpSdl(C: TCore; Op: Word; FormIdx: Word);
+procedure OpSdal(C: TCore; Op: Word; FormIdx: Word);
+procedure OpSdll(C: TCore; Op: Word; FormIdx: Word);
+procedure OpRlb(C: TCore; Op: Word; FormIdx: Word);
+procedure OpRl(C: TCore; Op: Word; FormIdx: Word);
+procedure OpRlcb(C: TCore; Op: Word; FormIdx: Word);
+procedure OpRlc(C: TCore; Op: Word; FormIdx: Word);
+procedure OpRrb(C: TCore; Op: Word; FormIdx: Word);
+procedure OpRr(C: TCore; Op: Word; FormIdx: Word);
+procedure OpRrcb(C: TCore; Op: Word; FormIdx: Word);
+procedure OpRrc(C: TCore; Op: Word; FormIdx: Word);
+procedure OpRldb(C: TCore; Op: Word; FormIdx: Word);
+procedure OpRrdb(C: TCore; Op: Word; FormIdx: Word);
 
 implementation
 
@@ -1073,6 +1099,383 @@ begin
     C.WrL(C.AddrFromReg(NibOf(Words, F.DPos)), Val)
   else
     C.SetRl(NibOf(Words, F.DPos), Val);
+end;
+
+{ ======================================================== mult/div }
+
+procedure OpMult(C: TCore; Op: Word; FormIdx: Word);
+var
+  F: TFormRec;
+  Words: TWords;
+  Src, Addr: LongWord;
+  IsMem: Boolean;
+  Dst: Byte;
+  Res: Int64;
+  ZsRes: LongWord;
+begin
+  F := FormOf(FormIdx);
+  Words.W[0] := Op; Words.N := 1;
+  FetchWords(C, F, Words);
+  Src := SrcValue(C, F, Words, szW, Addr, IsMem);
+  Dst := NibOf(Words, F.DPos);
+  { MAME MULTW: long register truncated to its low word, signed multiply }
+  Res := Int64(SmallInt(C.Rl(Dst) and $FFFF)) * Int64(SmallInt(Src));
+  C.SetRl(Dst, LongWord(Res) and $FFFFFFFF);
+  C.Fcw := C.Fcw and not (F_C or F_Z or F_S or F_PV);
+  ZsRes := LongWord(Res) and $FFFFFFFF;
+  C.Zs(ZsRes, 32, $FFFFFFFF);
+  if (Res < -$8000) or (Res >= $8000) then
+    C.Fcw := C.Fcw or F_C;
+end;
+
+procedure Zs64(C: TCore; var Res: QWord; Bits: Integer; Mask: QWord);
+begin
+  Res := Res and Mask;
+  if Res = 0 then
+    C.Fcw := C.Fcw or F_Z
+  else if (Res and (QWord(1) shl (Bits - 1))) <> 0 then
+    C.Fcw := C.Fcw or F_S;
+end;
+
+procedure OpMultl(C: TCore; Op: Word; FormIdx: Word);
+var
+  F: TFormRec;
+  Words: TWords;
+  Src, Addr: LongWord;
+  IsMem: Boolean;
+  Dst: Byte;
+  Res: Int64;
+  ZsRes: QWord;
+begin
+  F := FormOf(FormIdx);
+  Words.W[0] := Op; Words.N := 1;
+  FetchWords(C, F, Words);
+  Src := SrcValue(C, F, Words, szL, Addr, IsMem);
+  Dst := NibOf(Words, F.DPos);
+  { MAME MULTL: quad truncated to low long, signed 64-bit multiply }
+  Res := Int64(C.Rq(Dst) and $FFFFFFFF) * Int64(Src and $FFFFFFFF);
+  C.SetRq(Dst, QWord(Res));
+  C.Fcw := C.Fcw and not (F_C or F_Z or F_S or F_PV);
+  ZsRes := QWord(Res);
+  Zs64(C, ZsRes, 64, QWord($FFFFFFFFFFFFFFFF));
+  if (Res < -$80000000) or (Res >= $80000000) then
+    C.Fcw := C.Fcw or F_C;
+end;
+
+procedure DivGeneric(C: TCore; Dest, Val: Int64; Bits: Integer;
+  SetRes: Integer; Dst: Byte);
+var
+  QSign: Boolean;
+  Q, Rem, Lim, Half: Int64;
+  Mask: LongWord;
+  ZsRes: LongWord;
+begin
+  C.Fcw := C.Fcw and not (F_C or F_Z or F_S or F_PV);
+  if Val = 0 then
+  begin
+    C.Fcw := C.Fcw or F_Z or F_PV;
+    Exit;
+  end;
+  QSign := (Dest < 0) <> (Val < 0);
+  Q := Abs(Dest) div Abs(Val);
+  Rem := Abs(Dest) mod Abs(Val);
+  if QSign then
+    Q := -Q;
+  if Dest < 0 then
+    Rem := -Rem;
+  Lim := (Int64(1) shl (Bits - 1)) - 1;
+  Mask := LongWord((Int64(1) shl Bits) - 1);
+  if (Q < -(Int64(1) shl (Bits - 1))) or (Q > Lim) then
+  begin
+    C.Fcw := C.Fcw or F_PV;
+    Half := Q shr 1;
+    if (-(Int64(1) shl (Bits - 1)) <= Half) and (Half <= Lim) then
+    begin
+      if Q < 0 then
+        C.Fcw := C.Fcw or F_S;
+      C.Fcw := C.Fcw or F_C;
+    end;
+  end
+  else
+  begin
+    ZsRes := LongWord(Q) and Mask;
+    C.Zs(ZsRes, Bits, Mask);
+  end;
+  if SetRes = 0 then
+    C.SetRl(Dst, ((LongWord(Rem) and $FFFF) shl 16) or (LongWord(Q) and $FFFF))
+  else
+    C.SetRq(Dst, (QWord(LongWord(Rem) and $FFFFFFFF) shl 32) or
+                 (QWord(LongWord(Q)) and $FFFFFFFF));
+end;
+
+procedure OpDiv(C: TCore; Op: Word; FormIdx: Word);
+var
+  F: TFormRec;
+  Words: TWords;
+  Src, Addr: LongWord;
+  IsMem: Boolean;
+begin
+  F := FormOf(FormIdx);
+  Words.W[0] := Op; Words.N := 1;
+  FetchWords(C, F, Words);
+  Src := SrcValue(C, F, Words, szW, Addr, IsMem);
+  DivGeneric(C, Int64(LongWord(C.Rl(NibOf(Words, F.DPos)))),
+             Int64(SmallInt(Src)), 16, 0, NibOf(Words, F.DPos));
+end;
+
+procedure OpDivl(C: TCore; Op: Word; FormIdx: Word);
+var
+  F: TFormRec;
+  Words: TWords;
+  Src, Addr: LongWord;
+  IsMem: Boolean;
+begin
+  F := FormOf(FormIdx);
+  Words.W[0] := Op; Words.N := 1;
+  FetchWords(C, F, Words);
+  Src := SrcValue(C, F, Words, szL, Addr, IsMem);
+  DivGeneric(C, Int64(C.Rq(NibOf(Words, F.DPos))),
+             Int64(Src and $FFFFFFFF), 32, 1, NibOf(Words, F.DPos));
+end;
+
+{ ================================================= shifts/rotates }
+
+procedure ShiftStatic(C: TCore; Op: Word; const KindIn: string; Sz: TSize);
+var
+  Mask: LongWord;
+  Bits: Integer;
+  Raw, Cnt, Dst, Res, Prev, V, CBit: LongWord;
+  SigCnt: Integer;
+  Kind: string;
+  I: Integer;
+begin
+  Mask := SizeMask[Sz];
+  Bits := SizeBits[Sz];
+  Raw := C.FetchW;
+  if Sz = szB then
+    SigCnt := SmallInt(Raw and $FF)
+  else
+    SigCnt := SmallInt(Raw);
+  Kind := KindIn;
+  if SigCnt < 0 then
+  begin
+    Cnt := LongWord(-SigCnt);
+    if Kind = 'sll' then
+      Kind := 'srl'
+    else if Kind = 'sla' then
+      Kind := 'sra';
+  end
+  else
+    Cnt := LongWord(SigCnt);
+  Cnt := Cnt and $FF;
+  Dst := (Op shr 4) and 15;
+  Res := Greg(C, Sz, Dst);
+  C.Fcw := C.Fcw and not (F_C or F_Z or F_S or F_PV);
+  V := 0;
+  CBit := 0;
+  for I := 1 to Cnt do
+  begin
+    Prev := Res;
+    if (Kind = 'sll') or (Kind = 'sla') then
+    begin
+      CBit := Res and (LongWord(1) shl (Bits - 1));
+      Res := (Res shl 1) and Mask;
+    end
+    else if Kind = 'srl' then
+    begin
+      CBit := Res and 1;
+      Res := Res shr 1;
+    end
+    else
+    begin
+      CBit := Res and 1;
+      Res := (Res shr 1) or (Res and (LongWord(1) shl (Bits - 1)));
+    end;
+    V := V or ((Res xor Prev) and (LongWord(1) shl (Bits - 1)));
+  end;
+  C.Zs(Res, Bits, Mask);
+  if CBit <> 0 then
+    C.Fcw := C.Fcw or F_C;
+  if V <> 0 then
+    C.Fcw := C.Fcw or F_PV;
+  Sreg(C, Sz, Dst, Res);
+end;
+
+procedure OpSllb(C: TCore; Op: Word; FormIdx: Word); begin ShiftStatic(C, Op, 'sll', szB); end;
+procedure OpSlab(C: TCore; Op: Word; FormIdx: Word); begin ShiftStatic(C, Op, 'sla', szB); end;
+procedure OpSll(C: TCore; Op: Word; FormIdx: Word); begin ShiftStatic(C, Op, 'sll', szW); end;
+procedure OpSla(C: TCore; Op: Word; FormIdx: Word); begin ShiftStatic(C, Op, 'sla', szW); end;
+procedure OpSlll(C: TCore; Op: Word; FormIdx: Word); begin ShiftStatic(C, Op, 'sll', szL); end;
+procedure OpSlal(C: TCore; Op: Word; FormIdx: Word); begin ShiftStatic(C, Op, 'sla', szL); end;
+
+procedure ShiftDyn(C: TCore; Op: Word; FormIdx: Word; const Kind: string; Sz: TSize);
+var
+  F: TFormRec;
+  Words: TWords;
+  Mask: LongWord;
+  Bits: Integer;
+  Dst, Src: Byte;
+  CntS: Integer;
+  Cnt, Res, Prev, V, CBit: LongWord;
+  I: Integer;
+begin
+  F := FormOf(FormIdx);
+  Mask := SizeMask[Sz];
+  Bits := SizeBits[Sz];
+  Words.W[0] := Op; Words.N := 1;
+  FetchWords(C, F, Words);
+  Dst := NibOf(Words, F.DPos);
+  Src := NibOf(Words, F.SPos);
+  CntS := SmallInt(C.Rw(Src) and $FF);
+  Res := Greg(C, Sz, Dst);
+  C.Fcw := C.Fcw and not (F_C or F_Z or F_S or F_PV);
+  V := 0;
+  CBit := 0;
+  Cnt := LongWord(Abs(CntS));
+  for I := 1 to Cnt do
+  begin
+    Prev := Res;
+    if CntS > 0 then
+    begin
+      CBit := Res and (LongWord(1) shl (Bits - 1));
+      Res := (Res shl 1) and Mask;
+    end
+    else
+    begin
+      CBit := Res and 1;
+      if Kind = 'sda' then
+        Res := (Res shr 1) or (Res and (LongWord(1) shl (Bits - 1)))
+      else
+        Res := Res shr 1;
+    end;
+    V := V or ((Res xor Prev) and (LongWord(1) shl (Bits - 1)));
+  end;
+  C.Zs(Res, Bits, Mask);
+  if CBit <> 0 then
+    C.Fcw := C.Fcw or F_C;
+  if V <> 0 then
+    C.Fcw := C.Fcw or F_PV;
+  Sreg(C, Sz, Dst, Res);
+end;
+
+procedure OpSdab(C: TCore; Op: Word; FormIdx: Word); begin ShiftDyn(C, Op, FormIdx, 'sda', szB); end;
+procedure OpSdlb(C: TCore; Op: Word; FormIdx: Word); begin ShiftDyn(C, Op, FormIdx, 'sdl', szB); end;
+procedure OpSda(C: TCore; Op: Word; FormIdx: Word); begin ShiftDyn(C, Op, FormIdx, 'sda', szW); end;
+procedure OpSdl(C: TCore; Op: Word; FormIdx: Word); begin ShiftDyn(C, Op, FormIdx, 'sdl', szW); end;
+procedure OpSdal(C: TCore; Op: Word; FormIdx: Word); begin ShiftDyn(C, Op, FormIdx, 'sda', szL); end;
+procedure OpSdll(C: TCore; Op: Word; FormIdx: Word); begin ShiftDyn(C, Op, FormIdx, 'sdl', szL); end;
+
+procedure Rot(C: TCore; Op: Word; const Kind: string; Sz: TSize);
+var
+  Mask: LongWord;
+  Bits: Integer;
+  Cnt, Dst, Res, Prev, V, Msb, Lsb, Cin: LongWord;
+  CarryIn: Boolean;
+  First: Boolean;
+  I: Integer;
+begin
+  Mask := SizeMask[Sz];
+  Bits := SizeBits[Sz];
+  Cnt := 1 + ((Op shr 1) and 1);
+  Dst := (Op shr 4) and 15;
+  Res := Greg(C, Sz, Dst);
+  CarryIn := (C.Fcw and F_C) <> 0;
+  C.Fcw := C.Fcw and not (F_C or F_Z or F_S or F_PV);
+  V := 0;
+  First := True;
+  for I := 1 to Cnt do
+  begin
+    Prev := Res;
+    if Kind = 'rl' then
+    begin
+      Msb := Res and (LongWord(1) shl (Bits - 1));
+      Res := ((Res shl 1) or (LongWord(1) * Ord(Msb <> 0))) and Mask;
+      if Msb <> 0 then
+        C.Fcw := C.Fcw or F_C
+      else
+        C.Fcw := C.Fcw and not F_C;
+    end
+    else if Kind = 'rlc' then
+    begin
+      if First then
+        Cin := LongWord(Ord(CarryIn))
+      else
+        Cin := LongWord(Ord((C.Fcw and F_C) <> 0));
+      Msb := Res and (LongWord(1) shl (Bits - 1));
+      Res := ((Res shl 1) or Cin) and Mask;
+      if Msb <> 0 then
+        C.Fcw := C.Fcw or F_C
+      else
+        C.Fcw := C.Fcw and not F_C;
+    end
+    else if Kind = 'rr' then
+    begin
+      Lsb := Res and 1;
+      Res := (Res shr 1) or (Lsb shl (Bits - 1));
+    end
+    else
+    begin
+      if First then
+        Cin := LongWord(Ord(CarryIn))
+      else
+        Cin := LongWord(Ord((C.Fcw and F_C) <> 0));
+      Lsb := Res and 1;
+      Res := (Res shr 1) or (Cin shl (Bits - 1));
+      if Lsb <> 0 then
+        C.Fcw := C.Fcw or F_C
+      else
+        C.Fcw := C.Fcw and not F_C;
+    end;
+    V := V or ((Res xor Prev) and (LongWord(1) shl (Bits - 1)));
+    First := False;
+  end;
+  C.Zs(Res, Bits, Mask);
+  if (Kind = 'rr') and ((Res and (LongWord(1) shl (Bits - 1))) <> 0) then
+    C.Fcw := C.Fcw or F_C;
+  if V <> 0 then
+    C.Fcw := C.Fcw or F_PV;
+  Sreg(C, Sz, Dst, Res);
+end;
+
+procedure OpRlb(C: TCore; Op: Word; FormIdx: Word); begin Rot(C, Op, 'rl', szB); end;
+procedure OpRl(C: TCore; Op: Word; FormIdx: Word); begin Rot(C, Op, 'rl', szW); end;
+procedure OpRlcb(C: TCore; Op: Word; FormIdx: Word); begin Rot(C, Op, 'rlc', szB); end;
+procedure OpRlc(C: TCore; Op: Word; FormIdx: Word); begin Rot(C, Op, 'rlc', szW); end;
+procedure OpRrb(C: TCore; Op: Word; FormIdx: Word); begin Rot(C, Op, 'rr', szB); end;
+procedure OpRr(C: TCore; Op: Word; FormIdx: Word); begin Rot(C, Op, 'rr', szW); end;
+procedure OpRrcb(C: TCore; Op: Word; FormIdx: Word); begin Rot(C, Op, 'rrc', szB); end;
+procedure OpRrc(C: TCore; Op: Word; FormIdx: Word); begin Rot(C, Op, 'rrc', szW); end;
+
+procedure OpRldb(C: TCore; Op: Word; FormIdx: Word);
+var
+  A, B, Tmp: Byte;
+begin
+  A := (Op shr 4) and 15;
+  B := Op and 15;
+  Tmp := C.Rb(A);
+  C.SetRb(A, ((C.Rb(A) shl 4) or (C.Rb(B) and $0F)) and $FF);
+  C.SetRb(B, (C.Rb(B) and $F0) or (Tmp shr 4));
+  C.Fcw := C.Fcw and not (F_Z or F_S);
+  if C.Rb(B) = 0 then
+    C.Fcw := C.Fcw or F_Z
+  else if (C.Rb(B) and $80) <> 0 then
+    C.Fcw := C.Fcw or F_S;
+end;
+
+procedure OpRrdb(C: TCore; Op: Word; FormIdx: Word);
+var
+  A, B, Tmp: Byte;
+begin
+  A := (Op shr 4) and 15;
+  B := Op and 15;
+  Tmp := C.Rb(A);
+  C.SetRb(A, ((C.Rb(A) shr 4) or (C.Rb(B) shl 4)) and $FF);
+  C.SetRb(B, (C.Rb(B) and $F0) or (Tmp and $0F));
+  C.Fcw := C.Fcw and not (F_Z or F_S);
+  if C.Rb(B) = 0 then
+    C.Fcw := C.Fcw or F_Z
+  else if (C.Rb(B) and $80) <> 0 then
+    C.Fcw := C.Fcw or F_S;
 end;
 
 end.

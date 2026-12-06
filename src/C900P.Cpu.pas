@@ -103,6 +103,32 @@ begin
     mnPushl: OpPushl(C, Op, OpFormIdx[Op]);
     mnPop: OpPop(C, Op, OpFormIdx[Op]);
     mnPopl: OpPopl(C, Op, OpFormIdx[Op]);
+    mnMult: OpMult(C, Op, OpFormIdx[Op]);
+    mnMultl: OpMultl(C, Op, OpFormIdx[Op]);
+    mnDiv: OpDiv(C, Op, OpFormIdx[Op]);
+    mnDivl: OpDivl(C, Op, OpFormIdx[Op]);
+    mnSllb: OpSllb(C, Op, OpFormIdx[Op]);
+    mnSlab: OpSlab(C, Op, OpFormIdx[Op]);
+    mnSll: OpSll(C, Op, OpFormIdx[Op]);
+    mnSla: OpSla(C, Op, OpFormIdx[Op]);
+    mnSlll: OpSlll(C, Op, OpFormIdx[Op]);
+    mnSlal: OpSlal(C, Op, OpFormIdx[Op]);
+    mnSdab: OpSdab(C, Op, OpFormIdx[Op]);
+    mnSdlb: OpSdlb(C, Op, OpFormIdx[Op]);
+    mnSda: OpSda(C, Op, OpFormIdx[Op]);
+    mnSdl: OpSdl(C, Op, OpFormIdx[Op]);
+    mnSdal: OpSdal(C, Op, OpFormIdx[Op]);
+    mnSdll: OpSdll(C, Op, OpFormIdx[Op]);
+    mnRlb: OpRlb(C, Op, OpFormIdx[Op]);
+    mnRl: OpRl(C, Op, OpFormIdx[Op]);
+    mnRlcb: OpRlcb(C, Op, OpFormIdx[Op]);
+    mnRlc: OpRlc(C, Op, OpFormIdx[Op]);
+    mnRrb: OpRrb(C, Op, OpFormIdx[Op]);
+    mnRr: OpRr(C, Op, OpFormIdx[Op]);
+    mnRrcb: OpRrcb(C, Op, OpFormIdx[Op]);
+    mnRrc: OpRrc(C, Op, OpFormIdx[Op]);
+    mnRldb: OpRldb(C, Op, OpFormIdx[Op]);
+    mnRrdb: OpRrdb(C, Op, OpFormIdx[Op]);
   else
     raise EMachineError.CreateFmt(
       'unimplemented family %d at %06x (op %04x)',
