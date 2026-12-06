@@ -18,7 +18,10 @@ interactive.
 it is the full design spec and handover: architecture map, per-module porting
 notes, the trap/interrupt laws, the test strategy (synthetic suites →
 differential traces → real-ROM gates), the bite plan, performance notes and
-the gotchas ledger.
+the gotchas ledger. Then
+[docs/02-port-strategy.md](docs/02-port-strategy.md) for the execution
+strategy: milestones M0–M7 with gates, verification phases, and the risk
+register.
 
 Status: spec landed; port not yet started (bite P0 next).
 
