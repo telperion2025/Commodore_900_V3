@@ -174,6 +174,8 @@ begin
     mnSetflg: OpSetflg(C, Op, OpFormIdx[Op]);
     mnResflg: OpResflg(C, Op, OpFormIdx[Op]);
     mnComflg: OpComflg(C, Op, OpFormIdx[Op]);
+    mnLdctl: OpLdctl(C, Op, OpFormIdx[Op]);
+    mnLdctlb: OpLdctlb(C, Op, OpFormIdx[Op]);
   else
     raise EMachineError.CreateFmt(
       'unimplemented family %d at %06x (op %04x)',

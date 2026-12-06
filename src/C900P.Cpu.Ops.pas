@@ -155,6 +155,8 @@ procedure OpTccb(C: TCore; Op: Word; FormIdx: Word);
 procedure OpSetflg(C: TCore; Op: Word; FormIdx: Word);
 procedure OpResflg(C: TCore; Op: Word; FormIdx: Word);
 procedure OpComflg(C: TCore; Op: Word; FormIdx: Word);
+procedure OpLdctl(C: TCore; Op: Word; FormIdx: Word);
+procedure OpLdctlb(C: TCore; Op: Word; FormIdx: Word);
 
 implementation
 
@@ -1991,6 +1993,57 @@ end;
 procedure OpComflg(C: TCore; Op: Word; FormIdx: Word);
 begin
   C.Fcw := C.Fcw xor (Op and FLAG_MASK4);
+end;
+
+{ ==================================================== ldctl }
+
+procedure OpLdctl(C: TCore; Op: Word; FormIdx: Word);
+var
+  Ctrl, Reg: Integer;
+  V: Word;
+begin
+  if C.Priv then
+    Exit;
+  Ctrl := Op and 7;
+  Reg := (Op shr 4) and 15;
+  if (Op and $0008) <> 0 then
+  begin
+    V := C.Rw(Reg);
+    case Ctrl of
+      2: C.ChangeFcw(V);
+      3: C.Refresh := V;
+      4: C.PsapSeg := V;
+      5: C.PsapOff := V;
+      6: C.NspSeg := V;
+      7: C.NspOff := V;
+    end;
+  end
+  else
+  begin
+    case Ctrl of
+      2: V := C.Fcw;
+      3: V := C.Refresh;
+      4: V := C.PsapSeg;
+      5: V := C.PsapOff;
+      6: V := C.NspSeg;
+      7: V := C.NspOff;
+    else V := 0;
+    end;
+    C.SetRw(Reg, V);
+  end;
+end;
+
+procedure OpLdctlb(C: TCore; Op: Word; FormIdx: Word);
+var
+  Reg: Integer;
+begin
+  if C.Priv then
+    Exit;
+  Reg := (Op shr 4) and 15;
+  if (Op and $0008) <> 0 then
+    C.Fcw := (C.Fcw and $FF00) or (C.Rb(Reg) and $FC)
+  else
+    C.SetRb(Reg, C.Fcw and $FC);
 end;
 
 end.

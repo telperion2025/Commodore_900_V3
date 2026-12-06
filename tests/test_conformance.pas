@@ -1035,6 +1035,24 @@ begin
   C.Free;
 end;
 
+procedure TestLdctl;
+var
+  C: TCore;
+begin
+  C := Fresh;
+  Step1(C, [AsmWord('Z7D_dddd_0ccc', -1, 4, -1, 2, -1, 0, -1, -1, -1, 0)]);
+  Check('ldctl read FCW', C.Rw(4) = C.Fcw,
+        'rw4=' + IntToHex(C.Rw(4), 4) + ' fcw=' + IntToHex(C.Fcw, 4));
+  C.Free;
+
+  C := Fresh;
+  C.SetRb(2, 0);
+  Step1(C, [AsmWord('Z8C_dddd_0001', -1, 2, -1, -1, -1, 0, -1, -1, -1, 0)]);
+  Check('ldctlb read', C.Rb(2) = (C.Fcw and $FC) and $FF,
+        Hex16(C.Rb(2)));
+  C.Free;
+end;
+
 function RunConformance: Integer;
 begin
   PassCount := 0;
@@ -1078,6 +1096,7 @@ begin
   TestTranslateTrtdb;
   TestTcc;
   TestFlagOps;
+  TestLdctl;
   WriteLn('conformance: ', PassCount, ' pass, ', FailCount,
     ' fail, 0 skipped  (M1 subset; gate: 129 pass, identical to Python @ 0c58b81)');
   if FailCount > 0 then
