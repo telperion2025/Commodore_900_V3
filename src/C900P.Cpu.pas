@@ -14,6 +14,7 @@ uses
 
 procedure Step(C: TCore);
 procedure Run(C: TCore; N: LongWord);
+function IsPorted(M: TMnem): Boolean;
 
 implementation
 
@@ -176,6 +177,7 @@ begin
     mnComflg: OpComflg(C, Op, OpFormIdx[Op]);
     mnLdctl: OpLdctl(C, Op, OpFormIdx[Op]);
     mnLdctlb: OpLdctlb(C, Op, OpFormIdx[Op]);
+    mnLdps: OpLdps(C, Op, OpFormIdx[Op]);
   else
     raise EMachineError.CreateFmt(
       'unimplemented family %d at %06x (op %04x)',
@@ -193,6 +195,33 @@ var
 begin
   for I := 1 to N do
     Step(C);
+end;
+
+function IsPorted(M: TMnem): Boolean;
+begin
+  case M of
+    mnAddb, mnAdd, mnAddl, mnAdcb, mnAdc, mnSubb, mnSub, mnSubl,
+    mnSbcb, mnSbc, mnCpb, mnCp, mnCpl, mnAndb, mnAnd, mnOrb, mnOr,
+    mnXorb, mnXor, mnIncb, mnInc, mnDecb, mnDec, mnBitb, mnBit,
+    mnResb, mnRes, mnSetb, mnSet, mnNegb, mnNeg, mnComb, mnCom,
+    mnClrb, mnClr, mnTestb, mnTest, mnTestl, mnTsetb, mnTset,
+    mnLdb, mnLd, mnLdl, mnLdk, mnLdar, mnLdr, mnLdrb, mnLdrl,
+    mnLda, mnLdm, mnEx, mnExb, mnPush, mnPushl, mnPop, mnPopl,
+    mnMult, mnMultl, mnDiv, mnDivl, mnSllb, mnSlab, mnSll, mnSla,
+    mnSlll, mnSlal, mnSdab, mnSdlb, mnSda, mnSdl, mnSdal, mnSdll,
+    mnRlb, mnRl, mnRlcb, mnRlc, mnRrb, mnRr, mnRrcb, mnRrc,
+    mnRldb, mnRrdb, mnJr, mnDjnz, mnDbjnz, mnCalr, mnJp, mnCall,
+    mnRet, mnIret, mnHalt, mnNop, mnSc, mnBpt,
+    mnLdi, mnLdd, mnLdib, mnLddb, mnCpi, mnCpir, mnCpd, mnCpdr,
+    mnCpib, mnCpirb, mnCpdb, mnCpdrb, mnCpsi, mnCpsir, mnCpsd,
+    mnCpsdr, mnCpsib, mnCpsirb, mnCpsdb, mnCpsdrb,
+    mnTrib, mnTrirb, mnTrdb, mnTrdrb, mnTrtib, mnTrtirb, mnTrtdb,
+    mnTrtdrb, mnTcc, mnTccb, mnSetflg, mnResflg, mnComflg,
+    mnLdctl, mnLdctlb, mnLdps:
+      Result := True;
+  else
+    Result := False;
+  end;
 end;
 
 end.

@@ -1053,6 +1053,94 @@ begin
   C.Free;
 end;
 
+procedure TestLdps;
+var
+  C: TCore;
+begin
+  C := Fresh;
+  SegPair(C, 2, 3, $0040);
+  C.WrW($030040, $0000);
+  C.WrW($030042, $C0C0);
+  C.WrL($030044, $00000060);
+  Load(C, [AsmWord('Z39_ssN0_0000', 2, -1, -1, -1, -1, 0, -1, -1, -1, 0)]);
+  C.Pc := 0;
+  Step(C);
+  Check('ldps pc', C.Pc = $60, IntToHex(C.Pc, 4));
+  C.Free;
+end;
+
+procedure TestLdmFrame;
+var
+  C: TCore;
+  I: Integer;
+  SavedOk, GotOk: Boolean;
+begin
+  C := Fresh;
+  C.ChangeFcw(F_SEG);
+  for I := 0 to 15 do
+    C.SetRw(I, $1100 + I);
+  SegPair(C, 12, 0, $1000);
+  Step1(C, [AsmWord('Z1C_ddN0_1001_0000_ssss_0000_nmin1', 0, 12, -1, -1, -1, 0, -1, -1, -1, 0),
+            15]);
+  SavedOk := True;
+  for I := 0 to 15 do
+  begin
+    if I = 12 then
+    begin
+      if C.RdW($1000 + 2 * 12) <> 0 then SavedOk := False;
+    end
+    else if I = 13 then
+    begin
+      if C.RdW($1000 + 2 * 13) <> $1000 then SavedOk := False;
+    end
+    else if C.RdW($1000 + 2 * I) <> ($1100 + I) then
+      SavedOk := False;
+  end;
+  Check('ldm store wrote r0-r15 to memory', SavedOk, '');
+  Check('ldm store left the base pair alone (no post-inc)',
+        (C.Rw(12) = 0) and (C.Rw(13) = $1000),
+        Hex16(C.Rw(12)) + ' ' + Hex16(C.Rw(13)));
+
+  for I := 0 to 15 do
+    C.SetRw(I, 0);
+  SegPair(C, 12, 0, $1000);
+  Load(C, [AsmWord('Z1C_ssN0_0001_0000_dddd_0000_nmin1', 12, 0, 2, -1, -1, 0, -1, -1, -1, 0),
+           15], $40);
+  C.Pc := $40;
+  Step(C);
+  GotOk := True;
+  for I := 0 to 15 do
+  begin
+    if I = 12 then
+    begin
+      if C.Rw(12) <> 0 then GotOk := False;
+    end
+    else if I = 13 then
+    begin
+      if C.Rw(13) <> $1000 then GotOk := False;
+    end
+    else if C.Rw(I) <> ($1100 + I) then
+      GotOk := False;
+  end;
+  Check('ldm load restored r0-r15 from memory', GotOk, '');
+  Check('ldm load left the base pair alone (no post-inc)',
+        (C.Rw(12) = 0) and (C.Rw(13) = $1000),
+        Hex16(C.Rw(12)) + ' ' + Hex16(C.Rw(13)));
+  C.Free;
+end;
+
+procedure TestCoverage;
+var
+  Op: LongWord;
+  Unknown: string;
+begin
+  Unknown := '';
+  for Op := 0 to $FFFF do
+    if (OpMnem[Op] <> 0) and (not IsPorted(TMnem(OpMnem[Op]))) then
+      Unknown := Unknown + IntToHex(Op, 4) + ' ';
+  Check('coverage', Unknown = '', Unknown);
+end;
+
 function RunConformance: Integer;
 begin
   PassCount := 0;
@@ -1097,6 +1185,9 @@ begin
   TestTcc;
   TestFlagOps;
   TestLdctl;
+  TestLdps;
+  TestLdmFrame;
+  TestCoverage;
   WriteLn('conformance: ', PassCount, ' pass, ', FailCount,
     ' fail, 0 skipped  (M1 subset; gate: 129 pass, identical to Python @ 0c58b81)');
   if FailCount > 0 then

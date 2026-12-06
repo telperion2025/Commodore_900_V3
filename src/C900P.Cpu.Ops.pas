@@ -157,6 +157,7 @@ procedure OpResflg(C: TCore; Op: Word; FormIdx: Word);
 procedure OpComflg(C: TCore; Op: Word; FormIdx: Word);
 procedure OpLdctl(C: TCore; Op: Word; FormIdx: Word);
 procedure OpLdctlb(C: TCore; Op: Word; FormIdx: Word);
+procedure OpLdps(C: TCore; Op: Word; FormIdx: Word);
 
 implementation
 
@@ -917,7 +918,7 @@ begin
       Addr := TCore.AddrAdd(Addr, C.Rw(NibOf(Words, F.SPos)));
   end
   else
-    Addr := C.AddrFromReg(NibOf(Words, F.SPos));
+    Addr := C.AddrFromReg(NibOf(Words, 2) and $E);
   while Cnt > 0 do
   begin
     if SubOp = 1 then
@@ -2044,6 +2045,37 @@ begin
     C.Fcw := (C.Fcw and $FF00) or (C.Rb(Reg) and $FC)
   else
     C.SetRb(Reg, C.Fcw and $FC);
+end;
+
+procedure OpLdps(C: TCore; Op: Word; FormIdx: Word);
+var
+  F: TFormRec;
+  A, NewFcw, NewPc: LongWord;
+  Seg: Boolean;
+begin
+  if C.Priv then
+    Exit;
+  F := FormOf(FormIdx);
+  if F.Handler = 'Z79_0000_0000_addr' then
+    A := C.FetchAddr
+  else
+    A := C.AddrFromReg((Op shr 4) and 15);
+  Seg := C.SegMode;
+  if Seg then
+  begin
+    NewFcw := C.RdW(TCore.AddrAdd(A, 2));
+    NewPc := C.RdL(TCore.AddrAdd(A, 4));
+  end
+  else
+  begin
+    NewFcw := C.RdW(A);
+    NewPc := C.RdW(TCore.AddrAdd(A, 2));
+  end;
+  C.ChangeFcw(NewFcw);
+  if Seg then
+    C.SetPcLong(NewPc)
+  else
+    C.SetPc(NewPc);
 end;
 
 end.
