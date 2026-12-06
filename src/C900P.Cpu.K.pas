@@ -115,6 +115,10 @@ type
     Mi: Boolean;
     LastTrap: Integer;
     MemXlate: TMemXlateHook;
+    FIoReadB: TIoReadB;
+    FIoReadW: TIoReadW;
+    FIoWriteB: TIoWriteB;
+    FIoWriteW: TIoWriteW;
     StepCount: LongWord;
 
     constructor Create;
