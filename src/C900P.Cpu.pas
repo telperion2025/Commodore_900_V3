@@ -178,6 +178,25 @@ begin
     mnLdctl: OpLdctl(C, Op, OpFormIdx[Op]);
     mnLdctlb: OpLdctlb(C, Op, OpFormIdx[Op]);
     mnLdps: OpLdps(C, Op, OpFormIdx[Op]);
+    mnExt0e, mnExt0f, mnExt8e, mnExt8f, mnExtended: OpExt(C, Op, OpFormIdx[Op]);
+    mnMset: OpMset(C, Op, OpFormIdx[Op]);
+    mnMres: OpMres(C, Op, OpFormIdx[Op]);
+    mnMbit: OpMbit(C, Op, OpFormIdx[Op]);
+    mnMreq: OpMreq(C, Op, OpFormIdx[Op]);
+    mnDi: OpDi(C, Op, OpFormIdx[Op]);
+    mnEi: OpEi(C, Op, OpFormIdx[Op]);
+    mnExtsb: OpExtsb(C, Op, OpFormIdx[Op]);
+    mnExts: OpExts(C, Op, OpFormIdx[Op]);
+    mnExtsl: OpExtsl(C, Op, OpFormIdx[Op]);
+    mnDab: OpDab(C, Op, OpFormIdx[Op]);
+    mnIn: OpIn(C, Op, OpFormIdx[Op]);
+    mnInb: OpInb(C, Op, OpFormIdx[Op]);
+    mnOut: OpOut(C, Op, OpFormIdx[Op]);
+    mnOutb: OpOutb(C, Op, OpFormIdx[Op]);
+    mnSin: OpSin(C, Op, OpFormIdx[Op]);
+    mnSinb: OpSinb(C, Op, OpFormIdx[Op]);
+    mnSout: OpSout(C, Op, OpFormIdx[Op]);
+    mnSoutb: OpSoutb(C, Op, OpFormIdx[Op]);
   else
     raise EMachineError.CreateFmt(
       'unimplemented family %d at %06x (op %04x)',
@@ -217,7 +236,11 @@ begin
     mnCpsdr, mnCpsib, mnCpsirb, mnCpsdb, mnCpsdrb,
     mnTrib, mnTrirb, mnTrdb, mnTrdrb, mnTrtib, mnTrtirb, mnTrtdb,
     mnTrtdrb, mnTcc, mnTccb, mnSetflg, mnResflg, mnComflg,
-    mnLdctl, mnLdctlb, mnLdps:
+    mnLdctl, mnLdctlb, mnLdps,
+    mnExt0e, mnExt0f, mnExt8e, mnExt8f, mnExtended,
+    mnMset, mnMres, mnMbit, mnMreq, mnDi, mnEi,
+    mnExtsb, mnExts, mnExtsl, mnDab,
+    mnIn, mnInb, mnOut, mnOutb, mnSin, mnSinb, mnSout, mnSoutb:
       Result := True;
   else
     Result := False;

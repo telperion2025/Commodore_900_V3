@@ -68,6 +68,11 @@ type
   TMemXlateHook = function(Addr: LongWord; IsFetch, IsWrite: Boolean;
                            var Suppress: Boolean): LongWord;
 
+  TIoReadB = function(Mode, Port: LongWord): Byte;
+  TIoReadW = function(Mode, Port: LongWord): Word;
+  TIoWriteB = procedure(Mode, Port: LongWord; V: Byte);
+  TIoWriteW = procedure(Mode, Port: LongWord; V: Word);
+
   TTrailKind = (trNone, trImm8, trImm16, trImm32, trAddr);
 
   { Precomputed MAME handler-name form (ports z8001_k.Form) }
@@ -188,9 +193,33 @@ type
     procedure DeliverVI;
     function Priv: Boolean;
     procedure Reset;
+
+    { I/O hooks (board wires these in M2+; defaults: read 0, write drop) }
+    function IoReadB(Mode, Port: LongWord): Byte;
+    function IoReadW(Mode, Port: LongWord): Word;
+    procedure IoWriteB(Mode, Port: LongWord; V: Byte);
+    procedure IoWriteW(Mode, Port: LongWord; V: Word);
   end;
 
 implementation
+
+function DefaultIoReadB(Mode, Port: LongWord): Byte;
+begin
+  Result := 0;
+end;
+
+function DefaultIoReadW(Mode, Port: LongWord): Word;
+begin
+  Result := 0;
+end;
+
+procedure DefaultIoWriteB(Mode, Port: LongWord; V: Byte);
+begin
+end;
+
+procedure DefaultIoWriteW(Mode, Port: LongWord; V: Word);
+begin
+end;
 
 function ParityEven(V: Byte): Boolean;
 var
@@ -213,6 +242,10 @@ begin
   Pc := 0;
   Mi := True;
   MemXlate := nil;
+  FIoReadB := @DefaultIoReadB;
+  FIoReadW := @DefaultIoReadW;
+  FIoWriteB := @DefaultIoWriteB;
+  FIoWriteW := @DefaultIoWriteW;
 end;
 
 destructor TCore.Destroy;
@@ -885,6 +918,26 @@ begin
   ViVector := 0;
   ViTaken := False;
   LastTrap := 0;
+end;
+
+function TCore.IoReadB(Mode, Port: LongWord): Byte;
+begin
+  Result := FIoReadB(Mode, Port);
+end;
+
+function TCore.IoReadW(Mode, Port: LongWord): Word;
+begin
+  Result := FIoReadW(Mode, Port);
+end;
+
+procedure TCore.IoWriteB(Mode, Port: LongWord; V: Byte);
+begin
+  FIoWriteB(Mode, Port, V);
+end;
+
+procedure TCore.IoWriteW(Mode, Port: LongWord; V: Word);
+begin
+  FIoWriteW(Mode, Port, V);
 end;
 
 end.

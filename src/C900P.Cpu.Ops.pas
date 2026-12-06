@@ -158,6 +158,25 @@ procedure OpComflg(C: TCore; Op: Word; FormIdx: Word);
 procedure OpLdctl(C: TCore; Op: Word; FormIdx: Word);
 procedure OpLdctlb(C: TCore; Op: Word; FormIdx: Word);
 procedure OpLdps(C: TCore; Op: Word; FormIdx: Word);
+procedure OpExt(C: TCore; Op: Word; FormIdx: Word);
+procedure OpMset(C: TCore; Op: Word; FormIdx: Word);
+procedure OpMres(C: TCore; Op: Word; FormIdx: Word);
+procedure OpMbit(C: TCore; Op: Word; FormIdx: Word);
+procedure OpMreq(C: TCore; Op: Word; FormIdx: Word);
+procedure OpDi(C: TCore; Op: Word; FormIdx: Word);
+procedure OpEi(C: TCore; Op: Word; FormIdx: Word);
+procedure OpExtsb(C: TCore; Op: Word; FormIdx: Word);
+procedure OpExts(C: TCore; Op: Word; FormIdx: Word);
+procedure OpExtsl(C: TCore; Op: Word; FormIdx: Word);
+procedure OpDab(C: TCore; Op: Word; FormIdx: Word);
+procedure OpIn(C: TCore; Op: Word; FormIdx: Word);
+procedure OpInb(C: TCore; Op: Word; FormIdx: Word);
+procedure OpOut(C: TCore; Op: Word; FormIdx: Word);
+procedure OpOutb(C: TCore; Op: Word; FormIdx: Word);
+procedure OpSin(C: TCore; Op: Word; FormIdx: Word);
+procedure OpSinb(C: TCore; Op: Word; FormIdx: Word);
+procedure OpSout(C: TCore; Op: Word; FormIdx: Word);
+procedure OpSoutb(C: TCore; Op: Word; FormIdx: Word);
 
 implementation
 
@@ -2076,6 +2095,226 @@ begin
     C.SetPcLong(NewPc)
   else
     C.SetPc(NewPc);
+end;
+
+{ ============================================ EPU escapes / misc }
+
+procedure OpExt(C: TCore; Op: Word; FormIdx: Word);
+begin
+  if (C.Fcw and F_EPU) = 0 then
+    C.TrapReq := TRAP_EPU;
+end;
+
+procedure OpMset(C: TCore; Op: Word; FormIdx: Word);
+begin
+  if C.Priv then Exit;
+  C.Mo := True;
+end;
+
+procedure OpMres(C: TCore; Op: Word; FormIdx: Word);
+begin
+  if C.Priv then Exit;
+  C.Mo := False;
+end;
+
+procedure OpMbit(C: TCore; Op: Word; FormIdx: Word);
+begin
+  if C.Priv then Exit;
+  if C.Mi then
+    C.Fcw := C.Fcw or F_S
+  else
+    C.Fcw := C.Fcw and not F_S;
+end;
+
+procedure OpMreq(C: TCore; Op: Word; FormIdx: Word);
+begin
+  if C.Priv then Exit;
+  C.Mo := True;
+  if C.Mi then
+    C.Fcw := C.Fcw or (F_S or F_Z)
+  else
+    C.Fcw := C.Fcw and not (F_S or F_Z);
+end;
+
+procedure OpDi(C: TCore; Op: Word; FormIdx: Word);
+var
+  I2: Integer;
+begin
+  if C.Priv then Exit;
+  I2 := Op and 3;
+  C.ChangeFcw(C.Fcw and ((I2 shl 11) or $E7FF));
+end;
+
+procedure OpEi(C: TCore; Op: Word; FormIdx: Word);
+var
+  I2: Integer;
+begin
+  if C.Priv then Exit;
+  I2 := Op and 3;
+  C.ChangeFcw(C.Fcw or (((not I2) and 3) shl 11));
+end;
+
+procedure OpExtsb(C: TCore; Op: Word; FormIdx: Word);
+var
+  D: Integer;
+begin
+  D := (Op shr 4) and 15;
+  C.SetRw(D, LongWord(ShortInt(C.Rw(D) and $FF)));
+end;
+
+procedure OpExts(C: TCore; Op: Word; FormIdx: Word);
+var
+  D: Integer;
+begin
+  D := (Op shr 4) and 15;
+  C.SetRl(D, LongWord(SmallInt(C.Rw((D and $E) + 1))));
+end;
+
+procedure OpExtsl(C: TCore; Op: Word; FormIdx: Word);
+var
+  D: Integer;
+begin
+  D := (Op shr 4) and 15;
+  C.SetRq(D, QWord(Int64(LongInt(C.Rl((D and $C) + 2)))));
+end;
+
+procedure OpDab(C: TCore; Op: Word; FormIdx: Word);
+var
+  D: Integer;
+  R: LongWord;
+  Subtract, HighFix: Boolean;
+  ZsRes: LongWord;
+begin
+  D := (Op shr 4) and 15;
+  R := C.Rb(D);
+  Subtract := (C.Fcw and F_DA) <> 0;
+  if ((C.Fcw and F_H) <> 0) or ((R and $0F) > $09) then
+  begin
+    if Subtract then
+      R := R - $06
+    else
+      R := R + $06;
+  end;
+  HighFix := ((C.Fcw and F_C) <> 0) or (((R shr 4) and $0F) > $09);
+  if HighFix then
+  begin
+    if Subtract then
+      R := R - $60
+    else
+      R := R + $60;
+  end;
+  R := R and $FF;
+  C.Fcw := C.Fcw and not (F_C or F_Z or F_S);
+  ZsRes := R;
+  C.Zs(ZsRes, 8, $FF);
+  if HighFix then
+    C.Fcw := C.Fcw or F_C;
+  C.SetRb(D, R);
+end;
+
+{ ==================================================== I/O }
+
+procedure IoOp(C: TCore; Op: Word; FormIdx: Word; IsIn: Boolean; Sz: TSize;
+  Special: Boolean);
+var
+  F: TFormRec;
+  Words: TWords;
+  Mode: LongWord;
+  Port, V: LongWord;
+  Reg: Byte;
+begin
+  F := FormOf(FormIdx);
+  if Special then
+    Mode := 1
+  else
+    Mode := 0;
+  Words.W[0] := Op; Words.N := 1;
+  FetchWords(C, F, Words);
+  if F.TrailCount > 0 then
+  begin
+    Port := C.FetchW;
+    if IsIn then
+      Reg := NibOf(Words, F.DPos)
+    else
+      Reg := NibOf(Words, F.SPos);
+  end
+  else
+  begin
+    if IsIn then
+    begin
+      Port := C.Rw(NibOf(Words, F.SPos));
+      Reg := NibOf(Words, F.DPos);
+    end
+    else
+    begin
+      Port := C.Rw(NibOf(Words, F.DPos));
+      Reg := NibOf(Words, F.SPos);
+    end;
+  end;
+  if IsIn then
+  begin
+    if Sz = szB then
+      V := C.IoReadB(Mode, Port)
+    else
+      V := C.IoReadW(Mode, Port);
+    Sreg(C, Sz, Reg, V);
+  end
+  else
+  begin
+    V := Greg(C, Sz, Reg);
+    if Sz = szB then
+      C.IoWriteB(Mode, Port, V)
+    else
+      C.IoWriteW(Mode, Port, V);
+  end;
+end;
+
+procedure OpIn(C: TCore; Op: Word; FormIdx: Word);
+begin
+  if C.Priv then Exit;
+  IoOp(C, Op, FormIdx, True, szW, False);
+end;
+
+procedure OpInb(C: TCore; Op: Word; FormIdx: Word);
+begin
+  if C.Priv then Exit;
+  IoOp(C, Op, FormIdx, True, szB, False);
+end;
+
+procedure OpOut(C: TCore; Op: Word; FormIdx: Word);
+begin
+  if C.Priv then Exit;
+  IoOp(C, Op, FormIdx, False, szW, False);
+end;
+
+procedure OpOutb(C: TCore; Op: Word; FormIdx: Word);
+begin
+  if C.Priv then Exit;
+  IoOp(C, Op, FormIdx, False, szB, False);
+end;
+
+procedure OpSin(C: TCore; Op: Word; FormIdx: Word);
+begin
+  if C.Priv then Exit;
+  IoOp(C, Op, FormIdx, True, szW, True);
+end;
+
+procedure OpSinb(C: TCore; Op: Word; FormIdx: Word);
+begin
+  if C.Priv then Exit;
+  IoOp(C, Op, FormIdx, True, szB, True);
+end;
+
+procedure OpSout(C: TCore; Op: Word; FormIdx: Word);
+begin
+  if C.Priv then Exit;
+  IoOp(C, Op, FormIdx, False, szW, True);
+end;
+
+procedure OpSoutb(C: TCore; Op: Word; FormIdx: Word);
+begin
+  if C.Priv then Exit;
+  IoOp(C, Op, FormIdx, False, szB, True);
 end;
 
 end.
