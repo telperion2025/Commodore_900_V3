@@ -86,7 +86,7 @@ end;
 
 function AsmWord(const Handler: string; S: Integer = -1; D: Integer = -1;
   I: Integer = -1; C: Integer = -1; X: Integer = -1; Imm: Integer = 0;
-  A: Integer = -1; R: Integer = -1, -1, -1, -1, -1, -1, 0, -1, -1): Word;
+  A: Integer = -1; R: Integer = -1): Word;
 var
   Toks: TStringList;
   Prefix: string;
