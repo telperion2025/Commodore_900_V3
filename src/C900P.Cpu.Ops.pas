@@ -20,6 +20,8 @@ type
     N: Integer;
   end;
 
+function HasTrail(const F: TFormRec; K: TTrailKind): Boolean;
+function TrailImm(const F: TFormRec): TTrailKind;
 procedure FetchWords(C: TCore; const F: TFormRec; var Words: TWords);
 function NibOf(const Words: TWords; Pos: Integer): Byte;
 function FormOf(FormIdx: Word): TFormRec;
@@ -182,6 +184,26 @@ procedure OpBlockIo(C: TCore; Op: Word; FormIdx: Word; IsIn: Boolean;
 
 implementation
 
+function HasTrail(const F: TFormRec; K: TTrailKind): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 0 to F.TrailCount - 1 do
+    if F.Trail[I] = K then
+      Exit(True);
+end;
+
+function TrailImm(const F: TFormRec): TTrailKind;
+var
+  I: Integer;
+begin
+  Result := trNone;
+  for I := 0 to F.TrailCount - 1 do
+    if (F.Trail[I] = trImm8) or (F.Trail[I] = trImm16) or (F.Trail[I] = trImm32) then
+      Exit(F.Trail[I]);
+end;
+
 const
   SizeMask: array[TSize] of LongWord = ($FF, $FFFF, $FFFFFFFF);
   SizeBits: array[TSize] of Integer = (8, 16, 32);
@@ -334,7 +356,7 @@ begin
   Mask := SizeMask[Sz];
   Bits := SizeBits[Sz];
   ByteOp := SizeByte[Sz];
-  if (Base = 'cp') and ((F.TrailCount > 0) and (F.Trail[F.TrailCount - 1] = trAddr)) then
+  if (Base = 'cp') and (HasTrail(F, trAddr)) then
   begin
     Words.W[0] := Op; Words.N := 1;
     FetchWords(C, F, Words);
@@ -344,10 +366,10 @@ begin
     else if F.DIsN then
       Addr := TCore.AddrAdd(Addr, C.Rw(NibOf(Words, F.DPos)));
     if (F.TrailCount > 0) and
-       ((F.Trail[0] = trImm8) or (F.Trail[0] = trImm16)) then
+       (TrailImm(F) in [trImm8, trImm16]) then
     begin
       Src := C.FetchW;
-      if F.Trail[0] = trImm8 then
+      if TrailImm(F) = trImm8 then
         Src := Src and $FF;
       D := RdSz(C, Sz, Addr);
     end
@@ -365,7 +387,7 @@ begin
     Words.W[0] := Op; Words.N := 1;
     FetchWords(C, F, Words);
     Addr := C.FetchAddr;
-    if (F.TrailCount > 0) and (F.Trail[0] = trImm8) then
+    if TrailImm(F) = trImm8 then
       Src := C.FetchW and $FF
     else
       Src := C.FetchW;
@@ -476,7 +498,7 @@ begin
   Cnt := (Op and 15) + 1;
   Words.W[0] := Op; Words.N := 1;
   FetchWords(C, F, Words);
-  if (F.TrailCount > 0) and (F.Trail[F.TrailCount - 1] = trAddr) then
+  if HasTrail(F, trAddr) then
   begin
     Addr := C.FetchAddr;
     if F.SIsN then
@@ -532,11 +554,11 @@ begin
   Mask := SizeMask[Sz];
   Words.W[0] := Op; Words.N := 1;
   FetchWords(C, F, Words);
-  if ((F.TrailCount > 0) and (F.Trail[F.TrailCount - 1] = trAddr)) or
+  if (HasTrail(F, trAddr)) or
      ((Pos('imm4', F.Handler) > 0) and (Pos('ssss', F.Handler) = 0) and
       (Pos('0000_ssss', F.Handler) = 0)) then
   begin
-    if (F.TrailCount > 0) and (F.Trail[F.TrailCount - 1] = trAddr) then
+    if HasTrail(F, trAddr) then
     begin
       Bit := Op and 15;
       Addr := C.FetchAddr;
@@ -736,7 +758,7 @@ begin
           Exit;
         end;
     end;
-  if (F.TrailCount > 0) and (F.Trail[F.TrailCount - 1] = trAddr) then
+  if HasTrail(F, trAddr) then
   begin
     Addr := C.FetchAddr;
     if F.DIsN then
@@ -744,10 +766,10 @@ begin
       { store X: addr(rd) }
       Addr := TCore.AddrAdd(Addr, C.Rw(NibOf(Words, F.DPos)));
       if (F.TrailCount > 1) and
-         ((F.Trail[0] = trImm8) or (F.Trail[0] = trImm16)) then
+         (TrailImm(F) in [trImm8, trImm16]) then
       begin
         Val := C.FetchW;
-        if F.Trail[0] = trImm8 then
+        if TrailImm(F) = trImm8 then
           Val := Val and $FF;
       end
       else
@@ -756,11 +778,11 @@ begin
       Exit;
     end;
     if (F.TrailCount > 1) and
-       ((F.Trail[0] = trImm8) or (F.Trail[0] = trImm16)) then
+       (TrailImm(F) in [trImm8, trImm16]) then
     begin
       { store DA: addr,imm }
       Val := C.FetchW;
-      if F.Trail[0] = trImm8 then
+      if TrailImm(F) = trImm8 then
         Val := Val and $FF;
       WrSz(C, Sz, Addr, Val);
       Exit;
@@ -901,7 +923,7 @@ begin
       C.SetRw(Dst, C.Rw(Src));
     C.AddToAddrReg(Dst, C.Rw(IdxReg));
   end
-  else if (F.TrailCount > 0) and (F.Trail[F.TrailCount - 1] = trAddr) then
+  else if HasTrail(F, trAddr) then
   begin
     Addr := C.FetchAddr;
     Base := 0;
@@ -932,7 +954,7 @@ begin
   SubOp := Op and 15;
   Reg := (Words.W[1] shr 8) and 15;
   Cnt := (Words.W[1] and 15) + 1;
-  if (F.TrailCount > 0) and (F.Trail[F.TrailCount - 1] = trAddr) then
+  if HasTrail(F, trAddr) then
   begin
     Addr := C.FetchAddr;
     if F.SIsN then
@@ -1070,7 +1092,7 @@ begin
   FetchWords(C, F, Words);
   if Pos('imm16', F.Handler) > 0 then
     Val := C.FetchW
-  else if (F.TrailCount > 0) and (F.Trail[F.TrailCount - 1] = trAddr) then
+  else if HasTrail(F, trAddr) then
   begin
     Addr := C.FetchAddr;
     if F.SIsN then
@@ -1106,7 +1128,7 @@ begin
     Lo := C.FetchW;
     Val := (Hi shl 16) or Lo;
   end
-  else if (F.TrailCount > 0) and (F.Trail[F.TrailCount - 1] = trAddr) then
+  else if HasTrail(F, trAddr) then
   begin
     Addr := C.FetchAddr;
     if F.SIsN then
@@ -1137,7 +1159,7 @@ begin
   Words.W[0] := Op; Words.N := 1;
   FetchWords(C, F, Words);
   Val := PopPairW(C, NibOf(Words, F.SPos));
-  if (F.TrailCount > 0) and (F.Trail[F.TrailCount - 1] = trAddr) then
+  if HasTrail(F, trAddr) then
   begin
     Addr := C.FetchAddr;
     if F.DIsN then
@@ -1161,7 +1183,7 @@ begin
   Words.W[0] := Op; Words.N := 1;
   FetchWords(C, F, Words);
   Val := PopPairL(C, NibOf(Words, F.SPos));
-  if (F.TrailCount > 0) and (F.Trail[F.TrailCount - 1] = trAddr) then
+  if HasTrail(F, trAddr) then
   begin
     Addr := C.FetchAddr;
     if F.DIsN then
@@ -1614,7 +1636,7 @@ begin
   Words.W[0] := Op; Words.N := 1;
   FetchWords(C, F, Words);
   Cond := NibOf(Words, F.CPos);
-  if (F.TrailCount > 0) and (F.Trail[F.TrailCount - 1] = trAddr) then
+  if HasTrail(F, trAddr) then
   begin
     Addr := C.FetchAddr;
     if F.HasS and F.SIsN then
@@ -1635,7 +1657,7 @@ begin
   F := FormOf(FormIdx);
   Words.W[0] := Op; Words.N := 1;
   FetchWords(C, F, Words);
-  if (F.TrailCount > 0) and (F.Trail[F.TrailCount - 1] = trAddr) then
+  if HasTrail(F, trAddr) then
   begin
     Addr := C.FetchAddr;
     if F.HasS and F.SIsN then
