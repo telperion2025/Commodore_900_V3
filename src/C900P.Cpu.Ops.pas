@@ -1802,7 +1802,7 @@ begin
   if NewCnt <> 0 then
   begin
     C.Fcw := C.Fcw and not F_PV;
-    if Repeat then
+    if Rep then
       C.Advance(LongWord(-4));
   end
   else
