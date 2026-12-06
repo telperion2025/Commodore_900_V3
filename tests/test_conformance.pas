@@ -998,6 +998,43 @@ begin
   C.Free;
 end;
 
+procedure TestTcc;
+var
+  C: TCore;
+begin
+  C := Fresh;
+  C.Fcw := C.Fcw or F_C;
+  Step1(C, [AsmWord('ZAF_dddd_cccc', -1, 4, -1, 7, -1, 0, -1, -1, -1, 0)]);
+  Check('tcc true', C.Rw(4) = 1, Hex16(C.Rw(4)));
+  C.Free;
+
+  C := Fresh;
+  C.Fcw := C.Fcw and not F_C;
+  Step1(C, [AsmWord('ZAF_dddd_cccc', -1, 4, -1, 7, -1, 0, -1, -1, -1, 0)]);
+  Check('tcc false', C.Rw(4) = 0, Hex16(C.Rw(4)));
+  C.Free;
+end;
+
+procedure TestFlagOps;
+var
+  C: TCore;
+  BaseFcw: Word;
+begin
+  BaseFcw := F_SEG or F_SN;
+  C := Fresh;
+  Step1(C, [AsmWord('Z8D_imm4_0001', -1, -1, $C, -1, -1, 0, -1, -1, -1, 0)]);
+  Check('setflg', (C.Fcw and (F_C or F_Z)) = (F_C or F_Z), Hex16(C.Fcw));
+  Step1(C, [AsmWord('Z8D_imm4_0011', -1, -1, $C, -1, -1, 0, -1, -1, -1, 0)]);
+  Check('resflg', (C.Fcw and (F_C or F_Z)) = 0, Hex16(C.Fcw));
+  C.Free;
+
+  C := Fresh;
+  Step1(C, [AsmWord('Z8D_imm4_0101', -1, -1, 2, -1, -1, 0, -1, -1, -1, 0)]);
+  Check('comflg', ((C.Fcw and F_S) <> 0) <> ((BaseFcw and F_S) <> 0),
+        Hex16(C.Fcw));
+  C.Free;
+end;
+
 function RunConformance: Integer;
 begin
   PassCount := 0;
@@ -1039,6 +1076,8 @@ begin
   TestTranslateTrtib;
   TestTranslateTrtirb;
   TestTranslateTrtdb;
+  TestTcc;
+  TestFlagOps;
   WriteLn('conformance: ', PassCount, ' pass, ', FailCount,
     ' fail, 0 skipped  (M1 subset; gate: 129 pass, identical to Python @ 0c58b81)');
   if FailCount > 0 then

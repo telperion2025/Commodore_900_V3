@@ -169,6 +169,11 @@ begin
     mnTrtirb: OpTrtirb(C, Op, OpFormIdx[Op]);
     mnTrtdb: OpTrtdb(C, Op, OpFormIdx[Op]);
     mnTrtdrb: OpTrtdrb(C, Op, OpFormIdx[Op]);
+    mnTcc: OpTcc(C, Op, OpFormIdx[Op]);
+    mnTccb: OpTccb(C, Op, OpFormIdx[Op]);
+    mnSetflg: OpSetflg(C, Op, OpFormIdx[Op]);
+    mnResflg: OpResflg(C, Op, OpFormIdx[Op]);
+    mnComflg: OpComflg(C, Op, OpFormIdx[Op]);
   else
     raise EMachineError.CreateFmt(
       'unimplemented family %d at %06x (op %04x)',

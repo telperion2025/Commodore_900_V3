@@ -150,6 +150,11 @@ procedure OpTrtib(C: TCore; Op: Word; FormIdx: Word);
 procedure OpTrtirb(C: TCore; Op: Word; FormIdx: Word);
 procedure OpTrtdb(C: TCore; Op: Word; FormIdx: Word);
 procedure OpTrtdrb(C: TCore; Op: Word; FormIdx: Word);
+procedure OpTcc(C: TCore; Op: Word; FormIdx: Word);
+procedure OpTccb(C: TCore; Op: Word; FormIdx: Word);
+procedure OpSetflg(C: TCore; Op: Word; FormIdx: Word);
+procedure OpResflg(C: TCore; Op: Word; FormIdx: Word);
+procedure OpComflg(C: TCore; Op: Word; FormIdx: Word);
 
 implementation
 
@@ -1952,5 +1957,40 @@ end;
 
 procedure OpTrtdb(C: TCore; Op: Word; FormIdx: Word); begin OpTrtib(C, Op, FormIdx); end;
 procedure OpTrtdrb(C: TCore; Op: Word; FormIdx: Word); begin OpTrtirb(C, Op, FormIdx); end;
+
+{ ==================================================== flag ops }
+
+procedure OpTcc(C: TCore; Op: Word; FormIdx: Word);
+var
+  D: Integer;
+begin
+  D := (Op shr 4) and 15;
+  if C.Cc(Op and 15) then
+    C.SetRw(D, C.Rw(D) or 1);
+end;
+
+procedure OpTccb(C: TCore; Op: Word; FormIdx: Word);
+var
+  D: Integer;
+begin
+  D := (Op shr 4) and 15;
+  if C.Cc(Op and 15) then
+    C.SetRb(D, C.Rb(D) or 1);
+end;
+
+procedure OpSetflg(C: TCore; Op: Word; FormIdx: Word);
+begin
+  C.Fcw := C.Fcw or (Op and FLAG_MASK4);
+end;
+
+procedure OpResflg(C: TCore; Op: Word; FormIdx: Word);
+begin
+  C.Fcw := C.Fcw and not (Op and FLAG_MASK4);
+end;
+
+procedure OpComflg(C: TCore; Op: Word; FormIdx: Word);
+begin
+  C.Fcw := C.Fcw xor (Op and FLAG_MASK4);
+end;
 
 end.
