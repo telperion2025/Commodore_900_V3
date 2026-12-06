@@ -83,8 +83,11 @@ type
     HasImmTok: Boolean;
   end;
 
-  {$i opmap.inc}
+end;
 
+{$i opmap.inc}
+
+type
   TCore = class(TObject)
   public
     Mem: PByteArray;
