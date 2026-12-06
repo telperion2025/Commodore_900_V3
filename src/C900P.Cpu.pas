@@ -197,6 +197,22 @@ begin
     mnSinb: OpSinb(C, Op, OpFormIdx[Op]);
     mnSout: OpSout(C, Op, OpFormIdx[Op]);
     mnSoutb: OpSoutb(C, Op, OpFormIdx[Op]);
+    mnInib: OpBlockIo(C, Op, OpFormIdx[Op], True, szB, False, False);
+    mnSinib: OpBlockIo(C, Op, OpFormIdx[Op], True, szB, True, False);
+    mnOutib: OpBlockIo(C, Op, OpFormIdx[Op], False, szB, False, False);
+    mnSoutib: OpBlockIo(C, Op, OpFormIdx[Op], False, szB, True, False);
+    mnIndb: OpBlockIo(C, Op, OpFormIdx[Op], True, szB, False, True);
+    mnSindb: OpBlockIo(C, Op, OpFormIdx[Op], True, szB, True, True);
+    mnOutdb: OpBlockIo(C, Op, OpFormIdx[Op], False, szB, False, True);
+    mnSoutdb: OpBlockIo(C, Op, OpFormIdx[Op], False, szB, True, True);
+    mnIni: OpBlockIo(C, Op, OpFormIdx[Op], True, szW, False, False);
+    mnSini: OpBlockIo(C, Op, OpFormIdx[Op], True, szW, True, False);
+    mnOuti: OpBlockIo(C, Op, OpFormIdx[Op], False, szW, False, False);
+    mnSouti: OpBlockIo(C, Op, OpFormIdx[Op], False, szW, True, False);
+    mnInd: OpBlockIo(C, Op, OpFormIdx[Op], True, szW, False, True);
+    mnSind: OpBlockIo(C, Op, OpFormIdx[Op], True, szW, True, True);
+    mnOutd: OpBlockIo(C, Op, OpFormIdx[Op], False, szW, False, True);
+    mnSoutd: OpBlockIo(C, Op, OpFormIdx[Op], False, szW, True, True);
   else
     raise EMachineError.CreateFmt(
       'unimplemented family %d at %06x (op %04x)',
@@ -240,7 +256,10 @@ begin
     mnExt0e, mnExt0f, mnExt8e, mnExt8f, mnExtended,
     mnMset, mnMres, mnMbit, mnMreq, mnDi, mnEi,
     mnExtsb, mnExts, mnExtsl, mnDab,
-    mnIn, mnInb, mnOut, mnOutb, mnSin, mnSinb, mnSout, mnSoutb:
+    mnIn, mnInb, mnOut, mnOutb, mnSin, mnSinb, mnSout, mnSoutb,
+    mnInib, mnSinib, mnOutib, mnSoutib, mnIndb, mnSindb, mnOutdb,
+    mnSoutdb, mnIni, mnSini, mnOuti, mnSouti, mnInd, mnSind, mnOutd,
+    mnSoutd:
       Result := True;
   else
     Result := False;

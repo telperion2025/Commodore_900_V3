@@ -177,6 +177,8 @@ procedure OpSin(C: TCore; Op: Word; FormIdx: Word);
 procedure OpSinb(C: TCore; Op: Word; FormIdx: Word);
 procedure OpSout(C: TCore; Op: Word; FormIdx: Word);
 procedure OpSoutb(C: TCore; Op: Word; FormIdx: Word);
+procedure OpBlockIo(C: TCore; Op: Word; FormIdx: Word; IsIn: Boolean;
+  Sz: TSize; Special, Down: Boolean);
 
 implementation
 
@@ -2315,6 +2317,80 @@ procedure OpSoutb(C: TCore; Op: Word; FormIdx: Word);
 begin
   if C.Priv then Exit;
   IoOp(C, Op, FormIdx, False, szB, True);
+end;
+
+procedure OpBlockIo(C: TCore; Op: Word; FormIdx: Word; IsIn: Boolean;
+  Sz: TSize; Special, Down: Boolean);
+var
+  W2, Reg1, Cnt, Reg2, Cc, Mode, Step, Addr, Port, V, NewCnt: LongWord;
+  PortReg, AddrReg: Byte;
+begin
+  if C.Priv then Exit;
+  W2 := C.FetchW;
+  Reg1 := (Op shr 4) and 15;
+  Cnt := (W2 shr 8) and 15;
+  Reg2 := (W2 shr 4) and 15;
+  Cc := W2 and 15;
+  if Special then
+    Mode := 1
+  else
+    Mode := 0;
+  if Sz = szW then
+    Step := 2
+  else
+    Step := 1;
+  if IsIn then
+  begin
+    PortReg := Reg1;
+    AddrReg := Reg2;
+  end
+  else
+  begin
+    AddrReg := Reg1;
+    PortReg := Reg2;
+  end;
+  Addr := C.AddrFromReg(AddrReg);
+  Port := C.Rw(PortReg);
+  if IsIn then
+  begin
+    if Sz = szB then
+    begin
+      V := C.IoReadB(Mode, Port);
+      C.WrB(Addr, V);
+    end
+    else
+    begin
+      V := C.IoReadW(Mode, Port);
+      C.WrW(Addr, V);
+    end;
+  end
+  else
+  begin
+    if Sz = szB then
+    begin
+      V := C.RdB(Addr);
+      C.IoWriteB(Mode, Port, V);
+    end
+    else
+    begin
+      V := C.RdW(Addr);
+      C.IoWriteW(Mode, Port, V);
+    end;
+  end;
+  if Down then
+    C.SubFromAddrReg(AddrReg, Step)
+  else
+    C.AddToAddrReg(AddrReg, Step);
+  NewCnt := (LongWord(C.Rw(Cnt)) - 1) and $FFFF;
+  C.SetRw(Cnt, NewCnt);
+  if NewCnt <> 0 then
+  begin
+    C.Fcw := C.Fcw and not F_PV;
+    if (Cc and 8) = 0 then
+      C.Advance(LongWord(-4));
+  end
+  else
+    C.Fcw := C.Fcw or F_PV;
 end;
 
 end.
