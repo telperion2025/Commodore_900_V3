@@ -15,6 +15,7 @@ function RunConformance: Integer;
 implementation
 
 uses
+  SysUtils,
   C900P.Cpu.K, C900P.Cpu, z8001_kit;
 
 procedure TestAluReg;
