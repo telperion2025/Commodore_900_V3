@@ -1283,7 +1283,10 @@ begin
   if (Q < -(Int64(1) shl (Bits - 1))) or (Q > Lim) then
   begin
     C.Fcw := C.Fcw or F_PV;
-    Half := Q shr 1;
+    if Q < 0 then
+      Half := -((-Q) div 2)
+    else
+      Half := Q div 2;
     if (-(Int64(1) shl (Bits - 1)) <= Half) and (Half <= Lim) then
     begin
       if Q < 0 then
