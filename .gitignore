@@ -1,0 +1,9 @@
+# build artifacts
+*.o
+*.ppu
+c900p
+
+# The boot EPROM dumps are NOT committed (policy): fetched locally into
+# assets/roms/ and kept untracked so no branch switch or sync ever carries,
+# overwrites or deletes them
+assets/roms/
