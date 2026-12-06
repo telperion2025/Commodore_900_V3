@@ -143,8 +143,8 @@ begin
           if not (UpCase(Tok[J]) in ['0'..'9', 'A'..'F']) then
             AllHex := False;
         if AllHex then
-          V := HexVal(Tok[1]) * 4096 + HexVal(Tok[2]) * 256 +
-               HexVal(Tok[3]) * 16 + HexVal(Tok[4])
+          V := (Ord(Tok[1]) - Ord('0')) * 8 + (Ord(Tok[2]) - Ord('0')) * 4 +
+               (Ord(Tok[3]) - Ord('0')) * 2 + (Ord(Tok[4]) - Ord('0'))
         else
           raise EMachineError.Create('unhandled token ' + Tok + ' in ' + Handler);
       end
