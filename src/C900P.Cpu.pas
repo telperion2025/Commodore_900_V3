@@ -38,7 +38,7 @@ begin
   Inc(C.StepCount);
   Start := C.Pc;
   Op := C.FetchW;
-  M := OpMnem[Op];
+  M := TMnem(OpMnem[Op]);
   if M = mnReserved then
   begin
     C.Pc := Start;

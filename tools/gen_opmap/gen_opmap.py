@@ -103,7 +103,7 @@ def emit(table):
     L.append('  TMnem = (%s);' % ', '.join(enum))
     L.append('')
     L.append('const')
-    L.append('  OpMnem: array[0..$FFFF] of TMnem = (')
+    L.append('  OpMnem: array[0..$FFFF] of Byte = (  { TMnem ordinals; cast at dispatch }')
     for i in range(0, 65536, 16):
         L.append('    ' + ', '.join(str(v) for v in ops[i:i + 16]) + ',')
     L[-1] = L[-1].rstrip(',')

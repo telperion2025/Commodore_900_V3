@@ -5,7 +5,7 @@ type
   TMnem = (mnReserved, mnAdc, mnAdcb, mnAdd, mnAddb, mnAddl, mnAnd, mnAndb, mnBit, mnBitb, mnBpt, mnCall, mnCalr, mnClr, mnClrb, mnCom, mnComb, mnComflg, mnCp, mnCpb, mnCpd, mnCpdb, mnCpdr, mnCpdrb, mnCpi, mnCpib, mnCpir, mnCpirb, mnCpl, mnCpsd, mnCpsdb, mnCpsdr, mnCpsdrb, mnCpsi, mnCpsib, mnCpsir, mnCpsirb, mnDab, mnDbjnz, mnDec, mnDecb, mnDi, mnDiv, mnDivl, mnDjnz, mnEi, mnEx, mnExb, mnExt0e, mnExt0f, mnExt8e, mnExt8f, mnExtended, mnExts, mnExtsb, mnExtsl, mnHalt, mnIn, mnInb, mnInc, mnIncb, mnInd, mnIndb, mnIni, mnInib, mnIret, mnJp, mnJr, mnLd, mnLda, mnLdar, mnLdb, mnLdctl, mnLdctlb, mnLdd, mnLddb, mnLdi, mnLdib, mnLdk, mnLdl, mnLdm, mnLdps, mnLdr, mnLdrb, mnLdrl, mnMbit, mnMreq, mnMres, mnMset, mnMult, mnMultl, mnNeg, mnNegb, mnNop, mnOr, mnOrb, mnOut, mnOutb, mnOutd, mnOutdb, mnOuti, mnOutib, mnPop, mnPopl, mnPush, mnPushl, mnRes, mnResb, mnResflg, mnRet, mnRl, mnRlb, mnRlc, mnRlcb, mnRldb, mnRr, mnRrb, mnRrc, mnRrcb, mnRrdb, mnSbc, mnSbcb, mnSc, mnSda, mnSdab, mnSdal, mnSdl, mnSdlb, mnSdll, mnSet, mnSetb, mnSetflg, mnSin, mnSinb, mnSind, mnSindb, mnSini, mnSinib, mnSla, mnSlab, mnSlal, mnSll, mnSllb, mnSlll, mnSout, mnSoutb, mnSoutd, mnSoutdb, mnSouti, mnSoutib, mnSub, mnSubb, mnSubl, mnTcc, mnTccb, mnTest, mnTestb, mnTestl, mnTrdb, mnTrdrb, mnTrib, mnTrirb, mnTrtdb, mnTrtdrb, mnTrtib, mnTrtirb, mnTset, mnTsetb, mnXor, mnXorb);
 
 const
-  OpMnem: array[0..$FFFF] of TMnem = (
+  OpMnem: array[0..$FFFF] of Byte = (  { TMnem ordinals; cast at dispatch }
     4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
     4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
     4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
