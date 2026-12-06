@@ -1253,7 +1253,7 @@ begin
   Bits := SizeBits[Sz];
   Raw := C.FetchW;
   if Sz = szB then
-    SigCnt := SmallInt(Raw and $FF)
+    SigCnt := ShortInt(Raw and $FF)
   else
     SigCnt := SmallInt(Raw);
   Kind := KindIn;
@@ -1326,7 +1326,7 @@ begin
   FetchWords(C, F, Words);
   Dst := NibOf(Words, F.DPos);
   Src := NibOf(Words, F.SPos);
-  CntS := SmallInt(C.Rw(Src) and $FF);
+  CntS := ShortInt(C.Rw(Src) and $FF);
   Res := Greg(C, Sz, Dst);
   C.Fcw := C.Fcw and not (F_C or F_Z or F_S or F_PV);
   V := 0;

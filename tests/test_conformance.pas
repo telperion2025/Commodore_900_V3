@@ -118,7 +118,8 @@ begin
          (Tok = 'addr') then
         Break;
       if (Tok = 'dddd') or (Tok = 'ssss') or (Tok = 'aaaa') or
-         (Tok = 'rrrr') or (Tok = 'ddN0') or (Tok = 'ssN0') then
+         (Tok = 'rrrr') or (Tok = 'bbbb') or (Tok = 'ddN0') or
+         (Tok = 'ssN0') then
         V := FieldVal(Tok[1], S, D, I, C, X, A, R, B)
       else if Tok = 'cccc' then
         V := C
@@ -151,6 +152,8 @@ begin
       end
       else
         raise EMachineError.Create('unhandled token ' + Tok + ' in ' + Handler);
+      if Idx < 0 then
+        Break;
       Shift := 4 * Idx;
       Result := Result or (Word(V and 15) shl Shift);
       Dec(Idx);
