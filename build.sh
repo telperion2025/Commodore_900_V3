@@ -25,14 +25,14 @@ mkdir -p bin lib
 
 case "$MODE" in
   release)
-    FLAGS="-O3 -Xs -FEbin -FUlib -Fu src -Fu tests"
+    FLAGS="-O3 -Xs -FEbin -FUlib -Fusrc -Futests"
     ;;
   debug)
-    FLAGS="-O- -g -gl -dC900P_DEBUG -FEbin -FUlib -Fu src -Fu tests"
+    FLAGS="-O- -g -gl -dC900P_DEBUG -FEbin -FUlib -Fusrc -Futests"
     ;;
   test)
     "$0" release
-    fpc -O3 -Xs -FEbin -FUlib -Fu src -Fu tests tests/run_all.pas
+    fpc -O3 -Xs -FEbin -FUlib -Fusrc -Futests tests/run_all.pas
     ./bin/run_all
     exit $?
     ;;

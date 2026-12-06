@@ -133,10 +133,9 @@ def emit(table):
         L.append('     CPos: %d; HasC: %s; Trail: (%s, %s, %s); TrailCount: %d;'
                  % (c[0], bool_s(f['c'] is not None),
                     trk[tr[0]], trk[tr[1]], trk[tr[2]], len(f['trailing'])))
-        L.append('     MaxNib: %d; HasXxxx: %s; HasImmTok: %s)'
+        L.append('     MaxNib: %d; HasXxxx: %s; HasImmTok: %s),'
                  % (f['maxnib'], bool_s(f['xxxx']), bool_s(f['immtok'])))
-        L.append('    ),')
-    L[-1] = '    ' + L[-1].strip().rstrip(',')
+    L[-1] = L[-1].rstrip(',')
     L.append('  );')
     L.append('')
     return '\n'.join(L)

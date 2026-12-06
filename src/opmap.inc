@@ -8206,1614 +8206,1211 @@ const
   Forms: array[0..402] of TFormRec = (
     (Handler: 'Z00_0000_dddd_imm8'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm8, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z00_ssN0_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z01_0000_dddd_imm16'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm16, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z01_ssN0_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z02_0000_dddd_imm8'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm8, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z02_ssN0_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z03_0000_dddd_imm16'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm16, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z03_ssN0_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z04_0000_dddd_imm8'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm8, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z04_ssN0_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z05_0000_dddd_imm16'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm16, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z05_ssN0_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z06_0000_dddd_imm8'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm8, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z06_ssN0_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z07_0000_dddd_imm16'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm16, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z07_ssN0_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z08_0000_dddd_imm8'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm8, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z08_ssN0_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z09_0000_dddd_imm16'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm16, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z09_ssN0_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z0A_0000_dddd_imm8'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm8, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z0A_ssN0_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z0B_0000_dddd_imm16'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm16, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z0B_ssN0_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z0C_ddN0_0000'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z0C_ddN0_0001_imm8'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm8, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z0C_ddN0_0010'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z0C_ddN0_0100'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z0C_ddN0_0101_imm8'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm8, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z0C_ddN0_0110'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z0C_ddN0_1000'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z0D_ddN0_0000'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z0D_ddN0_0001_imm16'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm16, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z0D_ddN0_0010'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z0D_ddN0_0100'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z0D_ddN0_0101_imm16'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm16, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z0D_ddN0_0110'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z0D_ddN0_1000'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z0D_ddN0_1001_imm16'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm16, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z0E_imm8'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm8, trNone, trNone); TrailCount: 1;
-     MaxNib: 1; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 1; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z0F_imm8'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm8, trNone, trNone); TrailCount: 1;
-     MaxNib: 1; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 1; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z10_0000_dddd_imm32'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm32, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z10_ssN0_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z11_ddN0_ssN0'; HasD: True; DPos: 2; DIsN: True; HasS: True; SPos: 3; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z12_0000_dddd_imm32'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm32, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z12_ssN0_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z13_ddN0_ssN0'; HasD: True; DPos: 2; DIsN: True; HasS: True; SPos: 3; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z14_0000_dddd_imm32'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm32, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z14_ssN0_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z15_ssN0_ddN0'; HasD: True; DPos: 3; DIsN: True; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z16_0000_dddd_imm32'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm32, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z16_ssN0_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z17_ssN0_ddN0'; HasD: True; DPos: 3; DIsN: True; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z18_00N0_dddd_imm32'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm32, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z18_ssN0_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z19_0000_dddd_imm16'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm16, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z19_ssN0_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z1A_0000_dddd_imm32'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm32, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z1A_ssN0_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z1B_0000_dddd_imm16'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm16, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z1B_ssN0_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z1C_ssN0_0001_0000_dddd_0000_nmin1'; HasD: True; DPos: 5; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z1C_ddN0_1000'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z1C_ddN0_1001_0000_ssss_0000_nmin1'; HasD: True; DPos: 2; DIsN: True; HasS: True; SPos: 5; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z1D_ddN0_ssss'; HasD: True; DPos: 2; DIsN: True; HasS: True; SPos: 3; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z1E_ddN0_cccc'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 3; HasC: True; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z1F_ddN0_0000'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z20_0000_dddd_imm8'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm8, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z20_ssN0_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z21_0000_dddd_imm16'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm16, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z21_ssN0_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z22_0000_ssss_0000_dddd_0000_0000'; HasD: True; DPos: 5; DIsN: False; HasS: True; SPos: 3; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z22_ddN0_imm4'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z23_0000_ssss_0000_dddd_0000_0000'; HasD: True; DPos: 5; DIsN: False; HasS: True; SPos: 3; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z23_ddN0_imm4'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z24_0000_ssss_0000_dddd_0000_0000'; HasD: True; DPos: 5; DIsN: False; HasS: True; SPos: 3; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z24_ddN0_imm4'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z25_0000_ssss_0000_dddd_0000_0000'; HasD: True; DPos: 5; DIsN: False; HasS: True; SPos: 3; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z25_ddN0_imm4'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z26_0000_ssss_0000_dddd_0000_0000'; HasD: True; DPos: 5; DIsN: False; HasS: True; SPos: 3; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z26_ddN0_imm4'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z27_0000_ssss_0000_dddd_0000_0000'; HasD: True; DPos: 5; DIsN: False; HasS: True; SPos: 3; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z27_ddN0_imm4'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z28_ddN0_imm4m1'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z29_ddN0_imm4m1'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z2A_ddN0_imm4m1'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z2B_ddN0_imm4m1'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z2C_ssN0_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z2D_ssN0_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z2E_ddN0_ssss'; HasD: True; DPos: 2; DIsN: True; HasS: True; SPos: 3; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z2F_ddN0_ssss'; HasD: True; DPos: 2; DIsN: True; HasS: True; SPos: 3; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z30_0000_dddd_dsp16'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 4; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 4; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z30_ssN0_dddd_imm16'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trImm16, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z31_0000_dddd_dsp16'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 4; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 4; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z31_ssN0_dddd_imm16'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trImm16, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z32_0000_ssss_dsp16'; HasD: False; DPos: 0; DIsN: False; HasS: True; SPos: 3; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 4; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 4; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z32_ddN0_ssss_imm16'; HasD: True; DPos: 2; DIsN: True; HasS: True; SPos: 3; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm16, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z33_0000_ssss_dsp16'; HasD: False; DPos: 0; DIsN: False; HasS: True; SPos: 3; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 4; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 4; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z33_ddN0_ssss_imm16'; HasD: True; DPos: 2; DIsN: True; HasS: True; SPos: 3; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm16, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z34_0000_dddd_dsp16'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 4; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 4; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z34_ssN0_dddd_imm16'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trImm16, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z35_0000_dddd_dsp16'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 4; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 4; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z35_ssN0_dddd_imm16'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trImm16, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z36_0000_0000'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z37_0000_ssss_dsp16'; HasD: False; DPos: 0; DIsN: False; HasS: True; SPos: 3; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 4; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 4; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z37_ddN0_ssss_imm16'; HasD: True; DPos: 2; DIsN: True; HasS: True; SPos: 3; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm16, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z39_ssN0_0000'; HasD: False; DPos: 0; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z3A_ssss_0000_0000_aaaa_dddd_x000'; HasD: True; DPos: 6; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z3A_ssss_0001_0000_aaaa_dddd_x000'; HasD: True; DPos: 6; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z3A_ssss_0010_0000_aaaa_dddd_x000'; HasD: True; DPos: 6; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z3A_ssss_0011_0000_aaaa_dddd_x000'; HasD: True; DPos: 6; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z3A_dddd_0100_imm16'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm16, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z3A_dddd_0101_imm16'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm16, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z3A_ssss_0110_imm16'; HasD: False; DPos: 0; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm16, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z3A_ssss_0111_imm16'; HasD: False; DPos: 0; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm16, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z3A_ssss_1000_0000_aaaa_dddd_x000'; HasD: True; DPos: 6; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z3A_ssss_1001_0000_aaaa_dddd_x000'; HasD: True; DPos: 6; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z3A_ssss_1010_0000_aaaa_dddd_x000'; HasD: True; DPos: 6; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z3A_ssss_1011_0000_aaaa_dddd_x000'; HasD: True; DPos: 6; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z3B_ssss_0000_0000_aaaa_dddd_x000'; HasD: True; DPos: 6; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z3B_ssss_0001_0000_aaaa_dddd_x000'; HasD: True; DPos: 6; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z3B_ssss_0010_0000_aaaa_dddd_x000'; HasD: True; DPos: 6; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z3B_ssss_0011_0000_aaaa_dddd_x000'; HasD: True; DPos: 6; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z3B_dddd_0100_imm16'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm16, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z3B_dddd_0101_imm16'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm16, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z3B_ssss_0110_imm16'; HasD: False; DPos: 0; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm16, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z3B_ssss_0111_imm16'; HasD: False; DPos: 0; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm16, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z3B_ssss_1000_0000_aaaa_dddd_x000'; HasD: True; DPos: 6; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z3B_ssss_1001_0000_aaaa_dddd_x000'; HasD: True; DPos: 6; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z3B_ssss_1010_0000_aaaa_dddd_x000'; HasD: True; DPos: 6; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z3B_ssss_1011_0000_aaaa_dddd_x000'; HasD: True; DPos: 6; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z3C_ssss_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z3D_ssss_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z3E_dddd_ssss'; HasD: True; DPos: 2; DIsN: False; HasS: True; SPos: 3; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z3F_dddd_ssss'; HasD: True; DPos: 2; DIsN: False; HasS: True; SPos: 3; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z40_0000_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z40_ssN0_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z41_0000_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z41_ssN0_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z42_0000_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z42_ssN0_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z43_0000_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z43_ssN0_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z44_0000_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z44_ssN0_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z45_0000_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z45_ssN0_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z46_0000_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z46_ssN0_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z47_0000_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z47_ssN0_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z48_0000_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z48_ssN0_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z49_0000_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z49_ssN0_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z4A_0000_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z4A_ssN0_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z4B_0000_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z4B_ssN0_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z4C_0000_0000_addr'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z4C_0000_0001_addr_imm8'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trImm8, trNone); TrailCount: 2;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z4C_0000_0010_addr'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z4C_0000_0100_addr'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z4C_0000_0101_addr_imm8'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trImm8, trNone); TrailCount: 2;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z4C_0000_0110_addr'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z4C_0000_1000_addr'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z4C_ddN0_0000_addr'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z4C_ddN0_0001_addr_imm8'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trImm8, trNone); TrailCount: 2;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z4C_ddN0_0010_addr'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z4C_ddN0_0100_addr'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z4C_ddN0_0101_addr_imm8'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trImm8, trNone); TrailCount: 2;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z4C_ddN0_0110_addr'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z4C_ddN0_1000_addr'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z4D_0000_0000_addr'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z4D_0000_0001_addr_imm16'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trImm16, trNone); TrailCount: 2;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z4D_0000_0010_addr'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z4D_0000_0100_addr'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z4D_0000_0101_addr_imm16'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trImm16, trNone); TrailCount: 2;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z4D_0000_0110_addr'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z4D_0000_1000_addr'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z4D_ddN0_0000_addr'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z4D_ddN0_0001_addr_imm16'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trImm16, trNone); TrailCount: 2;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z4D_ddN0_0010_addr'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z4D_ddN0_0100_addr'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z4D_ddN0_0101_addr_imm16'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trImm16, trNone); TrailCount: 2;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z4D_ddN0_0110_addr'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z4D_ddN0_1000_addr'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z4E_ddN0_ssN0_addr'; HasD: True; DPos: 2; DIsN: True; HasS: True; SPos: 3; SIsN: True;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z4F_ext'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 2; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 2; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z50_0000_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z50_ssN0_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z51_ddN0_0000_addr'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z51_ddN0_ssN0_addr'; HasD: True; DPos: 2; DIsN: True; HasS: True; SPos: 3; SIsN: True;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z52_0000_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z52_ssN0_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z53_ddN0_0000_addr'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z53_ddN0_ssN0_addr'; HasD: True; DPos: 2; DIsN: True; HasS: True; SPos: 3; SIsN: True;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z54_0000_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z54_ssN0_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z55_ssN0_0000_addr'; HasD: False; DPos: 0; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z55_ssN0_ddN0_addr'; HasD: True; DPos: 3; DIsN: True; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z56_0000_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z56_ssN0_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z57_ssN0_0000_addr'; HasD: False; DPos: 0; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z57_ssN0_ddN0_addr'; HasD: True; DPos: 3; DIsN: True; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z58_0000_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z58_ssN0_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z59_0000_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z59_ssN0_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z5A_0000_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z5A_ssN0_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z5B_0000_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z5B_ssN0_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z5C_0000_0001_0000_dddd_0000_nmin1_addr'; HasD: True; DPos: 5; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z5C_0000_1000_addr'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z5C_0000_1001_0000_ssss_0000_nmin1_addr'; HasD: False; DPos: 0; DIsN: False; HasS: True; SPos: 5; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z5C_ssN0_0001_0000_dddd_0000_nmin1_addr'; HasD: True; DPos: 5; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z5C_ddN0_1000_addr'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z5C_ddN0_1001_0000_ssN0_0000_nmin1_addr'; HasD: True; DPos: 2; DIsN: True; HasS: True; SPos: 5; SIsN: True;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z5D_0000_ssss_addr'; HasD: False; DPos: 0; DIsN: False; HasS: True; SPos: 3; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z5D_ddN0_ssss_addr'; HasD: True; DPos: 2; DIsN: True; HasS: True; SPos: 3; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z5E_0000_cccc_addr'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 3; HasC: True; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z5E_ddN0_cccc_addr'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 3; HasC: True; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z5F_0000_0000_addr'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z5F_ddN0_0000_addr'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z60_0000_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z60_ssN0_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z61_0000_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z61_ssN0_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z62_0000_imm4_addr'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z62_ddN0_imm4_addr'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z63_0000_imm4_addr'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z63_ddN0_imm4_addr'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z64_0000_imm4_addr'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z64_ddN0_imm4_addr'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z65_0000_imm4_addr'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z65_ddN0_imm4_addr'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z66_0000_imm4_addr'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z66_ddN0_imm4_addr'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z67_0000_imm4_addr'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z67_ddN0_imm4_addr'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z68_0000_imm4m1_addr'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z68_ddN0_imm4m1_addr'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z69_0000_imm4m1_addr'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z69_ddN0_imm4m1_addr'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z6A_0000_imm4m1_addr'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z6A_ddN0_imm4m1_addr'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z6B_0000_imm4m1_addr'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z6B_ddN0_imm4m1_addr'; HasD: True; DPos: 2; DIsN: True; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z6C_0000_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z6C_ssN0_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z6D_0000_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z6D_ssN0_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z6E_0000_ssss_addr'; HasD: False; DPos: 0; DIsN: False; HasS: True; SPos: 3; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z6E_ddN0_ssss_addr'; HasD: True; DPos: 2; DIsN: True; HasS: True; SPos: 3; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z6F_0000_ssss_addr'; HasD: False; DPos: 0; DIsN: False; HasS: True; SPos: 3; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z6F_ddN0_ssss_addr'; HasD: True; DPos: 2; DIsN: True; HasS: True; SPos: 3; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z70_ssN0_dddd_0000_xxxx_0000_0000'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: True; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: True; HasImmTok: False),
     (Handler: 'Z71_ssN0_dddd_0000_xxxx_0000_0000'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: True; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: True; HasImmTok: False),
     (Handler: 'Z72_ddN0_ssss_0000_xxxx_0000_0000'; HasD: True; DPos: 2; DIsN: True; HasS: True; SPos: 3; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: True; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: True; HasImmTok: False),
     (Handler: 'Z73_ddN0_ssss_0000_xxxx_0000_0000'; HasD: True; DPos: 2; DIsN: True; HasS: True; SPos: 3; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: True; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: True; HasImmTok: False),
     (Handler: 'Z74_ssN0_dddd_0000_xxxx_0000_0000'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: True; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: True; HasImmTok: False),
     (Handler: 'Z75_ssN0_dddd_0000_xxxx_0000_0000'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: True; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: True; HasImmTok: False),
     (Handler: 'Z76_0000_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z76_ssN0_dddd_addr'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z77_ddN0_ssss_0000_xxxx_0000_0000'; HasD: True; DPos: 2; DIsN: True; HasS: True; SPos: 3; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: True; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: True; HasImmTok: False),
     (Handler: 'Z79_0000_0000_addr'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z79_ssN0_0000_addr'; HasD: False; DPos: 0; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trAddr, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z7A_0000_0000'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z7B_0000_0000'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z7B_0000_1000'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z7B_0000_1001'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z7B_0000_1010'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z7B_dddd_1101'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z7C_0000_00ii'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z7C_0000_01ii'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z7D_dddd_0ccc'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z7D_ssss_1ccc'; HasD: False; DPos: 0; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z7F_imm8'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm8, trNone, trNone); TrailCount: 1;
-     MaxNib: 1; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 1; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z80_ssss_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z81_ssss_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z82_ssss_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z83_ssss_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z84_ssss_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z85_ssss_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z86_ssss_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z87_ssss_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z88_ssss_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z89_ssss_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z8A_ssss_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z8B_ssss_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z8C_dddd_0000'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z8C_dddd_0001'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z8C_dddd_0010'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z8C_dddd_0100'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z8C_dddd_0110'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z8C_dddd_1000'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z8C_dddd_1001'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z8D_dddd_0000'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z8D_imm4_0001'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z8D_dddd_0010'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z8D_imm4_0011'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z8D_dddd_0100'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z8D_imm4_0101'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z8D_dddd_0110'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z8D_0000_0111'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z8D_dddd_1000'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z8E_imm8'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm8, trNone, trNone); TrailCount: 1;
-     MaxNib: 1; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 1; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z8F_imm8'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm8, trNone, trNone); TrailCount: 1;
-     MaxNib: 1; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 1; HasXxxx: False; HasImmTok: True),
     (Handler: 'Z90_ssss_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z91_ddN0_ssss'; HasD: True; DPos: 2; DIsN: True; HasS: True; SPos: 3; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z92_ssss_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z93_ddN0_ssss'; HasD: True; DPos: 2; DIsN: True; HasS: True; SPos: 3; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z94_ssss_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z95_ssN0_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z96_ssss_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z97_ssN0_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z98_ssss_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z99_ssss_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z9A_ssss_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z9B_ssss_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z9C_dddd_1000'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'Z9E_0000_cccc'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 3; HasC: True; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZA0_ssss_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZA1_ssss_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZA2_dddd_imm4'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'ZA3_dddd_imm4'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'ZA4_dddd_imm4'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'ZA5_dddd_imm4'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'ZA6_dddd_imm4'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'ZA7_dddd_imm4'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'ZA8_dddd_imm4m1'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'ZA9_dddd_imm4m1'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'ZAA_dddd_imm4m1'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'ZAB_dddd_imm4m1'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'ZAC_ssss_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZAD_ssss_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZAE_dddd_cccc'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 3; HasC: True; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZAF_dddd_cccc'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 3; HasC: True; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZB0_dddd_0000'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZB1_dddd_0000'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZB1_dddd_0111'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZB1_dddd_1010'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZB2_dddd_00I0'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZB2_dddd_0001_imm8'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm8, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'ZB2_dddd_0011_0000_ssss_0000_0000'; HasD: True; DPos: 2; DIsN: False; HasS: True; SPos: 5; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZB2_dddd_01I0'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZB2_dddd_10I0'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZB2_dddd_1001_imm8'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm8, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'ZB2_dddd_1011_0000_ssss_0000_0000'; HasD: True; DPos: 2; DIsN: False; HasS: True; SPos: 5; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZB2_dddd_11I0'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZB3_dddd_00I0'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZB3_dddd_0001_imm8'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm8, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'ZB3_dddd_0011_0000_ssss_0000_0000'; HasD: True; DPos: 2; DIsN: False; HasS: True; SPos: 5; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZB3_dddd_01I0'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZB3_dddd_0101_imm8'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm8, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'ZB3_dddd_0111_0000_ssss_0000_0000'; HasD: True; DPos: 2; DIsN: False; HasS: True; SPos: 5; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZB3_dddd_10I0'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZB3_dddd_1001_imm8'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm8, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'ZB3_dddd_1011_0000_ssss_0000_0000'; HasD: True; DPos: 2; DIsN: False; HasS: True; SPos: 5; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZB3_dddd_11I0'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZB3_dddd_1101_imm8'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm8, trNone, trNone); TrailCount: 1;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'ZB3_dddd_1111_0000_ssss_0000_0000'; HasD: True; DPos: 2; DIsN: False; HasS: True; SPos: 5; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZB4_ssss_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZB5_ssss_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZB6_ssss_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZB7_ssss_dddd'; HasD: True; DPos: 3; DIsN: False; HasS: True; SPos: 2; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZB8_ddN0_0000_0000_rrrr_ssN0_0000'; HasD: True; DPos: 2; DIsN: True; HasS: True; SPos: 6; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZB8_ddN0_0010_0000_rrrr_ssN0_0000'; HasD: True; DPos: 2; DIsN: True; HasS: True; SPos: 6; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZB8_ddN0_0100_0000_rrrr_ssN0_0000'; HasD: True; DPos: 2; DIsN: True; HasS: True; SPos: 6; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZB8_ddN0_0110_0000_rrrr_ssN0_1110'; HasD: True; DPos: 2; DIsN: True; HasS: True; SPos: 6; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZB8_ddN0_1000_0000_rrrr_ssN0_0000'; HasD: True; DPos: 2; DIsN: True; HasS: True; SPos: 6; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZB8_ddN0_1010_0000_rrrr_ssN0_0000'; HasD: True; DPos: 2; DIsN: True; HasS: True; SPos: 6; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZB8_ddN0_1100_0000_rrrr_ssN0_0000'; HasD: True; DPos: 2; DIsN: True; HasS: True; SPos: 6; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZB8_ddN0_1110_0000_rrrr_ssN0_1110'; HasD: True; DPos: 2; DIsN: True; HasS: True; SPos: 6; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZBA_ssN0_0000_0000_rrrr_dddd_cccc'; HasD: True; DPos: 6; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 7; HasC: True; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZBA_ssN0_0001_0000_rrrr_ddN0_x000'; HasD: True; DPos: 6; DIsN: True; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZBA_ssN0_0010_0000_rrrr_ddN0_cccc'; HasD: True; DPos: 6; DIsN: True; HasS: True; SPos: 2; SIsN: True;
      CPos: 7; HasC: True; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZBA_ssN0_0100_0000_rrrr_dddd_cccc'; HasD: True; DPos: 6; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 7; HasC: True; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZBA_ssN0_0110_0000_rrrr_ddN0_cccc'; HasD: True; DPos: 6; DIsN: True; HasS: True; SPos: 2; SIsN: True;
      CPos: 7; HasC: True; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZBA_ssN0_1000_0000_rrrr_dddd_cccc'; HasD: True; DPos: 6; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 7; HasC: True; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZBA_ssN0_1001_0000_rrrr_ddN0_x000'; HasD: True; DPos: 6; DIsN: True; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZBA_ssN0_1010_0000_rrrr_ddN0_cccc'; HasD: True; DPos: 6; DIsN: True; HasS: True; SPos: 2; SIsN: True;
      CPos: 7; HasC: True; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZBA_ssN0_1100_0000_rrrr_dddd_cccc'; HasD: True; DPos: 6; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 7; HasC: True; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZBA_ssN0_1110_0000_rrrr_ddN0_cccc'; HasD: True; DPos: 6; DIsN: True; HasS: True; SPos: 2; SIsN: True;
      CPos: 7; HasC: True; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZBB_ssN0_0000_0000_rrrr_dddd_cccc'; HasD: True; DPos: 6; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 7; HasC: True; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZBB_ssN0_0001_0000_rrrr_ddN0_x000'; HasD: True; DPos: 6; DIsN: True; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZBB_ssN0_0010_0000_rrrr_ddN0_cccc'; HasD: True; DPos: 6; DIsN: True; HasS: True; SPos: 2; SIsN: True;
      CPos: 7; HasC: True; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZBB_ssN0_0100_0000_rrrr_dddd_cccc'; HasD: True; DPos: 6; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 7; HasC: True; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZBB_ssN0_0110_0000_rrrr_ddN0_cccc'; HasD: True; DPos: 6; DIsN: True; HasS: True; SPos: 2; SIsN: True;
      CPos: 7; HasC: True; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZBB_ssN0_1000_0000_rrrr_dddd_cccc'; HasD: True; DPos: 6; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 7; HasC: True; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZBB_ssN0_1001_0000_rrrr_ddN0_x000'; HasD: True; DPos: 6; DIsN: True; HasS: True; SPos: 2; SIsN: True;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZBB_ssN0_1010_0000_rrrr_ddN0_cccc'; HasD: True; DPos: 6; DIsN: True; HasS: True; SPos: 2; SIsN: True;
      CPos: 7; HasC: True; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZBB_ssN0_1100_0000_rrrr_dddd_cccc'; HasD: True; DPos: 6; DIsN: False; HasS: True; SPos: 2; SIsN: True;
      CPos: 7; HasC: True; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZBB_ssN0_1110_0000_rrrr_ddN0_cccc'; HasD: True; DPos: 6; DIsN: True; HasS: True; SPos: 2; SIsN: True;
      CPos: 7; HasC: True; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 7; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 7; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZBC_aaaa_bbbb'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZBD_dddd_imm4'; HasD: True; DPos: 2; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: True),
     (Handler: 'ZBE_aaaa_bbbb'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 3; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 3; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZC_dddd_imm8'; HasD: True; DPos: 1; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trImm8, trNone, trNone); TrailCount: 1;
-     MaxNib: 1; HasXxxx: False; HasImmTok: True)
-    ),
+     MaxNib: 1; HasXxxx: False; HasImmTok: True),
     (Handler: 'ZD_dsp12'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 1; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 1; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZE_cccc_dsp8'; HasD: False; DPos: 0; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 1; HasC: True; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 2; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 2; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZF_dddd_0dsp7'; HasD: True; DPos: 1; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
-     MaxNib: 2; HasXxxx: False; HasImmTok: False)
-    ),
+     MaxNib: 2; HasXxxx: False; HasImmTok: False),
     (Handler: 'ZF_dddd_1dsp7'; HasD: True; DPos: 1; DIsN: False; HasS: False; SPos: 0; SIsN: False;
      CPos: 0; HasC: False; Trail: (trNone, trNone, trNone); TrailCount: 0;
      MaxNib: 2; HasXxxx: False; HasImmTok: False)
-    )
   );
