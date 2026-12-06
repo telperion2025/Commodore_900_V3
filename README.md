@@ -20,7 +20,8 @@ notes, the trap/interrupt laws, the test strategy (synthetic suites →
 differential traces → real-ROM gates), the bite plan, performance notes and
 the gotchas ledger.
 
-Status: spec landed; port not yet started (bite P0 next).
+Status: M0 skeleton landed (src layout, build.sh release/debug, CI,
+memory-law scaffolding); conformance suite red by design until M1.
 
 House conventions (carried over): spec before code; [C]/[S]/[TBD] evidence
 marks; never guess hardware — unimplemented behaviour raises a visible
