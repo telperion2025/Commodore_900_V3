@@ -129,6 +129,18 @@ begin
     mnRrc: OpRrc(C, Op, OpFormIdx[Op]);
     mnRldb: OpRldb(C, Op, OpFormIdx[Op]);
     mnRrdb: OpRrdb(C, Op, OpFormIdx[Op]);
+    mnJr: OpJr(C, Op, OpFormIdx[Op]);
+    mnDjnz: OpDjnz(C, Op, OpFormIdx[Op]);
+    mnDbjnz: OpDbjnz(C, Op, OpFormIdx[Op]);
+    mnCalr: OpCalr(C, Op, OpFormIdx[Op]);
+    mnJp: OpJp(C, Op, OpFormIdx[Op]);
+    mnCall: OpCall(C, Op, OpFormIdx[Op]);
+    mnRet: OpRet(C, Op, OpFormIdx[Op]);
+    mnIret: OpIret(C, Op, OpFormIdx[Op]);
+    mnHalt: OpHalt(C, Op, OpFormIdx[Op]);
+    mnNop: OpNop(C, Op, OpFormIdx[Op]);
+    mnSc: OpSc(C, Op, OpFormIdx[Op]);
+    mnBpt: OpBpt(C, Op, OpFormIdx[Op]);
   else
     raise EMachineError.CreateFmt(
       'unimplemented family %d at %06x (op %04x)',

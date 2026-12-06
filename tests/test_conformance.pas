@@ -87,7 +87,7 @@ end;
 
 function AsmWord(const Handler: string; S: Integer = -1; D: Integer = -1;
   I: Integer = -1; C: Integer = -1; X: Integer = -1; Imm: Integer = 0;
-  A: Integer = -1; R: Integer = -1; B: Integer = -1): Word;
+  A: Integer = -1; R: Integer = -1; B: Integer = -1; Dsp: Integer = 0): Word;
 var
   Toks: TStringList;
   Prefix: string;
@@ -117,6 +117,21 @@ begin
       if (Tok = 'imm8') or (Tok = 'imm16') or (Tok = 'imm32') or
          (Tok = 'addr') then
         Break;
+      if (Tok = 'dsp8') or (Tok = 'dsp12') then
+      begin
+        if Tok = 'dsp8' then
+          Result := Result or (Word(Dsp) and $FF)
+        else
+          Result := Result or (Word(Dsp) and $FFF);
+        Break;
+      end;
+      if (Tok = '0dsp7') or (Tok = '1dsp7') then
+      begin
+        Result := Result or (Word(Dsp) and $7F);
+        if Tok = '1dsp7' then
+          Result := Result or $80;
+        Break;
+      end;
       if (Tok = 'dddd') or (Tok = 'ssss') or (Tok = 'aaaa') or
          (Tok = 'rrrr') or (Tok = 'bbbb') or (Tok = 'ddN0') or
          (Tok = 'ssN0') then
@@ -704,6 +719,78 @@ begin
   C.Free;
 end;
 
+procedure TestJr;
+var
+  C: TCore;
+begin
+  C := Fresh;
+  Load(C, [AsmWord('ZE_cccc_dsp8', -1, -1, -1, 8, -1, 0, -1, -1, -1, 4), 0, 0, 0]);
+  C.Pc := 0;
+  Step(C);
+  Check('jr taken', C.Pc = 10, IntToHex(C.Pc, 4));
+  C.Free;
+
+  C := Fresh;
+  Load(C, [AsmWord('ZE_cccc_dsp8', -1, -1, -1, 0, -1, 0, -1, -1, -1, 4), 0, 0, 0]);
+  C.Pc := 0;
+  Step(C);
+  Check('jr not taken', C.Pc = 2, IntToHex(C.Pc, 4));
+  C.Free;
+end;
+
+procedure TestDjnz;
+var
+  C: TCore;
+begin
+  C := Fresh;
+  C.SetRw(2, 2);
+  Load(C, [$8D07, $8D07,
+           AsmWord('ZF_dddd_1dsp7', -1, 2, -1, -1, -1, 0, -1, -1, -1, 2), 0, 0]);
+  C.Pc := 4;
+  Step(C);
+  Check('djnz taken', C.Pc = 2, IntToHex(C.Pc, 4));
+  Check('djnz dec', C.Rw(2) = 1, Hex16(C.Rw(2)));
+  C.Free;
+end;
+
+procedure TestJpCallRet;
+var
+  C: TCore;
+begin
+  C := Fresh;
+  Step1(C, [AsmWord('Z5E_0000_cccc_addr', -1, -1, -1, 8, -1, 0, -1, -1, -1, 0),
+            $0080]);
+  Check('jp cc,addr', C.Pc = $80, IntToHex(C.Pc, 4));
+  C.Free;
+
+  C := Fresh;
+  SegPair(C, 14, 1, $0100);
+  Load(C, [AsmWord('Z5F_0000_0000_addr', -1, -1, -1, -1, -1, 0, -1, -1, -1, 0),
+           $0040, $8D07, $8D07]);
+  C.Pc := 0;
+  Step(C);
+  Check('call pushes pc', C.RdW($0100FE) = 4, Hex16(C.RdW($0100FE)));
+  Check('call target', C.Pc = $40, IntToHex(C.Pc, 4));
+  Load(C, [AsmWord('Z9E_0000_cccc', -1, -1, -1, 8, -1, 0, -1, -1, -1, 0)], $40);
+  Step(C);
+  Check('ret', C.Pc = 4, IntToHex(C.Pc, 4));
+  C.Free;
+end;
+
+procedure TestCalr;
+var
+  C: TCore;
+begin
+  C := Fresh;
+  SegPair(C, 14, 1, $0100);
+  Load(C, [$D000 or $804, $8D07, $8D07]);
+  C.Pc := 0;
+  Step(C);
+  Check('calr forward', C.Pc = (2 + $1000 - 8) and $FFFF, IntToHex(C.Pc, 4));
+  Check('calr pushed', C.RdW($0100FE) = 2, Hex16(C.RdW($0100FE)));
+  C.Free;
+end;
+
 function RunConformance: Integer;
 begin
   PassCount := 0;
@@ -732,6 +819,10 @@ begin
   TestShiftDyn;
   TestRotates;
   TestRldbRrdb;
+  TestJr;
+  TestDjnz;
+  TestJpCallRet;
+  TestCalr;
   WriteLn('conformance: ', PassCount, ' pass, ', FailCount,
     ' fail, 0 skipped  (M1 subset; gate: 129 pass, identical to Python @ 0c58b81)');
   if FailCount > 0 then

@@ -106,6 +106,18 @@ procedure OpRrcb(C: TCore; Op: Word; FormIdx: Word);
 procedure OpRrc(C: TCore; Op: Word; FormIdx: Word);
 procedure OpRldb(C: TCore; Op: Word; FormIdx: Word);
 procedure OpRrdb(C: TCore; Op: Word; FormIdx: Word);
+procedure OpJr(C: TCore; Op: Word; FormIdx: Word);
+procedure OpDjnz(C: TCore; Op: Word; FormIdx: Word);
+procedure OpDbjnz(C: TCore; Op: Word; FormIdx: Word);
+procedure OpCalr(C: TCore; Op: Word; FormIdx: Word);
+procedure OpJp(C: TCore; Op: Word; FormIdx: Word);
+procedure OpCall(C: TCore; Op: Word; FormIdx: Word);
+procedure OpRet(C: TCore; Op: Word; FormIdx: Word);
+procedure OpIret(C: TCore; Op: Word; FormIdx: Word);
+procedure OpHalt(C: TCore; Op: Word; FormIdx: Word);
+procedure OpNop(C: TCore; Op: Word; FormIdx: Word);
+procedure OpSc(C: TCore; Op: Word; FormIdx: Word);
+procedure OpBpt(C: TCore; Op: Word; FormIdx: Word);
 
 implementation
 
@@ -1476,6 +1488,152 @@ begin
     C.Fcw := C.Fcw or F_Z
   else if (C.Rb(B) and $80) <> 0 then
     C.Fcw := C.Fcw or F_S;
+end;
+
+{ ================================================== control flow }
+
+procedure OpJr(C: TCore; Op: Word; FormIdx: Word);
+var
+  Cond: Integer;
+  Dsp: Integer;
+begin
+  Cond := (Op shr 8) and 15;
+  Dsp := ShortInt(Op and $FF) * 2;
+  if C.Cc(Cond) then
+    C.SetPc(TCore.AddrAdd(C.Pc, LongWord(Dsp)));
+end;
+
+procedure OpDjnz(C: TCore; Op: Word; FormIdx: Word);
+var
+  D: Integer;
+  Dsp, V: LongWord;
+begin
+  D := (Op shr 8) and 15;
+  Dsp := 2 * (Op and $7F);
+  V := (LongWord(C.Rw(D)) - 1) and $FFFF;
+  C.SetRw(D, V);
+  if V <> 0 then
+    C.SetPc(TCore.AddrSub(C.Pc, Dsp));
+end;
+
+procedure OpDbjnz(C: TCore; Op: Word; FormIdx: Word);
+var
+  D: Integer;
+  Dsp, V: LongWord;
+begin
+  D := (Op shr 8) and 15;
+  Dsp := 2 * (Op and $7F);
+  V := (LongWord(C.Rb(D)) - 1) and $FF;
+  C.SetRb(D, V);
+  if V <> 0 then
+    C.SetPc(TCore.AddrSub(C.Pc, Dsp));
+end;
+
+procedure OpCalr(C: TCore; Op: Word; FormIdx: Word);
+var
+  D, Dsp: LongWord;
+begin
+  D := Op and $FFF;
+  if (D and $800) <> 0 then
+    Dsp := $1000 - 2 * (D and $7FF)
+  else
+    Dsp := LongWord(-2 * Integer(D and $7FF));
+  C.PushPC;
+  C.SetPc(TCore.AddrAdd(C.Pc, Dsp));
+end;
+
+procedure OpJp(C: TCore; Op: Word; FormIdx: Word);
+var
+  F: TFormRec;
+  Words: TWords;
+  Cond: Byte;
+  Addr: LongWord;
+begin
+  F := FormOf(FormIdx);
+  Words.W[0] := Op; Words.N := 1;
+  FetchWords(C, F, Words);
+  Cond := NibOf(Words, F.CPos);
+  if (F.TrailCount > 0) and (F.Trail[F.TrailCount - 1] = trAddr) then
+  begin
+    Addr := C.FetchAddr;
+    if F.HasS and F.SIsN then
+      Addr := TCore.AddrAdd(Addr, C.Rw(NibOf(Words, F.SPos)));
+    if C.Cc(Cond) then
+      C.SetPcAddr(Addr);
+  end
+  else if C.Cc(Cond) then
+    C.SetPcReg(NibOf(Words, F.DPos));
+end;
+
+procedure OpCall(C: TCore; Op: Word; FormIdx: Word);
+var
+  F: TFormRec;
+  Words: TWords;
+  Addr: LongWord;
+begin
+  F := FormOf(FormIdx);
+  Words.W[0] := Op; Words.N := 1;
+  FetchWords(C, F, Words);
+  if (F.TrailCount > 0) and (F.Trail[F.TrailCount - 1] = trAddr) then
+  begin
+    Addr := C.FetchAddr;
+    if F.HasS and F.SIsN then
+      Addr := TCore.AddrAdd(Addr, C.Rw(NibOf(Words, F.SPos)));
+    C.PushPC;
+    C.SetPcAddr(Addr);
+  end
+  else
+  begin
+    C.PushPC;
+    C.SetPcReg(NibOf(Words, F.DPos));
+  end;
+end;
+
+procedure OpRet(C: TCore; Op: Word; FormIdx: Word);
+begin
+  if C.Cc(Op and 15) then
+  begin
+    if C.SegMode then
+      C.SetPcLong(C.PopL)
+    else
+      C.SetPc(C.PopW);
+  end;
+end;
+
+procedure OpIret(C: TCore; Op: Word; FormIdx: Word);
+var
+  Fcw: Word;
+begin
+  if C.Priv then
+    Exit;
+  C.PopW;
+  Fcw := C.PopW;
+  if C.SegMode then
+    C.SetPcLong(C.PopL)
+  else
+    C.SetPc(C.PopW);
+  C.ChangeFcw(Fcw);
+end;
+
+procedure OpHalt(C: TCore; Op: Word; FormIdx: Word);
+begin
+  if C.Priv then
+    Exit;
+  C.Halt := True;
+end;
+
+procedure OpNop(C: TCore; Op: Word; FormIdx: Word);
+begin
+end;
+
+procedure OpSc(C: TCore; Op: Word; FormIdx: Word);
+begin
+  C.TrapReq := TRAP_SYSCALL;
+end;
+
+procedure OpBpt(C: TCore; Op: Word; FormIdx: Word);
+begin
+  C.TrapReq := TRAP_BREAKPOINT;
 end;
 
 end.
