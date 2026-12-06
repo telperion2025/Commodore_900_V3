@@ -90,7 +90,7 @@ function AsmWord(const Handler: string; S: Integer = -1; D: Integer = -1;
 var
   Toks: TStringList;
   Prefix: string;
-  K, Idx, V, Shift: Integer;
+  K, J, Idx, V, Shift: Integer;
   Tok: string;
   Ch: Char;
   AllHex: Boolean;
@@ -100,9 +100,9 @@ begin
     Prefix := Copy(Toks[0], 2, MaxInt);
     Result := 0;
     Idx := 3;
-    for K := 1 to Length(Prefix) do
+    for J := 1 to Length(Prefix) do
     begin
-      Result := Result or (Word(HexVal(Prefix[K])) shl (4 * Idx));
+      Result := Result or (Word(HexVal(Prefix[J])) shl (4 * Idx));
       Dec(Idx);
     end;
     for K := 1 to Toks.Count - 1 do
@@ -139,8 +139,8 @@ begin
       else if (Length(Tok) = 4) then
       begin
         AllHex := True;
-        for K := 1 to Length(Tok) do
-          if not (UpCase(Tok[K]) in ['0'..'9', 'A'..'F']) then
+        for J := 1 to Length(Tok) do
+          if not (UpCase(Tok[J]) in ['0'..'9', 'A'..'F']) then
             AllHex := False;
         if AllHex then
           V := HexVal(Tok[1]) * 4096 + HexVal(Tok[2]) * 256 +
