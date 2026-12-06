@@ -142,13 +142,9 @@ begin
     mnSc: OpSc(C, Op, OpFormIdx[Op]);
     mnBpt: OpBpt(C, Op, OpFormIdx[Op]);
     mnLdi: OpLdi(C, Op, OpFormIdx[Op]);
-    mnLdir: OpLdir(C, Op, OpFormIdx[Op]);
     mnLdd: OpLdd(C, Op, OpFormIdx[Op]);
-    mnLddr: OpLddr(C, Op, OpFormIdx[Op]);
     mnLdib: OpLdib(C, Op, OpFormIdx[Op]);
-    mnLdirb: OpLdirb(C, Op, OpFormIdx[Op]);
     mnLddb: OpLddb(C, Op, OpFormIdx[Op]);
-    mnLddrb: OpLddrb(C, Op, OpFormIdx[Op]);
     mnCpi: OpCpi(C, Op, OpFormIdx[Op]);
     mnCpir: OpCpir(C, Op, OpFormIdx[Op]);
     mnCpd: OpCpd(C, Op, OpFormIdx[Op]);
