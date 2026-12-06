@@ -1705,7 +1705,7 @@ begin
     C.Fcw := C.Fcw or F_PV;
 end;
 
-procedure BlockCp(C: TCore; Op: Word; FormIdx: Word; Down, Repeat: Boolean; Sz: TSize);
+procedure BlockCp(C: TCore; Op: Word; FormIdx: Word; Down, Rep: Boolean; Sz: TSize);
 var
   W2, SrcReg, Cnt, Dst, Cc, Step, Sa, NewCnt: LongWord;
 begin
@@ -1735,14 +1735,14 @@ begin
   if NewCnt <> 0 then
   begin
     C.Fcw := C.Fcw and not F_PV;
-    if Repeat and ((C.Fcw and F_Z) = 0) then
+    if Rep and ((C.Fcw and F_Z) = 0) then
       C.Advance(LongWord(-4));
   end
   else
     C.Fcw := C.Fcw or F_PV;
 end;
 
-procedure BlockString(C: TCore; Op: Word; FormIdx: Word; Down, Repeat: Boolean; Sz: TSize);
+procedure BlockString(C: TCore; Op: Word; FormIdx: Word; Down, Rep: Boolean; Sz: TSize);
 var
   W2, SrcReg, Cnt, DstReg, Cc, Step, Sa, Da, NewCnt: LongWord;
 begin
@@ -1774,14 +1774,14 @@ begin
   if NewCnt <> 0 then
   begin
     C.Fcw := C.Fcw and not F_PV;
-    if Repeat and ((C.Fcw and F_Z) = 0) then
+    if Rep and ((C.Fcw and F_Z) = 0) then
       C.Advance(LongWord(-4));
   end
   else
     C.Fcw := C.Fcw or F_PV;
 end;
 
-procedure TrInplace(C: TCore; Op: Word; Down, Repeat: Boolean);
+procedure TrInplace(C: TCore; Op: Word; Down, Rep: Boolean);
 var
   W2, DstReg, Cnt, Tbl, Da, Xlt, NewCnt: LongWord;
 begin
@@ -1809,7 +1809,7 @@ begin
     C.Fcw := C.Fcw or F_PV;
 end;
 
-procedure TrTest(C: TCore; Op: Word; Down, Repeat: Boolean);
+procedure TrTest(C: TCore; Op: Word; Down, Rep: Boolean);
 var
   W2, DstReg, Cnt, Tbl, Da, Xlt, NewCnt: LongWord;
 begin
@@ -1833,7 +1833,7 @@ begin
   if NewCnt <> 0 then
   begin
     C.Fcw := C.Fcw and not F_PV;
-    if Repeat and (Xlt = 0) then
+    if Rep and (Xlt = 0) then
       C.Advance(LongWord(-4));
   end
   else
