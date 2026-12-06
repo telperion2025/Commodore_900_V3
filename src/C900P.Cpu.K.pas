@@ -83,8 +83,6 @@ type
     HasImmTok: Boolean;
   end;
 
-end;
-
 {$i opmap.inc}
 
 type
