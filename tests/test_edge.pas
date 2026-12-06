@@ -439,7 +439,7 @@ begin
   C.SetRw(15, $2100);
   C.SetRw(4, $0300);
   C.WrL($0300, $11223344);
-  Step1(C, [AsmWord('Z11_ddN0_ssN0', -1, 15, -1, -1, -1, 0, -1, -1, 4, 0)]);
+  Step1(C, [AsmWord('Z11_ddN0_ssN0', 4, 15, -1, -1, -1, 0, -1, -1, -1, 0)]);
   Check('pushl @rd,@rs', C.RdL($20FC) = $11223344, IntToHex(C.RdL($20FC), 8));
   C.Free;
 

@@ -1314,7 +1314,7 @@ begin
   Words.W[0] := Op; Words.N := 1;
   FetchWords(C, F, Words);
   Src := SrcValue(C, F, Words, szW, Addr, IsMem);
-  DivGeneric(C, Int64(LongWord(C.Rl(NibOf(Words, F.DPos)))),
+  DivGeneric(C, Int64(LongInt(C.Rl(NibOf(Words, F.DPos)))),
              Int64(SmallInt(Src)), 16, 0, NibOf(Words, F.DPos));
 end;
 
@@ -1330,7 +1330,7 @@ begin
   FetchWords(C, F, Words);
   Src := SrcValue(C, F, Words, szL, Addr, IsMem);
   DivGeneric(C, Int64(C.Rq(NibOf(Words, F.DPos))),
-             Int64(Src and $FFFFFFFF), 32, 1, NibOf(Words, F.DPos));
+             Int64(LongInt(Src and $FFFFFFFF)), 32, 1, NibOf(Words, F.DPos));
 end;
 
 { ================================================= shifts/rotates }
