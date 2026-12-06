@@ -1,4 +1,4 @@
-{$mode objfpc}{$H+}
+{$mode objfpc}{$H+}{$B+}
 program run_all;
 
 { Suite runner (ports tests/run_all.py). House print format:

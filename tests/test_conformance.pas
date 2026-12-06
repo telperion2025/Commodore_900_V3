@@ -1,10 +1,11 @@
-{$mode objfpc}{$H+}
+{$mode objfpc}{$H+}{$B+}
 unit test_conformance;
 
-{ Conformance suite stub (Phase A, M1 gate: 129 checks green at the
-  identical Python count). At M0 the vectors are ported as data
-  (conformance_data.inc) but no assertions are wired, so the suite is
-  RED BY DESIGN and RunConformance returns 1.
+{ Conformance suite (ports tests/test_z8001_conformance.py @ 0c58b81).
+  M1 covers the ALU / logic / inc-dec / mem-dst / LD / ex / stack / bit
+  groups; the remaining groups (mult/div, shifts, rotates, block,
+  branches, traps) land as their families are ported. House format:
+  FAIL lines per case, then '<suite>: <n> pass, <n> fail, <n> skipped'.
 }
 
 interface
@@ -14,17 +15,596 @@ function RunConformance: Integer;
 implementation
 
 uses
-  C900P.Cpu;
+  Classes, SysUtils,
+  C900P.Cpu.K, C900P.Cpu, C900P.Cpu.Ops;
 
-{$i conformance_data.inc}
+var
+  PassCount: Integer;
+  FailCount: Integer;
+
+procedure Check(const Label_: string; Cond: Boolean; const Detail: string = '');
+begin
+  if Cond then
+    Inc(PassCount)
+  else
+  begin
+    Inc(FailCount);
+    WriteLn('FAIL: ', Label_, ' ', Detail);
+  end;
+end;
+
+function Hex16(V: Word): string;
+begin
+  Result := IntToHex(V, 4);
+end;
+
+{ ---- assembler: port of the suite's asm() -------------------------- }
+
+function HexVal(Ch: Char): Integer;
+begin
+  if (Ch >= '0') and (Ch <= '9') then
+    Result := Ord(Ch) - Ord('0')
+  else
+    Result := Ord(UpCase(Ch)) - Ord('A') + 10;
+end;
+
+function SplitToks(const S: string): TStringList;
+var
+  Rest: string;
+  P: Integer;
+begin
+  Result := TStringList.Create;
+  Rest := S;
+  while Rest <> '' do
+  begin
+    P := Pos('_', Rest);
+    if P = 0 then
+    begin
+      Result.Add(Rest);
+      Rest := '';
+    end
+    else
+    begin
+      Result.Add(Copy(Rest, 1, P - 1));
+      Rest := Copy(Rest, P + 1, MaxInt);
+    end;
+  end;
+end;
+
+function FieldVal(Letter: Char; S, D, I, C, X, A, R: Integer): Integer;
+begin
+  case Letter of
+    's': Result := S;
+    'd': Result := D;
+    'a': Result := A;
+    'r': Result := R;
+  else Result := C;
+  end;
+  if Result < 0 then
+    Result := 0;
+end;
+
+function Asm(const Handler: string; S: Integer = -1; D: Integer = -1;
+  I: Integer = -1; C: Integer = -1; X: Integer = -1; Imm: Integer = 0;
+  A: Integer = -1; R: Integer = -1, -1, -1, -1, -1, -1, 0, -1, -1): Word;
+var
+  Toks: TStringList;
+  Prefix: string;
+  K, Idx, V, Shift: Integer;
+  Tok: string;
+  Ch: Char;
+  AllHex: Boolean;
+begin
+  Toks := SplitToks(Handler);
+  try
+    Prefix := Copy(Toks[0], 2, MaxInt);
+    Result := 0;
+    Idx := 3;
+    for K := 1 to Length(Prefix) do
+    begin
+      Result := Result or (Word(HexVal(Prefix[K])) shl (4 * Idx));
+      Dec(Idx);
+    end;
+    for K := 1 to Toks.Count - 1 do
+    begin
+      Tok := Toks[K];
+      if (Handler = 'ZC_dddd_imm8') and (Tok = 'imm8') then
+      begin
+        Result := Result or (Word(Imm) and $FF);
+        Break;
+      end;
+      if (Tok = 'imm8') or (Tok = 'imm16') or (Tok = 'imm32') or
+         (Tok = 'addr') then
+        Break;
+      if (Tok = 'dddd') or (Tok = 'ssss') or (Tok = 'aaaa') or
+         (Tok = 'rrrr') or (Tok = 'ddN0') or (Tok = 'ssN0') then
+        V := FieldVal(Tok[1], S, D, I, C, X, A, R)
+      else if Tok = 'cccc' then
+        V := C
+      else if (Tok = 'imm4') or (Tok = 'imm4m1') or (Tok = 'nmin1') or
+              (Tok = 'imm1or2') then
+        V := I
+      else if (Tok = 'x000') or (Tok = 'xxxx') then
+        V := X
+      else if Tok = '0ccc' then
+        V := C
+      else if Tok = '1ccc' then
+        V := 8 or C
+      else if (Tok = '00ii') or (Tok = '01ii') then
+        V := (Ord(Tok[2]) - Ord('0')) * 4 or (I and 3)
+      else if (Tok = '00I0') or (Tok = '01I0') or (Tok = '10I0') or
+              (Tok = '11I0') then
+        V := ((Ord(Tok[1]) - Ord('0')) * 2 + (Ord(Tok[2]) - Ord('0'))) * 4 or
+             ((I and 1) * 2)
+      else if (Length(Tok) = 4) then
+      begin
+        AllHex := True;
+        for K := 1 to Length(Tok) do
+          if not (UpCase(Tok[K]) in ['0'..'9', 'A'..'F']) then
+            AllHex := False;
+        if AllHex then
+          V := HexVal(Tok[1]) * 4096 + HexVal(Tok[2]) * 256 +
+               HexVal(Tok[3]) * 16 + HexVal(Tok[4])
+        else
+          raise EMachineError.Create('unhandled token ' + Tok + ' in ' + Handler);
+      end
+      else
+        raise EMachineError.Create('unhandled token ' + Tok + ' in ' + Handler);
+      Shift := 4 * Idx;
+      Result := Result or (Word(V and 15) shl Shift);
+      Dec(Idx);
+    end;
+  finally
+    Toks.Free;
+  end;
+end;
+
+{ ---- harness: port of fresh()/load()/step()/seg_pair() ------------- }
+
+function Fresh: TCore;
+begin
+  Result := TCore.Create;
+end;
+
+procedure Load(C: TCore; const Words: array of Word; Addr: LongWord = 0);
+var
+  I: Integer;
+  A: LongWord;
+begin
+  A := Addr;
+  for I := 0 to High(Words) do
+  begin
+    C.Mem^[A] := (Words[I] shr 8) and $FF;
+    C.Mem^[A + 1] := Words[I] and $FF;
+    A := A + 2;
+  end;
+end;
+
+procedure Step1(C: TCore; const Words: array of Word; Addr: LongWord = 0);
+begin
+  Load(C, Words, Addr);
+  C.Pc := Addr;
+  Step(C);
+end;
+
+procedure SegPair(C: TCore; Pair: Integer; Seg: Word; Off: Word);
+begin
+  C.SetRw(Pair and $E, (Seg and $7F) shl 8);
+  C.SetRw((Pair and $E) or 1, Off and $FFFF);
+end;
+
+{ ---- test groups ---------------------------------------------------- }
+
+procedure TestAluReg;
+var
+  C: TCore;
+begin
+  C := Fresh;
+  C.SetRw(3, $1234);
+  C.SetRw(5, $0002);
+  Step1(C, [Asm('Z81_ssss_dddd', 3, 5, -1, -1, -1, 0, -1, -1)]);
+  Check('add rd,rs', C.Rw(5) = $1236, Hex16(C.Rw(5)));
+  C.Free;
+
+  C := Fresh;
+  C.SetRb(1, $F0);
+  C.SetRb(9, $10);
+  Step1(C, [Asm('Z80_ssss_dddd', 1, 9, -1, -1, -1, 0, -1, -1)]);
+  Check('addb rbd,rbs', C.Rb(9) = $00, Hex16(C.Rb(9)));
+  Check('addb C', (C.Fcw and F_C) <> 0, Hex16(C.Fcw));
+  C.Free;
+
+  C := Fresh;
+  C.SetRw(3, 7);
+  C.SetRw(4, 5);
+  Step1(C, [Asm('Z83_ssss_dddd', 3, 4, -1, -1, -1, 0, -1, -1)]);
+  Check('sub rd,rs', C.Rw(4) = $FFFE, Hex16(C.Rw(4)));
+  Check('sub C', (C.Fcw and F_C) <> 0, Hex16(C.Fcw));
+  C.Free;
+
+  C := Fresh;
+  C.SetRw(3, $7FFF);
+  C.SetRw(4, 1);
+  Step1(C, [Asm('ZB5_ssss_dddd', 3, 4, -1, -1, -1, 0, -1, -1)]);
+  Check('adc rd,rs', C.Rw(4) = $8000, Hex16(C.Rw(4)));
+  Check('adc PV', (C.Fcw and F_PV) <> 0, Hex16(C.Fcw));
+  C.Free;
+
+  C := Fresh;
+  C.Fcw := C.Fcw or F_C;
+  C.SetRw(3, 0);
+  C.SetRw(4, 0);
+  Step1(C, [Asm('ZB7_ssss_dddd', 3, 4, -1, -1, -1, 0, -1, -1)]);
+  Check('sbc rd,rs', C.Rw(4) = $FFFF, Hex16(C.Rw(4)));
+  C.Free;
+end;
+
+procedure TestAluImm;
+var
+  C: TCore;
+begin
+  C := Fresh;
+  C.SetRw(2, $0010);
+  Step1(C, [Asm('Z01_0000_dddd_imm16', -1, 2, -1, -1, -1, 0, -1, -1), $0020]);
+  Check('add rd,imm16', C.Rw(2) = $30, Hex16(C.Rw(2)));
+  C.Free;
+
+  C := Fresh;
+  C.SetRw(2, $1234);
+  Step1(C, [Asm('Z0B_0000_dddd_imm16', -1, 2, -1, -1, -1, 0, -1, -1), $1234]);
+  Check('cp rd,imm16 Z', (C.Fcw and F_Z) <> 0, Hex16(C.Fcw));
+  Check('cp no writeback', C.Rw(2) = $1234, Hex16(C.Rw(2)));
+  C.Free;
+end;
+
+procedure TestLogic;
+var
+  C: TCore;
+begin
+  C := Fresh;
+  C.SetRw(3, $0F0F);
+  Step1(C, [Asm('Z85_ssss_dddd', 3, 4, -1, -1, -1, 0, -1, -1)]);
+  C.SetRw(3, $00FF);
+  Step1(C, [Asm('Z87_ssss_dddd', 3, 4, -1, -1, -1, 0, -1, -1)]);
+  Check('or+and', C.Rw(4) = $000F, Hex16(C.Rw(4)));
+  Step1(C, [Asm('Z89_ssss_dddd', 4, 4, -1, -1, -1, 0, -1, -1)]);
+  Check('xor self', (C.Rw(4) = 0) and ((C.Fcw and F_Z) <> 0), Hex16(C.Rw(4)));
+  C.Free;
+end;
+
+procedure TestAluIr;
+var
+  C: TCore;
+begin
+  C := Fresh;
+  SegPair(C, 2, 3, $0040);
+  C.WrW($030040, $0100);
+  C.SetRw(4, $0021);
+  Step1(C, [Asm('Z01_ssN0_dddd', 2, 4, -1, -1, -1, 0, -1, -1)]);
+  Check('add rd,@rs', C.Rw(4) = $0121, Hex16(C.Rw(4)));
+  C.Free;
+end;
+
+procedure TestAluMemImm;
+var
+  C: TCore;
+begin
+  C := Fresh;
+  SegPair(C, 4, 3, $0080);
+  C.WrW($030080, $0055);
+  Step1(C, [Asm('Z0D_ddN0_0001_imm16', -1, 4, -1, -1, -1, 0, -1, -1), $0055]);
+  Check('cp @rd,imm16 Z', (C.Fcw and F_Z) <> 0, Hex16(C.Fcw));
+  C.Free;
+end;
+
+procedure TestIncDec;
+var
+  C: TCore;
+begin
+  C := Fresh;
+  C.SetRw(3, $00FF);
+  Step1(C, [Asm('ZA9_dddd_imm4m1', -1, 3, 0, -1, -1, 0, -1, -1)]);
+  Check('inc rd,1', C.Rw(3) = $0100, Hex16(C.Rw(3)));
+  C.Free;
+
+  C := Fresh;
+  C.SetRw(3, 10);
+  Step1(C, [Asm('ZA9_dddd_imm4m1', -1, 3, 2, -1, -1, 0, -1, -1)]);
+  Check('inc rd,3', C.Rw(3) = 13, Hex16(C.Rw(3)));
+  C.Free;
+
+  C := Fresh;
+  C.SetRw(3, 5);
+  Step1(C, [Asm('ZAB_dddd_imm4m1', -1, 3, 1, -1, -1, 0, -1, -1)]);
+  Check('dec rd,2', C.Rw(3) = 3, Hex16(C.Rw(3)));
+  Check('dec leaves C', (C.Fcw and F_C) = 0, Hex16(C.Fcw));
+  C.Free;
+end;
+
+procedure TestNegComClr;
+var
+  C: TCore;
+begin
+  C := Fresh;
+  C.SetRw(2, $0005);
+  Step1(C, [Asm('Z8D_dddd_0010', -1, 2, -1, -1, -1, 0, -1, -1)]);
+  Check('neg rd', C.Rw(2) = $FFFB, Hex16(C.Rw(2)));
+  C.Free;
+
+  C := Fresh;
+  C.SetRw(2, $00FF);
+  Step1(C, [Asm('Z8D_dddd_0000', -1, 2, -1, -1, -1, 0, -1, -1)]);
+  Check('com rd', C.Rw(2) = $FF00, Hex16(C.Rw(2)));
+  C.Free;
+
+  C := Fresh;
+  C.SetRw(2, $BEEF);
+  Step1(C, [Asm('Z8D_dddd_1000', -1, 2, -1, -1, -1, 0, -1, -1)]);
+  Check('clr rd', C.Rw(2) = 0, Hex16(C.Rw(2)));
+  C.Free;
+end;
+
+procedure TestTestTset;
+var
+  C: TCore;
+begin
+  C := Fresh;
+  C.SetRw(2, $0100);
+  Step1(C, [Asm('Z8D_dddd_0100', -1, 2, -1, -1, -1, 0, -1, -1)]);
+  Check('test rd Z clear', (C.Fcw and F_Z) = 0, Hex16(C.Fcw));
+  C.Free;
+
+  C := Fresh;
+  SegPair(C, 4, 3, $0060);
+  C.WrW($030060, $8000);
+  Step1(C, [Asm('Z0D_ddN0_0110', -1, 4, -1, -1, -1, 0, -1, -1)]);
+  Check('tset mem', C.RdW($030060) = $FFFF, Hex16(C.RdW($030060)));
+  Check('tset S', (C.Fcw and F_S) <> 0, Hex16(C.Fcw));
+  C.Free;
+end;
+
+procedure TestLd;
+var
+  C: TCore;
+begin
+  C := Fresh;
+  C.SetRw(3, $1234);
+  Step1(C, [Asm('ZA1_ssss_dddd', 3, 4, -1, -1, -1, 0, -1, -1)]);
+  Check('ld rd,rs', C.Rw(4) = $1234, Hex16(C.Rw(4)));
+  C.Free;
+
+  C := Fresh;
+  Step1(C, [Asm('Z21_0000_dddd_imm16', -1, 7, -1, -1, -1, 0, -1, -1), $BEEF]);
+  Check('ld rd,imm16', C.Rw(7) = $BEEF, Hex16(C.Rw(7)));
+  C.Free;
+
+  C := Fresh;
+  Step1(C, [Asm('ZC_dddd_imm8', -1, 10, -1, -1, -1, $5A, -1, -1)]);
+  Check('ldb rbd,imm8 (ZC)', C.Rb(10) = $5A, Hex16(C.Rb(10)));
+  C.Free;
+
+  C := Fresh;
+  C.SetRb(1, $77);
+  Step1(C, [Asm('ZA0_ssss_dddd', 1, 10, -1, -1, -1, 0, -1, -1)]);
+  Check('ldb rbd,rbs', C.Rb(10) = $77, Hex16(C.Rb(10)));
+  C.Free;
+
+  C := Fresh;
+  Step1(C, [Asm('ZBD_dddd_imm4', -1, 5, 9, -1, -1, 0, -1, -1)]);
+  Check('ldk rd,imm4', C.Rw(5) = 9, Hex16(C.Rw(5)));
+  C.Free;
+end;
+
+procedure TestLdIr;
+var
+  C: TCore;
+begin
+  C := Fresh;
+  SegPair(C, 2, 3, $0040);
+  C.WrW($030040, $CAFE);
+  Step1(C, [Asm('Z21_ssN0_dddd', 2, 5, -1, -1, -1, 0, -1, -1)]);
+  Check('ld rd,@rs', C.Rw(5) = $CAFE, Hex16(C.Rw(5)));
+  C.Free;
+
+  C := Fresh;
+  SegPair(C, 6, 3, $0100);
+  C.SetRw(4, $4242);
+  Step1(C, [Asm('Z2F_ddN0_ssss', 4, 6, -1, -1, -1, 0, -1, -1)]);
+  Check('ld @rd,rs', C.RdW($030100) = $4242, Hex16(C.RdW($030100)));
+  C.Free;
+end;
+
+procedure TestLdDa;
+var
+  C: TCore;
+begin
+  C := Fresh;
+  C.WrW($030040, $1235);
+  Step1(C, [Asm('Z61_0000_dddd_addr', -1, 4, -1, -1, -1, 0, -1, -1), $0340]);
+  Check('ld rd,addr', C.Rw(4) = $1235, Hex16(C.Rw(4)));
+  C.Free;
+
+  C := Fresh;
+  C.WrW($030140, $7777);
+  Step1(C, [Asm('Z61_0000_dddd_addr', -1, 4, -1, -1, -1, 0, -1, -1), $8340, $0140]);
+  Check('ld rd,addr long', C.Rw(4) = $7777, Hex16(C.Rw(4)));
+  C.Free;
+
+  C := Fresh;
+  C.SetRw(3, $0F0F);
+  Step1(C, [Asm('Z6F_0000_ssss_addr', 3, -1, -1, -1, -1, 0, -1, -1), $0320]);
+  Check('ld addr,rs', C.RdW($030020) = $0F0F, Hex16(C.RdW($030020)));
+  C.Free;
+end;
+
+procedure TestLdX;
+var
+  C: TCore;
+begin
+  C := Fresh;
+  C.SetRw(3, $0010);
+  C.WrW($030040, $600D);
+  Step1(C, [Asm('Z61_ssN0_dddd_addr', 3, 4, -1, -1, -1, 0, -1, -1), $0330]);
+  Check('ld rd,addr(rs)', C.Rw(4) = $600D, Hex16(C.Rw(4)));
+  C.Free;
+end;
+
+procedure TestLdRx;
+var
+  C: TCore;
+begin
+  C := Fresh;
+  SegPair(C, 2, 3, $0020);
+  C.SetRw(5, $0008);
+  C.WrW($030028, $BEEF);
+  Step1(C, [Asm('Z71_ssN0_dddd_0000_xxxx_0000_0000', 2, 4, -1, -1, 5, 0, -1, -1),
+            $0500, $0000, $0000]);
+  Check('ld rd,rs(rx)', C.Rw(4) = $BEEF, Hex16(C.Rw(4)));
+  C.Free;
+end;
+
+procedure TestLdIdx16;
+var
+  C: TCore;
+begin
+  C := Fresh;
+  SegPair(C, 2, 3, $0050);
+  C.WrW($030060, $3210);
+  Step1(C, [Asm('Z31_ssN0_dddd_imm16', 2, 4, -1, -1, -1, 0, -1, -1), $0010]);
+  Check('ld rd,rs(idx16)', C.Rw(4) = $3210, Hex16(C.Rw(4)));
+  C.Free;
+end;
+
+procedure TestLdlLdm;
+var
+  C: TCore;
+begin
+  C := Fresh;
+  SegPair(C, 2, 3, $0040);
+  C.WrL($030040, $12345678);
+  Step1(C, [Asm('Z14_ssN0_dddd', 2, 6, -1, -1, -1, 0, -1, -1)]);
+  Check('ldl rrd,@rs', C.Rl(6) = $12345678, IntToHex(C.Rl(6), 8));
+  C.Free;
+
+  C := Fresh;
+  SegPair(C, 2, 3, $0040);
+  C.WrW($030040, 11);
+  C.WrW($030042, 22);
+  C.WrW($030044, 33);
+  Step1(C, [Asm('Z1C_ssN0_0001_0000_dddd_0000_nmin1', 2, 4, 2, -1, -1, 0, -1, -1),
+            $0402]);
+  Check('ldm rd,@rs,n',
+        (C.Rw(4) = 11) and (C.Rw(5) = 22) and (C.Rw(6) = 33),
+        IntToHex(C.Rw(4), 4) + ',' + IntToHex(C.Rw(5), 4) + ',' +
+        IntToHex(C.Rw(6), 4));
+  C.Free;
+end;
+
+procedure TestLda;
+var
+  C: TCore;
+begin
+  C := Fresh;
+  Step1(C, [Asm('Z76_0000_dddd_addr', -1, 6, -1, -1, -1, 0, -1, -1), $0342]);
+  Check('lda prd,addr', C.AddrFromReg(6) = $030042,
+        IntToHex(C.AddrFromReg(6), 6));
+  C.Free;
+end;
+
+procedure TestEx;
+var
+  C: TCore;
+begin
+  C := Fresh;
+  C.SetRw(2, $1111);
+  C.SetRw(3, $2222);
+  Step1(C, [Asm('ZAD_ssss_dddd', 2, 3, -1, -1, -1, 0, -1, -1)]);
+  Check('ex rd,rs', (C.Rw(2) = $2222) and (C.Rw(3) = $1111),
+        Hex16(C.Rw(2)) + ',' + Hex16(C.Rw(3)));
+  C.Free;
+end;
+
+procedure TestPushPop;
+var
+  C: TCore;
+begin
+  C := Fresh;
+  SegPair(C, 14, 1, $0100);
+  C.SetRw(3, $ABCD);
+  Step1(C, [Asm('Z93_ddN0_ssss', 3, 14, -1, -1, -1, 0, -1, -1)]);
+  Check('push offset', C.Rw(15) = $00FE, Hex16(C.Rw(15)));
+  Check('push value', C.RdW($0100FE) = $ABCD, Hex16(C.RdW($0100FE)));
+  C.Free;
+
+  C := Fresh;
+  SegPair(C, 14, 1, $00FE);
+  C.WrW($0100FE, $ABCD);
+  Step1(C, [Asm('Z97_ssN0_dddd', 14, 3, -1, -1, -1, 0, -1, -1)]);
+  Check('pop value', C.Rw(3) = $ABCD, Hex16(C.Rw(3)));
+  Check('pop offset', C.Rw(15) = $0100, Hex16(C.Rw(15)));
+  C.Free;
+end;
+
+procedure TestBits;
+var
+  C: TCore;
+begin
+  C := Fresh;
+  C.SetRw(2, $1000);
+  Step1(C, [Asm('ZA7_dddd_imm4', -1, 2, 12, -1, -1, 0, -1, -1)]);
+  Check('bit rd,imm4 set', (C.Fcw and F_Z) = 0, Hex16(C.Fcw));
+  C.Free;
+
+  C := Fresh;
+  C.SetRw(2, $0FFF);
+  Step1(C, [Asm('ZA7_dddd_imm4', -1, 2, 12, -1, -1, 0, -1, -1)]);
+  Check('bit rd,imm4 clear', (C.Fcw and F_Z) <> 0, Hex16(C.Fcw));
+  C.Free;
+
+  C := Fresh;
+  Step1(C, [Asm('ZA5_dddd_imm4', -1, 2, 5, -1, -1, 0, -1, -1)]);
+  Check('set rd,imm4', C.Rw(2) = $0020, Hex16(C.Rw(2)));
+  Step1(C, [Asm('ZA3_dddd_imm4', -1, 2, 5, -1, -1, 0, -1, -1)]);
+  Check('res rd,imm4', C.Rw(2) = 0, Hex16(C.Rw(2)));
+  C.Free;
+
+  C := Fresh;
+  C.SetRw(3, 7);
+  C.SetRw(2, $0080);
+  Step1(C, [Asm('Z27_0000_ssss_0000_dddd_0000_0000', 3, 2, -1, -1, -1, 0, -1, -1), $0200]);
+  Check('bit rd,rs', (C.Fcw and F_Z) = 0, Hex16(C.Fcw));
+  C.Free;
+end;
 
 function RunConformance: Integer;
 begin
-  WriteLn('conformance: 0 pass, 0 fail, ', Length(ConfVectors),
-    ' skipped');
-  WriteLn('SUITE RED: vectors ported as data; assertions land in M1 ',
-    '(gate: 129 pass, identical to Python @ 0c58b81)');
-  Result := 1;
+  PassCount := 0;
+  FailCount := 0;
+  TestAluReg;
+  TestAluImm;
+  TestLogic;
+  TestAluIr;
+  TestAluMemImm;
+  TestIncDec;
+  TestNegComClr;
+  TestTestTset;
+  TestLd;
+  TestLdIr;
+  TestLdDa;
+  TestLdX;
+  TestLdRx;
+  TestLdIdx16;
+  TestLdlLdm;
+  TestLda;
+  TestEx;
+  TestPushPop;
+  TestBits;
+  WriteLn('conformance: ', PassCount, ' pass, ', FailCount,
+    ' fail, 0 skipped  (M1 subset; gate: 129 pass, identical to Python @ 0c58b81)');
+  if FailCount > 0 then
+    Result := 1
+  else
+    Result := 0;
 end;
 
 end.

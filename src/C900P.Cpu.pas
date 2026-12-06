@@ -1,67 +1,125 @@
-{$mode objfpc}{$H+}
+{$mode objfpc}{$H+}{$B+}
 unit C900P.Cpu;
 
-{ Z8001 core scaffolding: the project-wide memory/encoding laws
-  (spec 01 section 3.1). The full register file, trap machinery and
-  instruction dispatch land in M1; this unit carries the laws every
-  later unit depends on.
-
-  Laws [C - reference c900/board.py, c900/loader.py]:
-  - memory words are stored big-endian (matches MAME and the ROM loader)
-  - segmented address: linear = (seg and $7F) shl 16 or offset
-  - physical address space: 8 MB ($000000-$7FFFFF)
-  - boot ROM window: interleaved 32 KB image at $0000-$7FFF, read-only
-  - open bus (no responder): memory reads return $FF, I/O reads $00
+{ Z8001 step/dispatch (spec 01 section 5; ports the step() of
+  c900/cpu/z8001_native.py). Dispatch: case on the fetched opcode word
+  via the generated OpMnem table; unported families raise EMachineError
+  (visible error, never a guessed value).
 }
 
 interface
 
-const
-  MEM_SIZE      = 8 * 1024 * 1024;  { physical address space, bytes }
-  ROM_WINDOW    = $8000;            { boot ROM window $0000-$7FFF }
-  OPEN_BUS_MEM  = $FF;              { unpopulated memory read }
-  FIRST_RAM_SEG = 8;                { motherboard DRAM starts at segment 8 }
-  CPU_CLOCK_HZ  = 6000000;          { prototype default [S: Hughes spec 2.1.1] }
+uses
+  C900P.Cpu.K, C900P.Cpu.Ops;
 
-  { FCW flag bits (word-sized FCW) [C: c900/cpu/z8001_k.py] }
-  F_C  = $0080;
-  F_Z  = $0040;
-  F_S  = $0020;
-  F_PV = $0010;
-  F_H  = $0008;
-  F_DA = $0004;
-  F_SEG = $0002;
-  F_SN = $0001;
-
-type
-  TByteArray = array[0..MEM_SIZE - 1] of Byte;
-  PByteArray = ^TByteArray;
-
-  TCore = record
-    Mem: PByteArray;
-  end;
-  PCore = ^TCore;
-
-function LinearAddr(Seg, Off: LongWord): LongWord; inline;
-function ReadWordBE(Mem: PByteArray; Addr: LongWord): Word; inline;
-procedure WriteWordBE(Mem: PByteArray; Addr: LongWord; Value: Word); inline;
+procedure Step(C: TCore);
+procedure Run(C: TCore; N: LongWord);
 
 implementation
 
-function LinearAddr(Seg, Off: LongWord): LongWord;
+procedure Step(C: TCore);
+var
+  Op: Word;
+  M: TMnem;
+  Start: LongWord;
 begin
-  Result := ((Seg and $7F) shl 16) or (Off and $FFFF);
+  C.ViTaken := False;
+  if C.ViLine and ((C.Fcw and F_VIE) <> 0) and (C.TrapReq = 0) then
+  begin
+    C.DeliverVI;
+    C.Halt := False;
+    Inc(C.StepCount);
+    Exit;
+  end;
+  if C.Halt then
+    Exit;
+  if C.TrapReq <> 0 then
+    C.DeliverTrap;
+  Inc(C.StepCount);
+  Start := C.Pc;
+  Op := C.FetchW;
+  M := OpMnem[Op];
+  if M = mnReserved then
+  begin
+    C.Pc := Start;
+    C.TrapReq := TRAP_RESERVED;
+    C.TrapOpWord := Op;
+    Exit;
+  end;
+  case M of
+    mnAddb: OpAddb(C, Op, OpFormIdx[Op]);
+    mnAdd: OpAdd(C, Op, OpFormIdx[Op]);
+    mnAddl: OpAddl(C, Op, OpFormIdx[Op]);
+    mnAdcb: OpAdcb(C, Op, OpFormIdx[Op]);
+    mnAdc: OpAdc(C, Op, OpFormIdx[Op]);
+    mnSubb: OpSubb(C, Op, OpFormIdx[Op]);
+    mnSub: OpSub(C, Op, OpFormIdx[Op]);
+    mnSubl: OpSubl(C, Op, OpFormIdx[Op]);
+    mnSbcb: OpSbcb(C, Op, OpFormIdx[Op]);
+    mnSbc: OpSbc(C, Op, OpFormIdx[Op]);
+    mnCpb: OpCpb(C, Op, OpFormIdx[Op]);
+    mnCp: OpCp(C, Op, OpFormIdx[Op]);
+    mnCpl: OpCpl(C, Op, OpFormIdx[Op]);
+    mnAndb: OpAndb(C, Op, OpFormIdx[Op]);
+    mnAnd: OpAnd(C, Op, OpFormIdx[Op]);
+    mnOrb: OpOrb(C, Op, OpFormIdx[Op]);
+    mnOr: OpOr(C, Op, OpFormIdx[Op]);
+    mnXorb: OpXorb(C, Op, OpFormIdx[Op]);
+    mnXor: OpXor(C, Op, OpFormIdx[Op]);
+    mnIncb: OpIncb(C, Op, OpFormIdx[Op]);
+    mnInc: OpInc(C, Op, OpFormIdx[Op]);
+    mnDecb: OpDecb(C, Op, OpFormIdx[Op]);
+    mnDec: OpDec(C, Op, OpFormIdx[Op]);
+    mnBitb: OpBitb(C, Op, OpFormIdx[Op]);
+    mnBit: OpBit(C, Op, OpFormIdx[Op]);
+    mnResb: OpResb(C, Op, OpFormIdx[Op]);
+    mnRes: OpRes(C, Op, OpFormIdx[Op]);
+    mnSetb: OpSetb(C, Op, OpFormIdx[Op]);
+    mnSet: OpSet(C, Op, OpFormIdx[Op]);
+    mnNegb: OpNegb(C, Op, OpFormIdx[Op]);
+    mnNeg: OpNeg(C, Op, OpFormIdx[Op]);
+    mnComb: OpComb(C, Op, OpFormIdx[Op]);
+    mnCom: OpCom(C, Op, OpFormIdx[Op]);
+    mnClrb: OpClrb(C, Op, OpFormIdx[Op]);
+    mnClr: OpClr(C, Op, OpFormIdx[Op]);
+    mnTestb: OpTestb(C, Op, OpFormIdx[Op]);
+    mnTest: OpTest(C, Op, OpFormIdx[Op]);
+    mnTestl: OpTestl(C, Op, OpFormIdx[Op]);
+    mnTsetb: OpTsetb(C, Op, OpFormIdx[Op]);
+    mnTset: OpTset(C, Op, OpFormIdx[Op]);
+    mnLdb: OpLdb(C, Op, OpFormIdx[Op]);
+    mnLd: OpLd(C, Op, OpFormIdx[Op]);
+    mnLdl: OpLdl(C, Op, OpFormIdx[Op]);
+    mnLdk: OpLdk(C, Op, OpFormIdx[Op]);
+    mnLdar: OpLdar(C, Op, OpFormIdx[Op]);
+    mnLdr: OpLdr(C, Op, OpFormIdx[Op]);
+    mnLdrb: OpLdrb(C, Op, OpFormIdx[Op]);
+    mnLdrl: OpLdrl(C, Op, OpFormIdx[Op]);
+    mnLda: OpLda(C, Op, OpFormIdx[Op]);
+    mnLdm: OpLdm(C, Op, OpFormIdx[Op]);
+    mnEx: OpEx(C, Op, OpFormIdx[Op]);
+    mnExb: OpExb(C, Op, OpFormIdx[Op]);
+    mnPush: OpPush(C, Op, OpFormIdx[Op]);
+    mnPushl: OpPushl(C, Op, OpFormIdx[Op]);
+    mnPop: OpPop(C, Op, OpFormIdx[Op]);
+    mnPopl: OpPopl(C, Op, OpFormIdx[Op]);
+  else
+    raise EMachineError.CreateFmt(
+      'unimplemented family %d at %06x (op %04x)',
+      [Ord(M), Start, Op]);
+  end;
+  if C.TrapReq = TRAP_PRIVILEGED then
+    C.Pc := Start;
+  if (C.TrapReq <> 0) and (C.TrapReq <> TRAP_SEGMENT) then
+    C.TrapOpWord := Op;
 end;
 
-function ReadWordBE(Mem: PByteArray; Addr: LongWord): Word;
+procedure Run(C: TCore; N: LongWord);
+var
+  I: LongWord;
 begin
-  Result := (Mem^[Addr and $7FFFFF] shl 8) or Mem^[(Addr + 1) and $7FFFFF];
-end;
-
-procedure WriteWordBE(Mem: PByteArray; Addr: LongWord; Value: Word);
-begin
-  Mem^[Addr and $7FFFFF] := (Value shr 8) and $FF;
-  Mem^[(Addr + 1) and $7FFFFF] := Value and $FF;
+  for I := 1 to N do
+    Step(C);
 end;
 
 end.
