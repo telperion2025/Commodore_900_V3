@@ -125,6 +125,31 @@ Pascal design decisions (binding for the port):
 - Build: `fpc -O3 -Xs` release; RTL only (house stdlib-only doctrine);
   no non-RTL dependencies.
 
+### 4.1 The house library: Python_to_Pascal units [S]
+
+The emulator binary stays RTL-only, but the port's TOOLS, generators and
+tests do not have to start from nothing: the house FPC unit library
+[telperion2025/Python_to_Pascal](https://github.com/telperion2025/Python_to_Pascal)
+(own code MIT; units translated from CPython are PSF-2.0 derivative works,
+per-unit attribution in its NOTICE.md) is available and should be preferred
+over ad-hoc rewrites on the non-hot paths:
+
+| Unit | Use in this port |
+|---|---|
+| `Json` | parsing `opmap.json` in the table generator (`tools/gen_opmap`) — the emitted `opmap.inc` is static, so the unit never ships in the emulator binary |
+| `HarnessX` | the test-harness side of the Phase A suites (check/skip accounting in the house print format) |
+| `Csv` | differential trace file I/O (Phase B) |
+| `FormatX` | suite output formatting |
+| `MachineX` | bit-twiddling helpers in test-side code |
+| `ArrayX`, `IterUtils`, `FunctUtils`, `Bisect`, `HashMap`, `Heap` | test-corpus utilities |
+| `DateTimeX` | run-summary wall-clock / steps-per-second reporting |
+
+Doctrine for its use here: **depend on the library, do not vendor copies**
+(its four-dialect down-port structure is its own project); if a translated
+unit's code is ever inlined into this repo, carry the PSF-2.0 attribution
+with it. Nothing from the library goes into the CPU dispatch hot path —
+the core stays hand-written RTL-only Pascal (§11).
+
 ## 5. CPU core porting notes (the hard 20%)
 
 ### 5.1 Structure
@@ -460,3 +485,8 @@ ROMs): 655 pass, 96 skip in 14 skip sites.
 *Spec v1.0, 2026-12-06 — initial handover at Python `0c58b81`
 (milestone 7 complete). Changelog entries append here in the Python
 repo's style.*
+
+*Spec v1.1, 2026-12-06 — added §4.1: the Python_to_Pascal house unit
+library is available to the port's tools/tests (Json for the opmap
+generator, HarnessX for the suite harness, Csv for differential traces,
+etc.); RTL-only doctrine unchanged for the emulator binary.*
