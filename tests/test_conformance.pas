@@ -896,7 +896,7 @@ begin
     C.WrB($030100 + I, $40 + I);
   C.SetRw(3, 4);
   Load(C, [AsmWord('ZB8_ddN0_0100_0000_rrrr_ssN0_0000', -1, 10, -1, -1, -1, 0, -1, -1, -1, 0),
-           (3 shl 8) or (12 shl 4) | 0]);
+           (3 shl 8) or (12 shl 4) or 0]);
   C.Pc := 0;
   for I := 1 to 4 do
     Step(C);
