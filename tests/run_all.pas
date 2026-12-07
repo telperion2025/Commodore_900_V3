@@ -16,7 +16,8 @@ uses
   test_trap_ack in 'test_trap_ack.pas',
   test_cio in 'test_cio.pas',
   test_crtc in 'test_crtc.pas',
-  test_aux_scc in 'test_aux_scc.pas';
+  test_aux_scc in 'test_aux_scc.pas',
+  test_pdmac in 'test_pdmac.pas';
 
 var
   Worst: Integer;
@@ -42,6 +43,8 @@ begin
   if RunCrtc <> 0 then
     Worst := 1;
   if RunAuxScc <> 0 then
+    Worst := 1;
+  if RunPdmac <> 0 then
     Worst := 1;
   WriteLn;
   WriteLn('=== c900p test summary ===');

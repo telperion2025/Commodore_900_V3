@@ -24,3 +24,5 @@ jobs:
       - name: Run suites
         continue-on-error: true
         run: ./build.sh test
+      - name: Phase B differential replay (golden corpus)
+        run: ./build.sh difftest

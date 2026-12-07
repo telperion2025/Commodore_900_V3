@@ -54,6 +54,7 @@ type
     { machine-assembly handles (set by C900P.Machine.MakeMachine) }
     Keyboard: TObject;
     SccConsole: TObject;
+    Hdc: TObject;
     Video: TObject;
     AuxSccs: array of TObject;
     constructor Create(ACpu: TCore; ABus: TBus);

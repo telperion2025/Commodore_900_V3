@@ -36,8 +36,14 @@ case "$MODE" in
     ./bin/run_all
     exit $?
     ;;
+  difftest)
+    "$0" release
+    fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/diffcheck.pas
+    ./bin/diffcheck tests/data/diffcorpus.txt
+    exit $?
+    ;;
   *)
-    echo "usage: $0 [release|debug|test]" >&2
+    echo "usage: $0 [release|debug|test|difftest]" >&2
     exit 2
     ;;
 esac

@@ -4,35 +4,46 @@ unit C900P.Machine;
 { Machine assembly (spec 01 section 5.3; ports c900/machine.py
   make_machine). Attach order = bus dispatch precedence: specific
   standard-I/O devices first, the Z8010 SIO bank last (lowest
-  precedence, claims only unclaimed ports). M3 subset: console SCC,
-  CIO1/CIO2 (CIO2 around the MMU port-lows), Aux SCCs per config, one
-  Z8010 at both SIO port-lows. PDMAC (M4), video cards (M7) and the
-  reset/ROM image are added by later milestones.
+  precedence, claims only unclaimed ports). PDMAC doorbell at
+  0x0500-0x05FF; video cards land in M7. With RomLo/RomHi given the
+  interleaved boot image is installed via Board.reset.
 }
 
 interface
 
 uses
   C900P.Cpu.K, C900P.Cpu, C900P.Bus, C900P.Board, C900P.Mmu, C900P.Cio,
-  C900P.Scc;
+  C900P.Scc, C900P.Hdc, C900P.Loader;
 
-procedure MakeMachine(const Config: string; out C: TCore; out B: TBoard);
+procedure MakeMachine(const Config: string; out C: TCore; out B: TBoard;
+  const HdImage: string = ''; const FloppyImage: string = '';
+  const RomLo: string = ''; const RomHi: string = '';
+  RamKb: Integer = 1024);
 
 implementation
 
-procedure MakeMachine(const Config: string; out C: TCore; out B: TBoard);
+procedure MakeMachine(const Config: string; out C: TCore; out B: TBoard;
+  const HdImage: string = ''; const FloppyImage: string = '';
+  const RomLo: string = ''; const RomHi: string = '';
+  RamKb: Integer = 1024);
 var
   Serial: TSccConsole;
+  Hdc: THardDiskController;
   CioU78, CioU66: TZ8036CIO;
   Aux: TSccConsole;
   Mmu: TZ8010;
   Base: LongWord;
   AuxBases: array of LongWord;
+  Img: TByteDyn;
 begin
   C := TCore.Create;
   B := TBoard.Create(C, TBus.Create);
   Serial := TSccConsole.Create(SCC_BASE);
   B.Attach($0100, $017F, Serial);
+  Hdc := THardDiskController.Create(HdImage, FloppyImage);
+  Hdc.Cpu := C;
+  B.Attach(PDMAC_PORT, PDMAC_PORT_HI, Hdc);
+  B.Hdc := Hdc;
   CioU78 := TZ8036CIO.Create('CIO_U78', True);
   CioU66 := TZ8036CIO.Create('CIO_U66', False);
   B.Attach(CIO1_LO, CIO1_HI, CioU78);
@@ -75,6 +86,11 @@ begin
   Mmu := TZ8010.Create;
   B.AttachMmu(Mmu, $FC, 'MMU_U2');
   B.AttachMmu(Mmu, $F8, 'MMU_U2');
+  if (RomLo <> '') and (RomHi <> '') then
+  begin
+    InterleaveBootRoms(RomLo, RomHi, Img);
+    B.Reset(Img, RamKb);
+  end;
 end;
 
 end.
