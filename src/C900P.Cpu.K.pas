@@ -68,10 +68,34 @@ type
   TMemXlateHook = function(Addr: LongWord; IsFetch, IsWrite: Boolean;
                            var Suppress: Boolean): LongWord;
 
-  TIoReadB = function(Mode, Port: LongWord): Byte;
-  TIoReadW = function(Mode, Port: LongWord): Word;
-  TIoWriteB = procedure(Mode, Port: LongWord; V: Byte);
-  TIoWriteW = procedure(Mode, Port: LongWord; V: Word);
+  TIoReadB = function(Mode, Port: LongWord): Byte of object;
+  TIoReadW = function(Mode, Port: LongWord): Word of object;
+  TIoWriteB = procedure(Mode, Port: LongWord; V: Byte) of object;
+  TIoWriteW = procedure(Mode, Port: LongWord; V: Word) of object;
+
+  TMemRegion = record
+    Lo, Hi: LongWord;
+    Buf: PByteArray;
+  end;
+
+  { Presence-aware physical memory (ports c900/board.py PhysicalMemory):
+    ROM window read-only, populated RAM segments read/write, device
+    regions delegate to their buffers, everything else reads OPEN_BUS
+    and drops writes. }
+  TPhysicalMemory = class(TObject)
+  public
+    Data: PByteArray;
+    RomSize: LongWord;
+    RamSegLo: Integer;
+    RamSegHi: Integer;
+    Regions: array of TMemRegion;
+    constructor Create(AData: PByteArray);
+    function RegionAt(A: LongWord): Integer;
+    function Populated(A: LongWord): Boolean;
+    function ReadB(A: LongWord): Byte;
+    procedure WriteB(A: LongWord; V: Byte);
+    procedure AddRegion(Lo, Hi: LongWord; Buf: PByteArray);
+  end;
 
   TTrailKind = (trNone, trImm8, trImm16, trImm32, trAddr);
 
@@ -115,6 +139,7 @@ type
     Mi: Boolean;
     LastTrap: Integer;
     MemXlate: TMemXlateHook;
+    Phys: TPhysicalMemory;
     FIoReadB: TIoReadB;
     FIoReadW: TIoReadW;
     FIoWriteB: TIoWriteB;
@@ -203,27 +228,13 @@ type
     function IoReadW(Mode, Port: LongWord): Word;
     procedure IoWriteB(Mode, Port: LongWord; V: Byte);
     procedure IoWriteW(Mode, Port: LongWord; V: Word);
+    function DefIoReadB(Mode, Port: LongWord): Byte;
+    function DefIoReadW(Mode, Port: LongWord): Word;
+    procedure DefIoWriteB(Mode, Port: LongWord; V: Byte);
+    procedure DefIoWriteW(Mode, Port: LongWord; V: Word);
   end;
 
 implementation
-
-function DefaultIoReadB(Mode, Port: LongWord): Byte;
-begin
-  Result := 0;
-end;
-
-function DefaultIoReadW(Mode, Port: LongWord): Word;
-begin
-  Result := 0;
-end;
-
-procedure DefaultIoWriteB(Mode, Port: LongWord; V: Byte);
-begin
-end;
-
-procedure DefaultIoWriteW(Mode, Port: LongWord; V: Word);
-begin
-end;
 
 function ParityEven(V: Byte): Boolean;
 var
@@ -246,10 +257,11 @@ begin
   Pc := 0;
   Mi := True;
   MemXlate := nil;
-  FIoReadB := @DefaultIoReadB;
-  FIoReadW := @DefaultIoReadW;
-  FIoWriteB := @DefaultIoWriteB;
-  FIoWriteW := @DefaultIoWriteW;
+  FIoReadB := @DefIoReadB;
+  FIoReadW := @DefIoReadW;
+  FIoWriteB := @DefIoWriteB;
+  FIoWriteW := @DefIoWriteW;
+  Phys := nil;
 end;
 
 destructor TCore.Destroy;
@@ -364,6 +376,8 @@ begin
   A := Xlate(Adj(Addr), False, False, Sup);
   if Sup then
     Result := 0
+  else if Phys <> nil then
+    Result := Phys.ReadB(A)
   else
     Result := Mem^[A];
 end;
@@ -377,6 +391,8 @@ begin
   A := A and $7FFFFE;
   if Sup then
     Result := 0
+  else if Phys <> nil then
+    Result := (Word(Phys.ReadB(A)) shl 8) or Phys.ReadB(A + 1)
   else
     Result := (Word(Mem^[A]) shl 8) or Mem^[A + 1];
 end;
@@ -393,7 +409,12 @@ var
 begin
   A := Xlate(Adj(Addr), False, True, Sup);
   if not Sup then
-    Mem^[A] := V and $FF;
+  begin
+    if Phys <> nil then
+      Phys.WriteB(A, V and $FF)
+    else
+      Mem^[A] := V and $FF;
+  end;
 end;
 
 procedure TCore.WrW(Addr: LongWord; V: Word);
@@ -406,8 +427,16 @@ begin
   if not Sup then
   begin
     A := A and $7FFFFE;
-    Mem^[A] := V shr 8;
-    Mem^[A + 1] := V and $FF;
+    if Phys <> nil then
+    begin
+      Phys.WriteB(A, V shr 8);
+      Phys.WriteB(A + 1, V and $FF);
+    end
+    else
+    begin
+      Mem^[A] := V shr 8;
+      Mem^[A + 1] := V and $FF;
+    end;
   end;
 end;
 
@@ -489,6 +518,8 @@ begin
   A := Xlate(Pc and $7FFFFF, True, False, Sup);
   if Sup then
     Result := 0
+  else if Phys <> nil then
+    Result := (Word(Phys.ReadB(A)) shl 8) or Phys.ReadB(A + 1)
   else
     Result := (Word(Mem^[A]) shl 8) or Mem^[A + 1];
   Advance(2);
@@ -922,6 +953,95 @@ begin
   ViVector := 0;
   ViTaken := False;
   LastTrap := 0;
+end;
+
+constructor TPhysicalMemory.Create(AData: PByteArray);
+begin
+  inherited Create;
+  Data := AData;
+  RomSize := 0;
+  RamSegLo := FIRST_RAM_SEG;
+  RamSegHi := FIRST_RAM_SEG - 1;
+  SetLength(Regions, 0);
+end;
+
+function TPhysicalMemory.RegionAt(A: LongWord): Integer;
+var
+  I: Integer;
+begin
+  for I := 0 to High(Regions) do
+    if (A >= Regions[I].Lo) and (A < Regions[I].Hi) then
+      Exit(I);
+  Result := -1;
+end;
+
+function TPhysicalMemory.Populated(A: LongWord): Boolean;
+var
+  Seg: LongWord;
+begin
+  Seg := A shr 16;
+  if RegionAt(A) >= 0 then
+    Exit(True);
+  Result := (RamSegLo <= Integer(Seg)) and (Integer(Seg) <= RamSegHi);
+end;
+
+function TPhysicalMemory.ReadB(A: LongWord): Byte;
+var
+  R: Integer;
+begin
+  A := A and $7FFFFF;
+  if A < RomSize then
+    Result := Data^[A]
+  else
+  begin
+    R := RegionAt(A);
+    if R >= 0 then
+      Result := Regions[R].Buf^[A - Regions[R].Lo]
+    else if Populated(A) then
+      Result := Data^[A]
+    else
+      Result := OPEN_BUS_MEM;
+  end;
+end;
+
+procedure TPhysicalMemory.WriteB(A: LongWord; V: Byte);
+var
+  R: Integer;
+begin
+  A := A and $7FFFFF;
+  if A < RomSize then
+    Exit;
+  R := RegionAt(A);
+  if R >= 0 then
+    Regions[R].Buf^[A - Regions[R].Lo] := V
+  else if Populated(A) then
+    Data^[A] := V;
+end;
+
+procedure TPhysicalMemory.AddRegion(Lo, Hi: LongWord; Buf: PByteArray);
+begin
+  SetLength(Regions, Length(Regions) + 1);
+  Regions[High(Regions)].Lo := Lo;
+  Regions[High(Regions)].Hi := Hi;
+  Regions[High(Regions)].Buf := Buf;
+end;
+
+function TCore.DefIoReadB(Mode, Port: LongWord): Byte;
+begin
+  Result := 0;
+end;
+
+function TCore.DefIoReadW(Mode, Port: LongWord): Word;
+begin
+  Result := 0;
+end;
+
+procedure TCore.DefIoWriteB(Mode, Port: LongWord; V: Byte);
+begin
+end;
+
+procedure TCore.DefIoWriteW(Mode, Port: LongWord; V: Word);
+begin
 end;
 
 function TCore.IoReadB(Mode, Port: LongWord): Byte;
