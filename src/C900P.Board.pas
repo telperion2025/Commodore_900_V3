@@ -25,6 +25,7 @@ type
     function RxbInt: Boolean;               { SCC channel-B Rx pending }
     function SccVector: Integer;
     function ViPending: Boolean;            { PDMAC completion (one-shot) }
+    function Pending: Boolean;              { any line above could fire }
     procedure ClearVi;
     procedure Tick;                         { CIO counter-timers advance }
   end;
@@ -161,8 +162,9 @@ var
   I, N: Integer;
   Mmu: TZ8010;
   Ack: Byte;
-  Srcs: TViSourceArray;
+  Src: IViSource;
   HdcSrc: IViSource;
+  AnyPending: Boolean;
   Vec, V, P, BestP: Integer;
 begin
   if Cpu.TrapReq = 0 then
@@ -187,41 +189,57 @@ begin
   end
   else
     N := Length(FViSrcs);
-  Srcs := FViSrcs;
-  for I := 0 to N - 1 do
-    Srcs[I].Tick;
-  FLastViDisk := False;
-  Vec := -1;
+  AnyPending := False;
   for I := 0 to N - 1 do
   begin
-    Vec := Srcs[I].PaInterrupt;
-    if Vec >= 0 then
-      Break;
+    Src := FViSrcs[I];
+    Src.Tick;
+    if Src.Pending then
+      AnyPending := True;
   end;
-  if Vec < 0 then
+  FLastViDisk := False;
+  Vec := -1;
+  HdcSrc := nil;
+  if AnyPending then
+  begin
     for I := 0 to N - 1 do
     begin
-      Vec := Srcs[I].Ct3Interrupt;
+      Src := FViSrcs[I];
+      Vec := Src.PaInterrupt;
       if Vec >= 0 then
         Break;
     end;
-  if Vec < 0 then
-    for I := 0 to N - 1 do
-      if Srcs[I].RxbInt then
+    if Vec < 0 then
+      for I := 0 to N - 1 do
       begin
-        Vec := Srcs[I].SccVector;
-        Break;
+        Src := FViSrcs[I];
+        Vec := Src.Ct3Interrupt;
+        if Vec >= 0 then
+          Break;
       end;
-  HdcSrc := nil;
-  if Vec < 0 then
-    for I := 0 to N - 1 do
-      if Srcs[I].ViPending then
+    if Vec < 0 then
+      for I := 0 to N - 1 do
       begin
-        HdcSrc := Srcs[I];
-        Vec := $80;
-        FLastViDisk := True;
-        Break;
+        Src := FViSrcs[I];
+        if Src.RxbInt then
+        begin
+          Vec := Src.SccVector;
+          Break;
+        end;
       end;
+    if Vec < 0 then
+      for I := 0 to N - 1 do
+      begin
+        Src := FViSrcs[I];
+        if Src.ViPending then
+        begin
+          HdcSrc := Src;
+          Vec := $80;
+          FLastViDisk := True;
+          Break;
+        end;
+      end;
+  end;
   Cpu.ViLine := False;
   if Vec >= 0 then
     Cpu.RequestVI(Vec and $FF);
@@ -263,6 +281,7 @@ begin
   Mmus[High(Mmus)].PortLow := PortLow;
   Mmus[High(Mmus)].Name := Name;
   FMmu0 := Mmu;
+  Cpu.XlateEpoch := @Mmu.Rev;
   Result := FBank;
 end;
 

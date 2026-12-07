@@ -24,7 +24,7 @@ function HasTrail(const F: TFormRec; K: TTrailKind): Boolean;
 function TrailImm(const F: TFormRec): TTrailKind;
 procedure FetchWords(C: TCore; const F: TFormRec; var Words: TWords);
 function NibOf(const Words: TWords; Pos: Integer): Byte;
-function FormOf(FormIdx: Word): TFormRec;
+procedure FormOf(FormIdx: Word; var F: TFormRec);
 
 procedure OpAddb(C: TCore; Op: Word; FormIdx: Word);
 procedure OpAdd(C: TCore; Op: Word; FormIdx: Word);
@@ -209,9 +209,9 @@ const
   SizeBits: array[TSize] of Integer = (8, 16, 32);
   SizeByte: array[TSize] of Boolean = (True, False, False);
 
-function FormOf(FormIdx: Word): TFormRec;
+procedure FormOf(FormIdx: Word; var F: TFormRec);
 begin
-  Result := Forms[FormIdx - 1];
+  F := Forms[FormIdx - 1];
 end;
 
 procedure FetchWords(C: TCore; const F: TFormRec; var Words: TWords);
@@ -352,7 +352,7 @@ var
   IsMem: Boolean;
   SField, DField: Boolean;
 begin
-  F := FormOf(FormIdx);
+  FormOf(FormIdx, F);
   Mask := SizeMask[Sz];
   Bits := SizeBits[Sz];
   ByteOp := SizeByte[Sz];
@@ -453,7 +453,7 @@ var
   F: TFormRec;
   Reg: Byte;
 begin
-  F := FormOf(FormIdx);
+  FormOf(FormIdx, F);
   if F.Handler = 'Z0C_ddN0_0001_imm8' then
   begin
     Reg := (Op shr 4) and 15;
@@ -468,7 +468,7 @@ var
   F: TFormRec;
   Reg: Byte;
 begin
-  F := FormOf(FormIdx);
+  FormOf(FormIdx, F);
   if F.Handler = 'Z0D_ddN0_0001_imm16' then
   begin
     Reg := (Op shr 4) and 15;
@@ -491,7 +491,7 @@ var
   Cnt: LongWord;
   Addr, V, Res: LongWord;
 begin
-  F := FormOf(FormIdx);
+  FormOf(FormIdx, F);
   Mask := SizeMask[Sz];
   Bits := SizeBits[Sz];
   Reg := (Op shr 4) and 15;
@@ -550,7 +550,7 @@ var
   Addr, V, R: LongWord;
   IsReg: Boolean;
 begin
-  F := FormOf(FormIdx);
+  FormOf(FormIdx, F);
   Mask := SizeMask[Sz];
   Words.W[0] := Op; Words.N := 1;
   FetchWords(C, F, Words);
@@ -628,7 +628,7 @@ var
   Dst: Byte;
   Addr, V, R: LongWord;
 begin
-  F := FormOf(FormIdx);
+  FormOf(FormIdx, F);
   Words.W[0] := Op; Words.N := 1;
   FetchWords(C, F, Words);
   if not F.HasD then
@@ -707,7 +707,7 @@ var
   Reg, Base: Byte;
   I: Integer;
 begin
-  F := FormOf(FormIdx);
+  FormOf(FormIdx, F);
   Words.W[0] := Op; Words.N := 1;
   FetchWords(C, F, Words);
   if F.Handler = 'ZC_dddd_imm8' then
@@ -857,7 +857,7 @@ var
   F: TFormRec;
   A: LongWord;
 begin
-  F := FormOf(FormIdx);
+  FormOf(FormIdx, F);
   A := TCore.AddrAdd(C.Pc, LongWord(SmallInt(C.FetchW)));
   if Pos('ssss', F.Handler) > 0 then
     C.WrW(A, C.Rw(Op and 15))
@@ -870,7 +870,7 @@ var
   F: TFormRec;
   A: LongWord;
 begin
-  F := FormOf(FormIdx);
+  FormOf(FormIdx, F);
   A := TCore.AddrAdd(C.Pc, LongWord(SmallInt(C.FetchW)));
   if Pos('ssss', F.Handler) > 0 then
     C.WrB(A, C.Rb(Op and 15))
@@ -883,7 +883,7 @@ var
   F: TFormRec;
   A: LongWord;
 begin
-  F := FormOf(FormIdx);
+  FormOf(FormIdx, F);
   A := TCore.AddrAdd(C.Pc, LongWord(SmallInt(C.FetchW)));
   if Pos('ssss', F.Handler) > 0 then
     C.WrL(A, C.Rl(Op and 15))
@@ -900,7 +900,7 @@ var
   Addr: LongWord;
   Temp: Word;
 begin
-  F := FormOf(FormIdx);
+  FormOf(FormIdx, F);
   Words.W[0] := Op; Words.N := 1;
   FetchWords(C, F, Words);
   Dst := NibOf(Words, F.DPos);
@@ -948,7 +948,7 @@ var
   SubOp, Reg, Cnt: Integer;
   Addr: LongWord;
 begin
-  F := FormOf(FormIdx);
+  FormOf(FormIdx, F);
   Words.W[0] := Op; Words.N := 1;
   Words.W[1] := C.FetchW; Words.N := 2;
   SubOp := Op and 15;
@@ -985,7 +985,7 @@ var
   IsMem: Boolean;
   A, B: LongWord;
 begin
-  F := FormOf(FormIdx);
+  FormOf(FormIdx, F);
   Words.W[0] := Op; Words.N := 1;
   FetchWords(C, F, Words);
   Dst := NibOf(Words, F.DPos);
@@ -1087,7 +1087,7 @@ var
   Addr, Val: LongWord;
   SregN: Byte;
 begin
-  F := FormOf(FormIdx);
+  FormOf(FormIdx, F);
   Words.W[0] := Op; Words.N := 1;
   FetchWords(C, F, Words);
   if Pos('imm16', F.Handler) > 0 then
@@ -1119,7 +1119,7 @@ var
   Addr, Val, Hi, Lo: LongWord;
   SregN: Byte;
 begin
-  F := FormOf(FormIdx);
+  FormOf(FormIdx, F);
   Words.W[0] := Op; Words.N := 1;
   FetchWords(C, F, Words);
   if Pos('imm32', F.Handler) > 0 then
@@ -1155,7 +1155,7 @@ var
   Addr: LongWord;
   Val: Word;
 begin
-  F := FormOf(FormIdx);
+  FormOf(FormIdx, F);
   Words.W[0] := Op; Words.N := 1;
   FetchWords(C, F, Words);
   Val := PopPairW(C, NibOf(Words, F.SPos));
@@ -1179,7 +1179,7 @@ var
   Addr: LongWord;
   Val: LongWord;
 begin
-  F := FormOf(FormIdx);
+  FormOf(FormIdx, F);
   Words.W[0] := Op; Words.N := 1;
   FetchWords(C, F, Words);
   Val := PopPairL(C, NibOf(Words, F.SPos));
@@ -1208,7 +1208,7 @@ var
   Res: Int64;
   ZsRes: LongWord;
 begin
-  F := FormOf(FormIdx);
+  FormOf(FormIdx, F);
   Words.W[0] := Op; Words.N := 1;
   FetchWords(C, F, Words);
   Src := SrcValue(C, F, Words, szW, Addr, IsMem);
@@ -1242,7 +1242,7 @@ var
   Res: Int64;
   ZsRes: QWord;
 begin
-  F := FormOf(FormIdx);
+  FormOf(FormIdx, F);
   Words.W[0] := Op; Words.N := 1;
   FetchWords(C, F, Words);
   Src := SrcValue(C, F, Words, szL, Addr, IsMem);
@@ -1315,7 +1315,7 @@ var
   Src, Addr: LongWord;
   IsMem: Boolean;
 begin
-  F := FormOf(FormIdx);
+  FormOf(FormIdx, F);
   Words.W[0] := Op; Words.N := 1;
   FetchWords(C, F, Words);
   Src := SrcValue(C, F, Words, szW, Addr, IsMem);
@@ -1330,7 +1330,7 @@ var
   Src, Addr: LongWord;
   IsMem: Boolean;
 begin
-  F := FormOf(FormIdx);
+  FormOf(FormIdx, F);
   Words.W[0] := Op; Words.N := 1;
   FetchWords(C, F, Words);
   Src := SrcValue(C, F, Words, szL, Addr, IsMem);
@@ -1419,7 +1419,7 @@ var
   Cnt, Res, Prev, V, CBit: LongWord;
   I: Integer;
 begin
-  F := FormOf(FormIdx);
+  FormOf(FormIdx, F);
   Mask := SizeMask[Sz];
   Bits := SizeBits[Sz];
   Words.W[0] := Op; Words.N := 1;
@@ -1637,7 +1637,7 @@ var
   Cond: Byte;
   Addr: LongWord;
 begin
-  F := FormOf(FormIdx);
+  FormOf(FormIdx, F);
   Words.W[0] := Op; Words.N := 1;
   FetchWords(C, F, Words);
   Cond := NibOf(Words, F.CPos);
@@ -1659,7 +1659,7 @@ var
   Words: TWords;
   Addr: LongWord;
 begin
-  F := FormOf(FormIdx);
+  FormOf(FormIdx, F);
   Words.W[0] := Op; Words.N := 1;
   FetchWords(C, F, Words);
   if HasTrail(F, trAddr) then
@@ -1907,28 +1907,28 @@ end;
 procedure OpLdi(C: TCore; Op: Word; FormIdx: Word);
 var F: TFormRec;
 begin
-  F := FormOf(FormIdx);
+  FormOf(FormIdx, F);
   BlockMove(C, Op, FormIdx, Pos('_1001_', F.Handler) > 0, BlockSz(F.Handler));
 end;
 
 procedure OpLdir(C: TCore; Op: Word; FormIdx: Word);
 var F: TFormRec;
 begin
-  F := FormOf(FormIdx);
+  FormOf(FormIdx, F);
   BlockMove(C, Op, FormIdx, Pos('_1001_', F.Handler) > 0, BlockSz(F.Handler));
 end;
 
 procedure OpLdd(C: TCore; Op: Word; FormIdx: Word);
 var F: TFormRec;
 begin
-  F := FormOf(FormIdx);
+  FormOf(FormIdx, F);
   BlockMove(C, Op, FormIdx, Pos('_1001_', F.Handler) > 0, BlockSz(F.Handler));
 end;
 
 procedure OpLddr(C: TCore; Op: Word; FormIdx: Word);
 var F: TFormRec;
 begin
-  F := FormOf(FormIdx);
+  FormOf(FormIdx, F);
   BlockMove(C, Op, FormIdx, Pos('_1001_', F.Handler) > 0, BlockSz(F.Handler));
 end;
 
@@ -1940,7 +1940,7 @@ procedure OpLddrb(C: TCore; Op: Word; FormIdx: Word); begin OpLddr(C, Op, FormId
 procedure OpCpi(C: TCore; Op: Word; FormIdx: Word);
 var F: TFormRec;
 begin
-  F := FormOf(FormIdx);
+  FormOf(FormIdx, F);
   BlockCp(C, Op, FormIdx,
           (Pos('_1000_', F.Handler) > 0) or (Pos('_1100_', F.Handler) > 0),
           (Pos('_0100_', F.Handler) > 0) or (Pos('_1100_', F.Handler) > 0),
@@ -1958,7 +1958,7 @@ procedure OpCpdrb(C: TCore; Op: Word; FormIdx: Word); begin OpCpi(C, Op, FormIdx
 procedure OpCpsi(C: TCore; Op: Word; FormIdx: Word);
 var F: TFormRec;
 begin
-  F := FormOf(FormIdx);
+  FormOf(FormIdx, F);
   BlockString(C, Op, FormIdx,
               (Pos('_1010_', F.Handler) > 0) or (Pos('_1110_', F.Handler) > 0),
               (Pos('_0110_', F.Handler) > 0) or (Pos('_1110_', F.Handler) > 0),
@@ -1976,7 +1976,7 @@ procedure OpCpsdrb(C: TCore; Op: Word; FormIdx: Word); begin OpCpsi(C, Op, FormI
 procedure OpTrib(C: TCore; Op: Word; FormIdx: Word);
 var F: TFormRec;
 begin
-  F := FormOf(FormIdx);
+  FormOf(FormIdx, F);
   TrInplace(C, Op, (Pos('_1000_', F.Handler) > 0) or (Pos('_1100_', F.Handler) > 0),
             (Pos('_0100_', F.Handler) > 0) or (Pos('_1100_', F.Handler) > 0));
 end;
@@ -1984,7 +1984,7 @@ end;
 procedure OpTrirb(C: TCore; Op: Word; FormIdx: Word);
 var F: TFormRec;
 begin
-  F := FormOf(FormIdx);
+  FormOf(FormIdx, F);
   TrInplace(C, Op, Pos('_1100_', F.Handler) > 0, True);
 end;
 
@@ -1994,7 +1994,7 @@ procedure OpTrdrb(C: TCore; Op: Word; FormIdx: Word); begin OpTrirb(C, Op, FormI
 procedure OpTrtib(C: TCore; Op: Word; FormIdx: Word);
 var F: TFormRec;
 begin
-  F := FormOf(FormIdx);
+  FormOf(FormIdx, F);
   TrTest(C, Op, (Pos('_1010_', F.Handler) > 0) or (Pos('_1110_', F.Handler) > 0),
          (Pos('_0110_', F.Handler) > 0) or (Pos('_1110_', F.Handler) > 0));
 end;
@@ -2002,7 +2002,7 @@ end;
 procedure OpTrtirb(C: TCore; Op: Word; FormIdx: Word);
 var F: TFormRec;
 begin
-  F := FormOf(FormIdx);
+  FormOf(FormIdx, F);
   TrTest(C, Op, Pos('_1110_', F.Handler) > 0, True);
 end;
 
@@ -2103,7 +2103,7 @@ var
 begin
   if C.Priv then
     Exit;
-  F := FormOf(FormIdx);
+  FormOf(FormIdx, F);
   if F.Handler = 'Z79_0000_0000_addr' then
     A := C.FetchAddr
   else
@@ -2252,7 +2252,7 @@ var
   Port, V: LongWord;
   Reg: Byte;
 begin
-  F := FormOf(FormIdx);
+  FormOf(FormIdx, F);
   if Special then
     Mode := 1
   else

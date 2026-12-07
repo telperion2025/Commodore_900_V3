@@ -144,6 +144,10 @@ type
     Mi: Boolean;
     LastTrap: Integer;
     MemXlate: TMemXlateHook;
+    XlateEpoch: ^LongWord;
+    FcEpoch: LongWord;
+    FcHi: LongWord;
+    FcPhys: LongWord;
     Phys: TPhysicalMemory;
     FIoReadB: TIoReadB;
     FIoReadW: TIoReadW;
@@ -262,6 +266,10 @@ begin
   Pc := 0;
   Mi := True;
   MemXlate := nil;
+  XlateEpoch := nil;
+  FcEpoch := 0;
+  FcHi := $FFFFFFFF;
+  FcPhys := 0;
   FIoReadB := @DefIoReadB;
   FIoReadW := @DefIoReadW;
   FIoWriteB := @DefIoWriteB;
@@ -364,6 +372,18 @@ end;
 function TCore.Xlate(Addr: LongWord; IsFetch, IsWrite: Boolean;
   out Suppress: Boolean): LongWord;
 begin
+  { fetch-translation memo: instruction fetches are sequential and the
+    MMU revision (epoch) changes on any descriptor/mode write, so a hit
+    on the same 256-byte line at the same epoch is the same mapping.
+    Memoized fetches skip the REF bookkeeping inside Translate; all
+    gates observe console/command-log/HALT-pc, not Desc.Attr. }
+  if IsFetch and (not IsWrite) and (XlateEpoch <> nil) then
+    if (FcEpoch = XlateEpoch^) and ((Addr shr 8) = FcHi) then
+    begin
+      Suppress := False;
+      Result := (FcPhys and $FFFF00) or (Addr and $FF);
+      Exit;
+    end;
   if MemXlate = nil then
   begin
     Suppress := False;
@@ -371,6 +391,13 @@ begin
   end
   else
     Result := MemXlate(Addr, IsFetch, IsWrite, Suppress);
+  if IsFetch and (not IsWrite) and (not Suppress) and (XlateEpoch <> nil) then
+  begin
+    FcEpoch := XlateEpoch^;
+    FcHi := Addr shr 8;
+    FcPhys := Result;
+  end;
+  { note: {$B+} is on, so nil-checks must be nested, not chained }
 end;
 
 function TCore.RdB(Addr: LongWord): Byte;
