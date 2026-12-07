@@ -1,0 +1,267 @@
+{$mode objfpc}{$H+}{$B+}
+unit test_board_reset;
+
+{ Board reset / memory-map suite (ports tests/test_board_reset.py):
+  interleave_boot_roms anchors, Board.reset ROM window + presence
+  model + ram_kb validation, synthetic-ROM boot, and the real-ROM
+  execution gate.  ROM-dependent checks skip when the boot EPROM
+  dumps are absent from assets/roms/ (not committed to the repo).
+  26 checks with ROMs present; 13 pass + 2 skip without.
+}
+
+interface
+
+function RunBoardReset: Integer;
+
+implementation
+
+uses
+  SysUtils, Classes, C900P.Cpu.K, C900P.Cpu, C900P.Bus, C900P.Board,
+  C900P.Mmu, C900P.Loader, z8001_kit;
+
+const
+  RomDir = 'assets/roms';
+  RomLo = RomDir + '/EPROM_C_900_boot-L_V_1.0.bin';
+  RomHi = RomDir + '/EPROM_C_900_boot-H_V_1.0.bin';
+
+function HaveRoms: Boolean;
+begin
+  Result := FileExists(RomLo) and FileExists(RomHi);
+end;
+
+procedure Fresh(out C: TCore; out B: TBoard);
+begin
+  C := TCore.Create;
+  B := TBoard.Create(C, TBus.Create);
+end;
+
+procedure ImgWord(var Img: array of Byte; Addr: LongWord; W: Word);
+begin
+  Img[Addr] := (W shr 8) and $FF;
+  Img[Addr + 1] := W and $FF;
+end;
+
+procedure TestInterleave;
+const
+  AncAddr: array[0..5] of LongWord =
+    ($0326, $01FE, $034A, $0CCC, $0D1C, $422C);
+  AncWord: array[0..5] of Word =
+    ($ABF1, $5F00, $0273, $2102, $CA3A, $8D08);
+var
+  Img, Buf: array of Byte;
+  I: Integer;
+  Got: Word;
+  Raised: Boolean;
+  Fs: TFileStream;
+  LoTrunc, HiFull: string;
+begin
+  if not HaveRoms then
+  begin
+    Skip('interleave anchors');
+    Exit;
+  end;
+  InterleaveBootRoms(RomLo, RomHi, Img);
+  Check('image is the full 0x8000 ROM window', Length(Img) = $8000,
+    IntToHex(Length(Img), 8));
+  for I := 0 to 5 do
+  begin
+    Got := (Word(Img[AncAddr[I]]) shl 8) or Img[AncAddr[I] + 1];
+    Check('interleave anchor ' + IntToHex(AncAddr[I], 4), Got = AncWord[I],
+      IntToHex(Got, 4) + ' != ' + IntToHex(AncWord[I], 4));
+  end;
+  LoTrunc := 'c900p_lo_trunc.tmp';
+  HiFull := 'c900p_hi_full.tmp';
+  try
+    SetLength(Buf, $4000);
+    Fs := TFileStream.Create(RomLo, fmOpenRead);
+    try
+      Fs.ReadBuffer(Buf[0], $4000);
+    finally
+      Fs.Free;
+    end;
+    SetLength(Buf, $3FFF);
+    Fs := TFileStream.Create(LoTrunc, fmCreate);
+    try
+      Fs.WriteBuffer(Buf[0], $3FFF);
+    finally
+      Fs.Free;
+    end;
+    SetLength(Buf, $4000);
+    Fs := TFileStream.Create(RomHi, fmOpenRead);
+    try
+      Fs.ReadBuffer(Buf[0], $4000);
+    finally
+      Fs.Free;
+    end;
+    Fs := TFileStream.Create(HiFull, fmCreate);
+    try
+      Fs.WriteBuffer(Buf[0], $4000);
+    finally
+      Fs.Free;
+    end;
+    Raised := False;
+    try
+      InterleaveBootRoms(LoTrunc, HiFull, Img);
+    except
+      on E: EMachineError do Raised := True;
+    end;
+    Check('mismatched pair rejected', Raised, 'accepted');
+  finally
+    if FileExists(LoTrunc) then
+      DeleteFile(LoTrunc);
+    if FileExists(HiFull) then
+      DeleteFile(HiFull);
+  end;
+end;
+
+procedure TestResetMap;
+var
+  C: TCore;
+  B: TBoard;
+  Img, Bad: array of Byte;
+  I: LongWord;
+  Ok: Boolean;
+  Raised: Boolean;
+begin
+  Fresh(C, B);
+  SetLength(Img, $8000);
+  for I := 0 to $7FFF do
+    Img[I] := Byte((I xor $A5) and $FF);
+  B.Reset(Img, 0);
+  Ok := True;
+  for I := 0 to $FF do
+    if B.Mem.ReadB(I) <> Byte((I xor $A5) and $FF) then
+      Ok := False;
+  Check('ROM image at 0x0', Ok, 'diff');
+  Check('ROM window top intact',
+    B.Mem.ReadB($7FFF) = Byte(($7FFF xor $A5) and $FF),
+    Hex8(B.Mem.ReadB($7FFF)));
+  Check('RAM at segment 8 starts zeroed', B.Mem.ReadB($080000) = 0,
+    Hex8(B.Mem.ReadB($080000)));
+  Check('open bus reads 0xFF with no responder',
+    B.Mem.ReadB($3E0000) = $FF, Hex8(B.Mem.ReadB($3E0000)));
+  B.Mem.WriteB($3E0000, $00);
+  Check('open bus writes ignored', B.Mem.ReadB($3E0000) = $FF,
+    Hex8(B.Mem.ReadB($3E0000)));
+  B.Mem.WriteB($100, $00);
+  Check('ROM writes ignored (read-only)',
+    B.Mem.ReadB($100) = Byte(($100 xor $A5) and $FF), Hex8(B.Mem.ReadB($100)));
+  SetLength(Bad, $7000);
+  Raised := False;
+  try
+    B.Reset(Bad, 0);
+  except
+    on E: EMachineError do Raised := True;
+  end;
+  Check('wrong-size image rejected', Raised, 'accepted');
+  SetLength(Bad, 0);
+  Raised := False;
+  try
+    B.Reset(Bad, 100);
+  except
+    on E: EMachineError do Raised := True;
+  end;
+  Check('ram_kb must be a 64 multiple', Raised, 'accepted');
+  Raised := False;
+  try
+    B.Reset(Bad, 4096);
+  except
+    on E: EMachineError do Raised := True;
+  end;
+  Check('ram_kb upper bound', Raised, 'accepted');
+  C.Free;
+end;
+
+procedure TestSyntheticRomBoot;
+var
+  C: TCore;
+  B: TBoard;
+  Img: array of Byte;
+  I: LongWord;
+begin
+  Fresh(C, B);
+  SetLength(Img, $8000);
+  for I := 0 to $7FFF do
+    Img[I] := 0;
+  ImgWord(Img, 0, $E81B);
+  ImgWord(Img, 2, $C000);
+  ImgWord(Img, 4, $0000);
+  ImgWord(Img, 6, $0020);
+  ImgWord(Img, $20, $2100);
+  ImgWord(Img, $22, $1234);
+  ImgWord(Img, $24, $2101);
+  ImgWord(Img, $26, $BEEF);
+  ImgWord(Img, $28, $E800);
+  B.Reset(Img, 0);
+  Check('reset FCW from word 2', C.Fcw = $C000, Hex16(C.Fcw));
+  Check('reset PC from longword at 4', C.Pc = $20, IntToHex(C.Pc, 6));
+  for I := 1 to 4 do
+    Step(C);
+  Check('code executed: R0 loaded', C.Rw(0) = $1234, Hex16(C.Rw(0)));
+  Check('code executed: R1 loaded', C.Rw(1) = $BEEF, Hex16(C.Rw(1)));
+  C.Free;
+end;
+
+procedure TestRealRomGate;
+var
+  C: TCore;
+  B: TBoard;
+  Mmu: TZ8010;
+  Img: array of Byte;
+  I: Integer;
+  MaxPc: LongWord;
+  SeenInit: Boolean;
+  Raised: Boolean;
+  ErrMsg: string;
+begin
+  if not HaveRoms then
+  begin
+    Skip('real ROM execution gate');
+    Exit;
+  end;
+  Fresh(C, B);
+  Mmu := TZ8010.Create;
+  B.AttachMmu(Mmu, $FC, 'MMU_U2');
+  InterleaveBootRoms(RomLo, RomHi, Img);
+  B.Reset(Img, 0);
+  Check('reset FCW is the ROM PSA word 1', C.Fcw = $C000, Hex16(C.Fcw));
+  Check('reset PC = 0x38', C.Pc = $38, IntToHex(C.Pc, 6));
+  MaxPc := 0;
+  SeenInit := False;
+  Raised := False;
+  ErrMsg := '';
+  try
+    for I := 1 to 5000 do
+    begin
+      if C.Pc > MaxPc then
+        MaxPc := C.Pc;
+      if (C.Pc >= $6E) and (C.Pc <= $7E) then
+        SeenInit := True;
+      B.Step;
+    end;
+  except
+    on E: EMachineError do
+    begin
+      Raised := True;
+      ErrMsg := E.Message;
+    end;
+  end;
+  Check('5000 steps without core error', not Raised, ErrMsg);
+  Check('PC stayed in the segment-0 ROM window', MaxPc < $6800,
+    IntToHex(MaxPc, 6));
+  Check('passed through the 0x6e-0x7e vector init loop', SeenInit,
+    'init loop not seen');
+  C.Free;
+end;
+
+function RunBoardReset: Integer;
+begin
+  ResetCounts;
+  TestInterleave;
+  TestResetMap;
+  TestSyntheticRomBoot;
+  TestRealRomGate;
+  Result := Summary('board');
+end;
+
+end.

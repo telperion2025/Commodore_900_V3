@@ -10,15 +10,52 @@ interface
 
 uses
   Classes, SysUtils,
-  C900P.Cpu.K, C900P.Cpu;
+  C900P.Cpu.K, C900P.Cpu, C900P.Bus;
 
 var
   PassCount: Integer;
   FailCount: Integer;
+  SkipCount: Integer;
 
 procedure Check(const Label_: string; Cond: Boolean; const Detail: string = '');
+procedure Skip(const Label_: string);
 procedure ResetCounts;
 function Summary(const SuiteName: string): Integer;
+
+{ Scratch bus device recording traffic on one port (ports block-io suite) }
+type
+  TWriteRec = record
+    Mode: LongWord;
+    Val: Word;
+  end;
+
+  TPortDev = class(TBusDevice)
+  public
+    Port: LongWord;
+    Writes: array of TWriteRec;
+    Reads: array of Byte;
+    ReadIdx: Integer;
+    constructor Create(APort: LongWord; const AReads: array of Byte);
+    function RangeLo: LongWord; override;
+    function RangeHi: LongWord; override;
+    function Read(Mode, Addr: LongWord): Byte; override;
+    procedure Write(Mode, Addr: LongWord; Value: Byte); override;
+  end;
+
+  { Wires a bus into a bare CPU's I/O hooks without a Board. }
+  TIoWire = class(TObject)
+  public
+    Bus: TBus;
+    constructor Create(ABus: TBus);
+    function ReadB(Mode, Port: LongWord): Byte;
+    function ReadW(Mode, Port: LongWord): Word;
+    procedure WriteB(Mode, Port: LongWord; V: Byte);
+    procedure WriteW(Mode, Port: LongWord; V: Word);
+  end;
+
+procedure WireBus(C: TCore; B: TBus);
+procedure PsaEntry(Mem: PByteArray; Base: LongWord; Fcw: Word; Seg: Word; Off: Word);
+procedure WordsAt(Mem: PByteArray; Addr: LongWord; const Words: array of Word);
 
 function Hex16(V: Word): string;
 function Hex8(V: Byte): string;
@@ -51,19 +88,139 @@ begin
   end;
 end;
 
+procedure Skip(const Label_: string);
+begin
+  Inc(SkipCount);
+  WriteLn('SKIP: ', Label_);
+end;
+
 procedure ResetCounts;
 begin
   PassCount := 0;
   FailCount := 0;
+  SkipCount := 0;
 end;
 
 function Summary(const SuiteName: string): Integer;
 begin
-  WriteLn(SuiteName, ': ', PassCount, ' pass, ', FailCount, ' fail, 0 skipped');
+  WriteLn(SuiteName, ': ', PassCount, ' pass, ', FailCount, ' fail, ',
+    SkipCount, ' skipped');
   if FailCount > 0 then
     Result := 1
   else
     Result := 0;
+end;
+
+constructor TPortDev.Create(APort: LongWord; const AReads: array of Byte);
+var
+  I: Integer;
+begin
+  inherited Create;
+  Port := APort;
+  SetLength(Reads, Length(AReads));
+  for I := 0 to High(AReads) do
+    Reads[I] := AReads[I];
+  ReadIdx := 0;
+  SetLength(Writes, 0);
+end;
+
+function TPortDev.RangeLo: LongWord;
+begin
+  Result := Port;
+end;
+
+function TPortDev.RangeHi: LongWord;
+begin
+  Result := Port;
+end;
+
+function TPortDev.Read(Mode, Addr: LongWord): Byte;
+begin
+  if Addr = Port then
+  begin
+    if ReadIdx < Length(Reads) then
+    begin
+      Result := Reads[ReadIdx];
+      Inc(ReadIdx);
+    end
+    else
+      Result := 0;
+  end
+  else
+    Result := 0;
+end;
+
+procedure TPortDev.Write(Mode, Addr: LongWord; Value: Byte);
+begin
+  if Addr = Port then
+  begin
+    SetLength(Writes, Length(Writes) + 1);
+    Writes[High(Writes)].Mode := Mode;
+    Writes[High(Writes)].Val := Value and $FFFF;
+  end;
+end;
+
+constructor TIoWire.Create(ABus: TBus);
+begin
+  inherited Create;
+  Bus := ABus;
+end;
+
+function TIoWire.ReadB(Mode, Port: LongWord): Byte;
+begin
+  Result := Bus.ReadIO(Mode, Port);
+end;
+
+function TIoWire.ReadW(Mode, Port: LongWord): Word;
+begin
+  Result := Bus.ReadIOW(Mode, Port);
+end;
+
+procedure TIoWire.WriteB(Mode, Port: LongWord; V: Byte);
+begin
+  Bus.WriteIO(Mode, Port, V);
+end;
+
+procedure TIoWire.WriteW(Mode, Port: LongWord; V: Word);
+begin
+  Bus.WriteIOW(Mode, Port, V);
+end;
+
+procedure WireBus(C: TCore; B: TBus);
+var
+  W: TIoWire;
+begin
+  W := TIoWire.Create(B);
+  C.FIoReadB := @W.ReadB;
+  C.FIoReadW := @W.ReadW;
+  C.FIoWriteB := @W.WriteB;
+  C.FIoWriteW := @W.WriteW;
+end;
+
+procedure PsaEntry(Mem: PByteArray; Base: LongWord; Fcw: Word; Seg: Word; Off: Word);
+begin
+  Mem^[Base] := 0;
+  Mem^[Base + 1] := 0;
+  Mem^[Base + 2] := (Fcw shr 8) and $FF;
+  Mem^[Base + 3] := Fcw and $FF;
+  Mem^[Base + 4] := $80 or ((Seg shr 8) and $7F);
+  Mem^[Base + 5] := Seg and $FF;
+  Mem^[Base + 6] := (Off shr 8) and $FF;
+  Mem^[Base + 7] := Off and $FF;
+end;
+
+procedure WordsAt(Mem: PByteArray; Addr: LongWord; const Words: array of Word);
+var
+  I: Integer;
+  A: LongWord;
+begin
+  A := Addr;
+  for I := 0 to High(Words) do
+  begin
+    Mem^[A] := (Words[I] shr 8) and $FF;
+    Mem^[A + 1] := Words[I] and $FF;
+    A := A + 2;
+  end;
 end;
 
 function Hex16(V: Word): string;

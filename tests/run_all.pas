@@ -8,7 +8,12 @@ program run_all;
 
 uses
   test_conformance in 'test_conformance.pas',
-  test_edge in 'test_edge.pas';
+  test_edge in 'test_edge.pas',
+  test_block_io in 'test_block_io.pas',
+  test_mmu_wiring in 'test_mmu_wiring.pas',
+  test_z8010 in 'test_z8010.pas',
+  test_board_reset in 'test_board_reset.pas',
+  test_trap_ack in 'test_trap_ack.pas';
 
 var
   Worst: Integer;
@@ -18,6 +23,16 @@ begin
   if RunConformance <> 0 then
     Worst := 1;
   if RunEdge <> 0 then
+    Worst := 1;
+  if RunBlockIO <> 0 then
+    Worst := 1;
+  if RunMmuWiring <> 0 then
+    Worst := 1;
+  if RunZ8010 <> 0 then
+    Worst := 1;
+  if RunBoardReset <> 0 then
+    Worst := 1;
+  if RunTrapAck <> 0 then
     Worst := 1;
   WriteLn;
   WriteLn('=== c900p test summary ===');
