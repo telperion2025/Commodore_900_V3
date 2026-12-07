@@ -9,7 +9,7 @@ unit C900P.Loader;
 interface
 
 uses
-  SysUtils, C900P.Cpu.K;
+  Classes, SysUtils, C900P.Cpu.K;
 
 function InterleaveBootRoms(const LoPath, HiPath: string;
   out Img: array of Byte): Boolean;

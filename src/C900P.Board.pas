@@ -68,10 +68,13 @@ type
   private
     FBank: TZ8010SioBank;
     FLastViDisk: Boolean;
-    function ViSources: TList;
+    function CollectViSources(var Srcs: array of IViSource): Integer;
   end;
 
 implementation
+
+uses
+  SysUtils;
 
 constructor TBoard.Create(ACpu: TCore; ABus: TBus);
 begin
@@ -120,26 +123,29 @@ begin
     Mmus[0].Mmu.NoteInstruction(Seg, Off);
 end;
 
-function TBoard.ViSources: TList;
+function TBoard.CollectViSources(var Srcs: array of IViSource): Integer;
 var
   I: Integer;
   Vi: IViSource;
 begin
-  Result := TList.Create;
+  SetLength(Srcs, 0);
   for I := 0 to Bus.DeviceCount - 1 do
     if Supports(Bus.Device(I), IViSource, Vi) then
-      Result.Add(Pointer(Vi));
+    begin
+      SetLength(Srcs, Length(Srcs) + 1);
+      Srcs[High(Srcs)] := Vi;
+    end;
+  Result := Length(Srcs);
 end;
 
 procedure TBoard.Step;
 var
-  I: Integer;
+  I, N: Integer;
   Mmu: TZ8010;
   Ack: Byte;
-  Srcs: TList;
+  Srcs: array of IViSource;
   Hdc: IViSource;
   Vec: Integer;
-  Vi: IViSource;
 begin
   if Cpu.TrapReq = 0 then
     for I := 0 to High(Mmus) do
@@ -156,48 +162,44 @@ begin
         Break;
       end;
     end;
-  Srcs := ViSources;
-  try
-    for I := 0 to Srcs.Count - 1 do
-      IViSource(Srcs[I]).Tick;
-    FLastViDisk := False;
-    Vec := -1;
-    for I := 0 to Srcs.Count - 1 do
+  N := CollectViSources(Srcs);
+  for I := 0 to N - 1 do
+    Srcs[I].Tick;
+  FLastViDisk := False;
+  Vec := -1;
+  for I := 0 to N - 1 do
+  begin
+    Vec := Srcs[I].PaInterrupt;
+    if Vec >= 0 then
+      Break;
+  end;
+  if Vec < 0 then
+    for I := 0 to N - 1 do
     begin
-      Vec := IViSource(Srcs[I]).PaInterrupt;
+      Vec := Srcs[I].Ct3Interrupt;
       if Vec >= 0 then
         Break;
     end;
-    if Vec < 0 then
-      for I := 0 to Srcs.Count - 1 do
+  if Vec < 0 then
+    for I := 0 to N - 1 do
+      if Srcs[I].RxbInt then
       begin
-        Vec := IViSource(Srcs[I]).Ct3Interrupt;
-        if Vec >= 0 then
-          Break;
+        Vec := Srcs[I].SccVector;
+        Break;
       end;
-    if Vec < 0 then
-      for I := 0 to Srcs.Count - 1 do
-        if IViSource(Srcs[I]).RxbInt then
-        begin
-          Vec := IViSource(Srcs[I]).SccVector;
-          Break;
-        end;
-    Hdc := nil;
-    if (Vec < 0) then
-      for I := 0 to Srcs.Count - 1 do
-        if IViSource(Srcs[I]).ViPending then
-        begin
-          Hdc := IViSource(Srcs[I]);
-          Vec := $80;
-          FLastViDisk := True;
-          Break;
-        end;
-    Cpu.ViLine := False;
-    if Vec >= 0 then
-      Cpu.RequestVI(Vec and $FF);
-  finally
-    Srcs.Free;
-  end;
+  Hdc := nil;
+  if Vec < 0 then
+    for I := 0 to N - 1 do
+      if Srcs[I].ViPending then
+      begin
+        Hdc := Srcs[I];
+        Vec := $80;
+        FLastViDisk := True;
+        Break;
+      end;
+  Cpu.ViLine := False;
+  if Vec >= 0 then
+    Cpu.RequestVI(Vec and $FF);
   C900P.Cpu.Step(Cpu);
   if Cpu.ViTaken and FLastViDisk and (Hdc <> nil) then
     Hdc.ClearVi;

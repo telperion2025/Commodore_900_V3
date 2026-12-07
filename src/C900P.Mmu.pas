@@ -108,6 +108,9 @@ type
 
 implementation
 
+uses
+  SysUtils;
+
 constructor TZ8010.Create;
 begin
   inherited Create;
@@ -365,7 +368,7 @@ end;
 
 procedure MmuCmdWrite(Z: TZ8010; Cmd: Byte; Val: Byte);
 var
-  D: PDesc;
+  D: ^TDesc;
   I: Integer;
 begin
   if Cmd > $20 then
