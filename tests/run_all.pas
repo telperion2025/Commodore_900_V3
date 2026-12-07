@@ -7,6 +7,7 @@ program run_all;
 }
 
 uses
+  SysUtils, C900P.Cpu.K, C900P.Cpu, z8001_kit,
   test_conformance in 'test_conformance.pas',
   test_edge in 'test_edge.pas',
   test_block_io in 'test_block_io.pas',
@@ -25,6 +26,34 @@ uses
 
 var
   Worst: Integer;
+
+procedure PerfSmoke;
+{ M6 synthetic perf smoke (spec 01 section 11: report steps/s in the
+  run summary): a JR-always self-loop on a bare core exercises the
+  fetch -> dispatch -> branch hot loop. Informational only; the hard
+  >=6.5M steps/s gate lives on the ROM-gated kernel-boot gate. }
+var
+  C: TCore;
+  Sw: TStopWatch;
+  I: LongWord;
+  Rate: Double;
+begin
+  C := Fresh;
+  Load(C, [AsmWord('ZE_cccc_dsp8', -1, -1, -1, 8, -1, 0, -1, -1, -1, $FE)],
+    $1000);
+  C.Pc := $1000;
+  Sw := TStopWatch.StartNew;
+  for I := 1 to 5000000 do
+    Step(C);
+  Sw.Stop;
+  if Sw.ElapsedMilliseconds > 0 then
+    Rate := 5000000 * 1000.0 / Sw.ElapsedMilliseconds
+  else
+    Rate := 0;
+  WriteLn('perf-smoke (synthetic jr loop): ',
+    FormatFloat('0.00', Rate / 1e6), 'M steps/s');
+  C.Free;
+end;
 
 begin
   Worst := 0;
@@ -58,6 +87,7 @@ begin
     Worst := 1;
   if RunVideoHires <> 0 then
     Worst := 1;
+  PerfSmoke;
   WriteLn;
   WriteLn('=== c900p test summary ===');
   if Worst = 0 then

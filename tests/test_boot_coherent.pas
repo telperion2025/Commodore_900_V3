@@ -5,7 +5,8 @@ unit test_boot_coherent;
   pins the committed Vol 1 image (size, content pin, boot-block
   signature), then the ROM+kernel boot gate on the bare server
   config. The boot gate skips without the (untracked) boot EPROMs.
-  Fresh-clone: 4 pass + 1 skip; with ROMs: 12 checks.
+  M6 adds the >=6.5M steps/s sustained performance gate on the boot
+  loop. Fresh-clone: 4 pass + 1 skip; with ROMs: 13 checks.
 }
 
 interface
@@ -63,6 +64,9 @@ var
   I: LongWord;
   Log: array of TCmdLogEntry;
   ChainOk, SdpOk, FdOk: Boolean;
+  Sw: TStopWatch;
+  Steps: Int64;
+  Rate: Double;
 begin
   if not HaveAssets then
   begin
@@ -72,12 +76,16 @@ begin
   MakeServerRoms(C, B);
   Scc := TSccConsole(B.SccConsole);
   Hdc := THardDiskController(B.Hdc);
+  Steps := 0;
+  Sw := TStopWatch.StartNew;
   for I := 1 to 12000000 do
   begin
     B.Step;
+    Inc(Steps);
     if C.Halt then
       Break;
   end;
+  Sw.Stop;
   Text := Scc.Text;
   Check('ROM diagnostics banner on console',
     Pos('Commodore C900 diagnostics V1.0 (6/14/85)', Text) > 0, '');
@@ -106,6 +114,17 @@ begin
   Check('kernel idle park: HALT at pc 0x300fc2',
     C.Halt and (C.Pc = KERNEL_PARK_PC),
     'halt=' + IntToStr(Ord(C.Halt)) + ' pc=' + IntToHex(C.Pc, 6));
+  { M6 performance gate: >= 6.5M steps/s sustained on this gate
+    (spec 01 section 11; strategy M6). }
+  if Sw.ElapsedMilliseconds > 0 then
+    Rate := Steps * 1000.0 / Sw.ElapsedMilliseconds
+  else
+    Rate := 0;
+  WriteLn('boot-coherent perf: ', Steps, ' steps in ',
+    Sw.ElapsedMilliseconds, ' ms = ', FormatFloat('0.00', Rate / 1e6),
+    'M steps/s');
+  Check('kernel-boot gate sustains >= 6.5M steps/s', Rate >= 6.5e6,
+    FormatFloat('0.00', Rate / 1e6) + 'M steps/s');
   C.Free;
 end;
 
