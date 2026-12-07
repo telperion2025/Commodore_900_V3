@@ -66,7 +66,7 @@ type
   PByteArray = ^TByteArray;
 
   TMemXlateHook = function(Addr: LongWord; IsFetch, IsWrite: Boolean;
-                           var Suppress: Boolean): LongWord;
+                           var Suppress: Boolean): LongWord of object;
 
   TIoReadB = function(Mode, Port: LongWord): Byte of object;
   TIoReadW = function(Mode, Port: LongWord): Word of object;

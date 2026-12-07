@@ -40,6 +40,8 @@ type
     Ack: Word;
   end;
 
+  TViSourceArray = array of IViSource;
+
   TBoard = class(TObject)
   public
     Cpu: TCore;
@@ -68,7 +70,7 @@ type
   private
     FBank: TZ8010SioBank;
     FLastViDisk: Boolean;
-    function CollectViSources(var Srcs: array of IViSource): Integer;
+    function CollectViSources(var Srcs: TViSourceArray): Integer;
   end;
 
 implementation
@@ -123,7 +125,7 @@ begin
     Mmus[0].Mmu.NoteInstruction(Seg, Off);
 end;
 
-function TBoard.CollectViSources(var Srcs: array of IViSource): Integer;
+function TBoard.CollectViSources(var Srcs: TViSourceArray): Integer;
 var
   I: Integer;
   Vi: IViSource;
@@ -143,7 +145,7 @@ var
   I, N: Integer;
   Mmu: TZ8010;
   Ack: Byte;
-  Srcs: array of IViSource;
+  Srcs: TViSourceArray;
   Hdc: IViSource;
   Vec: Integer;
 begin
@@ -219,7 +221,7 @@ begin
   Result := Dev;
 end;
 
-procedure TBoard.AttachMemory(Lo, Hi: LongWord; Buf: PByteArray);
+procedure TBoard.AttachMemory(Lo, Hi: LongWord; Buf: C900P.Cpu.K.PByteArray);
 begin
   Mem.AddRegion(Lo, Hi, Buf);
 end;
