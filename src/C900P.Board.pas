@@ -77,6 +77,12 @@ type
   private
     FBank: TZ8010SioBank;
     FLastViDisk: Boolean;
+    { VI source cache: devices are attached at assembly time only, so the
+      resolved IViSource list is built once per device-count change instead
+      of a Supports()+SetLength per device per step }
+    FViSrcs: TViSourceArray;
+    FViDevCount: Integer;
+    FMmu0: TZ8010;
     function CollectViSources(var Srcs: TViSourceArray): Integer;
   end;
 
@@ -102,6 +108,9 @@ begin
   Cpu.FIoWriteB := @IoWriteB;
   Cpu.FIoWriteW := @IoWriteW;
   FBank := nil;
+  FMmu0 := nil;
+  FViDevCount := -1;
+  SetLength(FViSrcs, 0);
 end;
 
 destructor TBoard.Destroy;
@@ -118,7 +127,7 @@ var
   Seg, Off: LongWord;
   VtrFlags: Byte;
 begin
-  if Length(Mmus) = 0 then
+  if FMmu0 = nil then
   begin
     Suppress := False;
     Result := Addr;
@@ -126,10 +135,10 @@ begin
   end;
   Seg := (Addr shr 16) and $7F;
   Off := Addr and $FFFF;
-  Result := Mmus[0].Mmu.Translate(Seg, Off, not Cpu.SysMode, IsWrite,
+  Result := FMmu0.Translate(Seg, Off, not Cpu.SysMode, IsWrite,
     IsFetch, False, 0, VtrFlags, Suppress);
   if IsFetch then
-    Mmus[0].Mmu.NoteInstruction(Seg, Off);
+    FMmu0.NoteInstruction(Seg, Off);
 end;
 
 function TBoard.CollectViSources(var Srcs: TViSourceArray): Integer;
@@ -154,7 +163,7 @@ var
   Ack: Byte;
   Srcs: TViSourceArray;
   HdcSrc: IViSource;
-  Vec: Integer;
+  Vec, V, P, BestP: Integer;
 begin
   if Cpu.TrapReq = 0 then
     for I := 0 to High(Mmus) do
@@ -171,7 +180,14 @@ begin
         Break;
       end;
     end;
-  N := CollectViSources(Srcs);
+  if Bus.DeviceCount <> FViDevCount then
+  begin
+    FViDevCount := Bus.DeviceCount;
+    N := CollectViSources(FViSrcs);
+  end
+  else
+    N := Length(FViSrcs);
+  Srcs := FViSrcs;
   for I := 0 to N - 1 do
     Srcs[I].Tick;
   FLastViDisk := False;
@@ -246,6 +262,7 @@ begin
   Mmus[High(Mmus)].Mmu := Mmu;
   Mmus[High(Mmus)].PortLow := PortLow;
   Mmus[High(Mmus)].Name := Name;
+  FMmu0 := Mmu;
   Result := FBank;
 end;
 

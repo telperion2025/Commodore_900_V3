@@ -170,6 +170,8 @@ procedure TSccConsole.Tick;
 begin
 end;
 
+
+
 function TSccConsole.RangeLo: LongWord;
 begin
   Result := Base;

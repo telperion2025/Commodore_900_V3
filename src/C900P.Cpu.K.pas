@@ -89,11 +89,16 @@ type
     RamSegLo: Integer;
     RamSegHi: Integer;
     Regions: array of TMemRegion;
+    { 4 KiB page -> region index map (-1 = none), rebuilt by AddRegion;
+      keeps the per-access RegionAt O(1) in the step hot loop }
+    PageMap: array[0..(MEM_SIZE div 4096) - 1] of Integer;
     constructor Create(AData: PByteArray);
     function RegionAt(A: LongWord): Integer;
     function Populated(A: LongWord): Boolean;
     function ReadB(A: LongWord): Byte;
+    function ReadW(A: LongWord): Word;
     procedure WriteB(A: LongWord; V: Byte);
+    procedure WriteW(A: LongWord; V: Word);
     procedure AddRegion(Lo, Hi: LongWord; Buf: PByteArray; Size: LongWord);
   end;
 
@@ -392,7 +397,7 @@ begin
   if Sup then
     Result := 0
   else if Phys <> nil then
-    Result := (Word(Phys.ReadB(A)) shl 8) or Phys.ReadB(A + 1)
+    Result := Phys.ReadW(A)
   else
     Result := (Word(Mem^[A]) shl 8) or Mem^[A + 1];
 end;
@@ -428,10 +433,7 @@ begin
   begin
     A := A and $7FFFFE;
     if Phys <> nil then
-    begin
-      Phys.WriteB(A, V shr 8);
-      Phys.WriteB(A + 1, V and $FF);
-    end
+      Phys.WriteW(A, V)
     else
     begin
       Mem^[A] := V shr 8;
@@ -519,7 +521,7 @@ begin
   if Sup then
     Result := 0
   else if Phys <> nil then
-    Result := (Word(Phys.ReadB(A)) shl 8) or Phys.ReadB(A + 1)
+    Result := Phys.ReadW(A)
   else
     Result := (Word(Mem^[A]) shl 8) or Mem^[A + 1];
   Advance(2);
@@ -956,6 +958,8 @@ begin
 end;
 
 constructor TPhysicalMemory.Create(AData: PByteArray);
+var
+  I: Integer;
 begin
   inherited Create;
   Data := AData;
@@ -963,16 +967,13 @@ begin
   RamSegLo := FIRST_RAM_SEG;
   RamSegHi := FIRST_RAM_SEG - 1;
   SetLength(Regions, 0);
+  for I := 0 to High(PageMap) do
+    PageMap[I] := -1;
 end;
 
 function TPhysicalMemory.RegionAt(A: LongWord): Integer;
-var
-  I: Integer;
 begin
-  for I := 0 to High(Regions) do
-    if (A >= Regions[I].Lo) and (A < Regions[I].Hi) then
-      Exit(I);
-  Result := -1;
+  Result := PageMap[(A and $7FFFFF) shr 12];
 end;
 
 function TPhysicalMemory.Populated(A: LongWord): Boolean;
@@ -1004,6 +1005,26 @@ begin
   end;
 end;
 
+function TPhysicalMemory.ReadW(A: LongWord): Word;
+var
+  R: Integer;
+begin
+  A := A and $7FFFFE;
+  if A < RomSize then
+    Result := (Word(Data^[A]) shl 8) or Data^[A + 1]
+  else
+  begin
+    R := RegionAt(A);
+    if R >= 0 then
+      Result := (Word(Regions[R].Buf^[A - Regions[R].Lo]) shl 8) or
+                Regions[R].Buf^[A - Regions[R].Lo + 1]
+    else if Populated(A) then
+      Result := (Word(Data^[A]) shl 8) or Data^[A + 1]
+    else
+      Result := (OPEN_BUS_MEM shl 8) or OPEN_BUS_MEM;
+  end;
+end;
+
 procedure TPhysicalMemory.WriteB(A: LongWord; V: Byte);
 var
   R: Integer;
@@ -1018,8 +1039,30 @@ begin
     Data^[A] := V;
 end;
 
+procedure TPhysicalMemory.WriteW(A: LongWord; V: Word);
+var
+  R: Integer;
+begin
+  A := A and $7FFFFE;
+  if A < RomSize then
+    Exit;
+  R := RegionAt(A);
+  if R >= 0 then
+  begin
+    Regions[R].Buf^[A - Regions[R].Lo] := V shr 8;
+    Regions[R].Buf^[A - Regions[R].Lo + 1] := V and $FF;
+  end
+  else if Populated(A) then
+  begin
+    Data^[A] := V shr 8;
+    Data^[A + 1] := V and $FF;
+  end;
+end;
+
 procedure TPhysicalMemory.AddRegion(Lo, Hi: LongWord; Buf: PByteArray;
   Size: LongWord);
+var
+  I: Integer;
 begin
   if Hi - Lo <> Size then
     raise EMachineError.CreateFmt(
@@ -1029,6 +1072,8 @@ begin
   Regions[High(Regions)].Lo := Lo;
   Regions[High(Regions)].Hi := Hi;
   Regions[High(Regions)].Buf := Buf;
+  for I := (Lo and $7FFFFF) shr 12 to ((Hi - 1) and $7FFFFF) shr 12 do
+    PageMap[I] := High(Regions);
 end;
 
 function TCore.DefIoReadB(Mode, Port: LongWord): Byte;

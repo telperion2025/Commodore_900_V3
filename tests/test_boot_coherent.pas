@@ -24,7 +24,7 @@ const
   IMAGE_FNV = QWord($48D25AB71E441410);
   KERNEL_PARK_PC = $300FC2;
   KERNEL_FD_DMA = $00099600;
-  KERNEL_HD_DMA = $00080520;
+  KERNEL_HD_DMA = $00080400;
 
 procedure TestImage;
 var
@@ -61,7 +61,7 @@ var
   Scc: TSccConsole;
   Hdc: THardDiskController;
   Text: string;
-  I: LongWord;
+  I: Integer;
   Log: array of TCmdLogEntry;
   ChainOk, SdpOk, FdOk: Boolean;
   T0, Ms: Int64;

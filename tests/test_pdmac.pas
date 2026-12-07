@@ -346,7 +346,8 @@ var
   Img: array of Byte;
   Path: string;
   Pattern: array[0..511] of Byte;
-  I, Steps, Injected, HdRead: LongWord;
+  I: Integer;
+  Steps, Injected, HdRead: LongWord;
   Log: array of TCmdLogEntry;
   FirstOk, Has0C, ReadOk, DoneOk, DataOk: Boolean;
 begin
@@ -471,7 +472,8 @@ var
   B: TBoard;
   Hdc: THardDiskController;
   Scc: TSccConsole;
-  I, N, Mark, Before: LongWord;
+  I, Mark: Integer;
+  N, Before: LongWord;
   LoginOk, Ok: Boolean;
   Tail, Text: string;
   Banners: LongWord;
@@ -586,8 +588,11 @@ begin
   ListingOk := (Pos('coherent', Tail) > 0) and (Pos('bin', Tail) > 0);
   Check('hd root listing appears on the serial terminal', ListingOk,
     Copy(Tail, 1, 120));
+  while (Length(Tail) > 0) and
+        (Tail[Length(Tail)] in [#9, #10, #13, ' ']) do
+    Delete(Tail, Length(Tail), 1);
   PromptOk := (Length(Tail) > 0) and (Tail[Length(Tail)] = '#');
-  Check('shell prompt returns', PromptOk, '');
+  Check('shell prompt returns', PromptOk, Copy(Tail, 1, 40));
   C.Free;
 end;
 

@@ -463,7 +463,7 @@ end;
 
 function Fnv64Buf(const Buf: array of Byte): QWord;
 var
-  I: LongWord;
+  I: Integer;
   H: QWord;
 begin
   H := QWord($cbf29ce484222325);

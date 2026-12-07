@@ -65,6 +65,9 @@ type
     InstrOffHi: Byte;
     BusStatus: Byte;
     SegmentTrap: Boolean;
+    { bumped on every register/descriptor write; invalidates the
+      per-segment translation cache below }
+    Rev: LongWord;
     constructor Create;
     procedure Reset;
     function Translate(Seg, Off: LongWord; NsNormal, IsWrite,
@@ -72,6 +75,16 @@ type
       out VtrFlags: Byte; out Suppress: Boolean): LongWord;
     procedure NoteInstruction(Seg, Off: LongWord);
   private
+    { per-(segment, NsNormal) translation cache (hot path: the CPU
+      re-accesses the same segments constantly); an entry is valid while
+      its CRev matches Rev and it was not invalidated by a rare
+      violation/warning path }
+    CRev: array[0..63, 0..1] of LongWord;
+    CActive: array[0..63, 0..1] of Boolean;
+    CTrns: array[0..63, 0..1] of Boolean;
+    CBase: array[0..63, 0..1] of Word;
+    CLimit: array[0..63, 0..1] of Byte;
+    CAttr: array[0..63, 0..1] of Byte;
     function TranslateActive(Seg: LongWord; NsNormal: Boolean): Boolean;
     function Legal(Attr: Byte; Limit: Byte; Off: LongWord): Boolean;
     function Phys(Base: Word; Off: LongWord): LongWord;
@@ -139,9 +152,15 @@ begin
   InstrOffHi := 0;
   BusStatus := 0;
   SegmentTrap := False;
+  Rev := Rev + 1;
+  for I := 0 to 63 do
+  begin
+    CRev[I, 0] := $FFFFFFFF;
+    CRev[I, 1] := $FFFFFFFF;
+  end;
 end;
 
-function TZ8010.TranslateActive(Seg: LongWord; NsNormal: Boolean): Boolean;
+function TZ8010.TranslateActive(Seg: LongWord; NsNormal: Boolean): Boolean; inline;
 begin
   if (Mode and M_MSEN) = 0 then
     Exit(False);
@@ -152,7 +171,7 @@ begin
   Result := True;
 end;
 
-function TZ8010.Legal(Attr: Byte; Limit: Byte; Off: LongWord): Boolean;
+function TZ8010.Legal(Attr: Byte; Limit: Byte; Off: LongWord): Boolean; inline;
 begin
   if (Attr and A_DIRW) <> 0 then
     Result := (256 * Limit <= Off) and (Off <= $FFFF)
@@ -160,7 +179,7 @@ begin
     Result := Off <= 256 * Limit + 255;
 end;
 
-function TZ8010.Phys(Base: Word; Off: LongWord): LongWord;
+function TZ8010.Phys(Base: Word; Off: LongWord): LongWord; inline;
 begin
   Result := (((Base + (Off shr 8)) and $FFFF) shl 8) or (Off and $FF);
 end;
@@ -182,12 +201,73 @@ begin
   Off := Off and $FFFF;
   VtrFlags := 0;
   Suppress := False;
+  { fast path: cached descriptor for this (segment, NsNormal) at this
+    revision }
+  if (not IsDma) and (CRev[Seg and 63, Ord(NsNormal)] = Rev) then
+  begin
+    if (not CActive[Seg and 63, Ord(NsNormal)]) or
+       (not CTrns[Seg and 63, Ord(NsNormal)]) then
+      Exit((Seg shl 16) or Off);
+    Flags := 0;
+    if not Legal(CAttr[Seg and 63, Ord(NsNormal)],
+                 CLimit[Seg and 63, Ord(NsNormal)], Off) then
+      Flags := Flags or V_SLV;
+    if IsWrite and ((CAttr[Seg and 63, Ord(NsNormal)] and A_RD) <> 0) then
+      Flags := Flags or V_RDV;
+    if NsNormal and ((CAttr[Seg and 63, Ord(NsNormal)] and A_SYS) <> 0) then
+      Flags := Flags or V_SYSV;
+    if (CAttr[Seg and 63, Ord(NsNormal)] and A_CPUI) <> 0 then
+      Flags := Flags or V_CPUIV;
+    if (not IsFetchOrRel) and
+       ((CAttr[Seg and 63, Ord(NsNormal)] and A_EXC) <> 0) and (Flags = 0) then
+      Flags := Flags or V_EXCV;
+    if Flags = 0 then
+    begin
+      if IsWrite and ((CAttr[Seg and 63, Ord(NsNormal)] and A_DIRW) <> 0) and
+         (Off < 256 * CLimit[Seg and 63, Ord(NsNormal)] + 256) then
+        CRev[Seg and 63, Ord(NsNormal)] := $FFFFFFFF
+      else
+      begin
+        Desc[Seg and 63].Attr := Desc[Seg and 63].Attr or A_REF;
+        if IsWrite then
+          Desc[Seg and 63].Attr := Desc[Seg and 63].Attr or A_CHG;
+        Exit(Phys(CBase[Seg and 63, Ord(NsNormal)], Off));
+      end;
+    end
+    else
+      CRev[Seg and 63, Ord(NsNormal)] := $FFFFFFFF;
+  end;
   if not TranslateActive(Seg, NsNormal) then
+  begin
+    if not IsDma then
+    begin
+      CRev[Seg and 63, Ord(NsNormal)] := Rev;
+      CActive[Seg and 63, Ord(NsNormal)] := False;
+      CTrns[Seg and 63, Ord(NsNormal)] := False;
+    end;
     Exit((Seg shl 16) or Off);
+  end;
   if (Mode and M_TRNS) = 0 then
+  begin
+    if not IsDma then
+    begin
+      CRev[Seg and 63, Ord(NsNormal)] := Rev;
+      CActive[Seg and 63, Ord(NsNormal)] := True;
+      CTrns[Seg and 63, Ord(NsNormal)] := False;
+    end;
     Exit((Seg shl 16) or Off);
+  end;
 
   D := Desc[Seg and 63];
+  if not IsDma then
+  begin
+    CRev[Seg and 63, Ord(NsNormal)] := Rev;
+    CActive[Seg and 63, Ord(NsNormal)] := True;
+    CTrns[Seg and 63, Ord(NsNormal)] := True;
+    CBase[Seg and 63, Ord(NsNormal)] := D.Base;
+    CLimit[Seg and 63, Ord(NsNormal)] := D.Limit;
+    CAttr[Seg and 63, Ord(NsNormal)] := D.Attr;
+  end;
 
   Flags := 0;
   if not Legal(D.Attr, D.Limit, Off) then
@@ -374,6 +454,7 @@ begin
   if Cmd > $20 then
     raise EMmuCommandError.CreateFmt('bad MMU command %02x', [Cmd]);
   Val := Val and $FF;
+  Z.Rev := Z.Rev + 1;
   D := @Z.Desc[Z.Sar];
   case Cmd of
     $00: Z.Mode := Val;

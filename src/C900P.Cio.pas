@@ -253,6 +253,8 @@ begin
   TickSteps(1);
 end;
 
+
+
 function TZ8036CIO.RangeLo: LongWord;
 begin
   Result := FLo;

@@ -257,9 +257,10 @@ var
   C: TCore;
   B: TBoard;
   Scc: TSccConsole;
-  I, N, Last, Same: LongWord;
+  I: Integer;
+  N, Last, Same: LongWord;
   Prompt, Consumed, Logged: Boolean;
-  Text: string;
+  Text, Banner: string;
   Ch: Char;
   Aux: TSccConsole;
 begin
@@ -292,9 +293,9 @@ begin
   Check('multi-user boot: getty prompt on the serial line', Prompt,
     Copy(Scc.Text, Length(Scc.Text) - 59, 60));
   Text := Scc.Text;
+  Banner := #13 + 'Coherent (914K, 10754) Version 0.7.3';
   Check('kernel banner precedes the prompt on the serial line',
-    Copy(Text, 1, 39) = #13 + 'Coherent (914K, 10754) Version 0.7.3',
-    Copy(Text, 1, 60));
+    Copy(Text, 1, Length(Banner)) = Banner, Copy(Text, 1, 60));
   Check('getty line Rx interrupts armed (WR1=0x13)',
     Scc.Ch[CH_B].Wr[1] = $13, Hex8(Scc.Ch[CH_B].Wr[1]));
   Check('getty line WR9 MIE set', Scc.Ch[CH_B].Wr[9] = $09,

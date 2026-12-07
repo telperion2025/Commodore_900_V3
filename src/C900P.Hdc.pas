@@ -295,17 +295,14 @@ begin
   else
     N := Bcnt;
   SetLength(CommandLog, Length(CommandLog) + 1);
-  with CommandLog[High(CommandLog)] do
-  begin
-    if IsFloppy then
-      Ctrl := 'fd'
-    else
-      Ctrl := 'hd';
-    Self.CommandLog[High(CommandLog)].Opcode := Opcode;
-    Self.CommandLog[High(CommandLog)].Lba := Lba;
-    Self.CommandLog[High(CommandLog)].N := N;
-    Self.CommandLog[High(CommandLog)].Dma := Dma;
-  end;
+  if IsFloppy then
+    CommandLog[High(CommandLog)].Ctrl := 'fd'
+  else
+    CommandLog[High(CommandLog)].Ctrl := 'hd';
+  CommandLog[High(CommandLog)].Opcode := Opcode;
+  CommandLog[High(CommandLog)].Lba := Lba;
+  CommandLog[High(CommandLog)].N := N;
+  CommandLog[High(CommandLog)].Dma := Dma;
   case Opcode of
     $00, $01, $03, $05, $0C:
       if Drive.Present then
@@ -390,6 +387,8 @@ end;
 procedure THardDiskController.Tick;
 begin
 end;
+
+
 
 function THardDiskController.RangeLo: LongWord;
 begin
