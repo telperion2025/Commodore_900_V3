@@ -24,6 +24,11 @@ const
   FIRST_RAM_SEG = 8;
   CPU_CLOCK_HZ  = 6000000;
 
+  { data-access translation memo: direct-mapped by logical 256-byte
+    line, valid while the MMU revision epoch matches (the fetch memo is
+    the single-entry sequential special case) }
+  DATA_MEMO_SIZE = 1 shl 12;
+
   { FCW flag bits [C: c900/cpu/z8001_k.py] }
   F_C   = $0080;
   F_Z   = $0040;
@@ -76,6 +81,12 @@ type
   TMemRegion = record
     Lo, Hi: LongWord;
     Buf: PByteArray;
+  end;
+
+  TDataMemoEntry = record
+    Epoch: LongWord;
+    Hi: LongWord;
+    Phys: LongWord;
   end;
 
   { Presence-aware physical memory (ports c900/board.py PhysicalMemory):
@@ -148,6 +159,7 @@ type
     FcEpoch: LongWord;
     FcHi: LongWord;
     FcPhys: LongWord;
+    DataMemo: array[0..DATA_MEMO_SIZE - 1] of TDataMemoEntry;
     Phys: TPhysicalMemory;
     FIoReadB: TIoReadB;
     FIoReadW: TIoReadW;
@@ -159,38 +171,38 @@ type
     destructor Destroy; override;
 
     { registers }
-    function Rb(N: Integer): Byte;
-    procedure SetRb(N: Integer; V: Byte);
-    function Rw(N: Integer): Word;
-    procedure SetRw(N: Integer; V: Word);
-    function Rl(N: Integer): LongWord;
-    procedure SetRl(N: Integer; V: LongWord);
+    function Rb(N: Integer): Byte inline;
+    procedure SetRb(N: Integer; V: Byte) inline;
+    function Rw(N: Integer): Word inline;
+    procedure SetRw(N: Integer; V: Word) inline;
+    function Rl(N: Integer): LongWord inline;
+    procedure SetRl(N: Integer; V: LongWord) inline;
     function Rq(N: Integer): QWord;
     procedure SetRq(N: Integer; V: QWord);
     function SegMode: Boolean; inline;
     function SysMode: Boolean; inline;
 
     { memory }
-    function Adj(Addr: LongWord): LongWord;
+    function Adj(Addr: LongWord): LongWord inline;
     function Xlate(Addr: LongWord; IsFetch, IsWrite: Boolean;
                    out Suppress: Boolean): LongWord;
-    function RdB(Addr: LongWord): Byte;
-    function RdW(Addr: LongWord): Word;
+    function RdB(Addr: LongWord): Byte inline;
+    function RdW(Addr: LongWord): Word inline;
     function RdL(Addr: LongWord): LongWord;
-    procedure WrB(Addr: LongWord; V: Byte);
-    procedure WrW(Addr: LongWord; V: Word);
+    procedure WrB(Addr: LongWord; V: Byte) inline;
+    procedure WrW(Addr: LongWord; V: Word) inline;
     procedure WrL(Addr: LongWord; V: LongWord);
-    class function AddrAdd(Addr, D: LongWord): LongWord; static;
-    class function AddrSub(Addr, D: LongWord): LongWord; static;
-    function AddrFromReg(Reg: Integer): LongWord;
+    class function AddrAdd(Addr, D: LongWord): LongWord; static inline;
+    class function AddrSub(Addr, D: LongWord): LongWord; static inline;
+    function AddrFromReg(Reg: Integer): LongWord inline;
     procedure AddrToReg(Reg: Integer; Addr: LongWord);
-    procedure AddToAddrReg(Reg: Integer; D: LongWord);
-    procedure SubFromAddrReg(Reg: Integer; D: LongWord);
-    function SpReg: Integer;
+    procedure AddToAddrReg(Reg: Integer; D: LongWord) inline;
+    procedure SubFromAddrReg(Reg: Integer; D: LongWord) inline;
+    function SpReg: Integer inline;
 
     { code fetch / pc }
     procedure Advance(N: LongWord = 2); inline;
-    function FetchW: Word;
+    function FetchW: Word inline;
     function FetchAddr: LongWord;
     procedure SetPc(Addr: LongWord);
     procedure SetPcLong(SegAddr: LongWord);
@@ -199,16 +211,16 @@ type
     function MakeSegPc(Addr: LongWord): LongWord;
 
     { conditions }
-    function Cc(N: Integer): Boolean;
+    function Cc(N: Integer): Boolean inline;
 
     { flag kernels }
-    procedure Zs(var Res: LongWord; Bits: Integer; Mask: LongWord);
-    procedure Zsp(Res: Byte);
+    procedure Zs(var Res: LongWord; Bits: Integer; Mask: LongWord) inline;
+    procedure Zsp(Res: Byte) inline;
     function KAdd(D, V, Mask: LongWord; Bits: Integer; ByteOp: Boolean;
                   Cin: LongWord = 0): LongWord;
     function KSub(D, V, Mask: LongWord; Bits: Integer; ByteOp: Boolean;
                   Cin: LongWord = 0): LongWord;
-    function KLogic(Res, Mask: LongWord; Bits: Integer; ByteOp: Boolean): LongWord;
+    function KLogic(Res, Mask: LongWord; Bits: Integer; ByteOp: Boolean): LongWord inline;
     function KInc(D, V, Mask: LongWord; Bits: Integer): LongWord;
     function KDec(D, V, Mask: LongWord; Bits: Integer): LongWord;
     function KNeg(D, Mask: LongWord; Bits: Integer): LongWord;
@@ -258,6 +270,8 @@ begin
 end;
 
 constructor TCore.Create;
+var
+  I: Integer;
 begin
   inherited Create;
   New(Mem);
@@ -270,6 +284,10 @@ begin
   FcEpoch := 0;
   FcHi := $FFFFFFFF;
   FcPhys := 0;
+  FillChar(DataMemo, SizeOf(DataMemo), 0);
+  DataMemo[0].Hi := $FFFFFFFF; { any single entry suffices to poison; do all }
+  for I := 0 to DATA_MEMO_SIZE - 1 do
+    DataMemo[I].Hi := $FFFFFFFF;
   FIoReadB := @DefIoReadB;
   FIoReadW := @DefIoReadW;
   FIoWriteB := @DefIoWriteB;
@@ -371,6 +389,8 @@ end;
 
 function TCore.Xlate(Addr: LongWord; IsFetch, IsWrite: Boolean;
   out Suppress: Boolean): LongWord;
+var
+  E: ^TDataMemoEntry;
 begin
   { fetch-translation memo: instruction fetches are sequential and the
     MMU revision (epoch) changes on any descriptor/mode write, so a hit
@@ -382,6 +402,15 @@ begin
     begin
       Suppress := False;
       Result := (FcPhys and $FFFF00) or (Addr and $FF);
+      Exit;
+    end;
+  if (not IsFetch) and (XlateEpoch <> nil) then
+    if (DataMemo[(Addr shr 8) and (DATA_MEMO_SIZE - 1)].Epoch = XlateEpoch^) and
+       (DataMemo[(Addr shr 8) and (DATA_MEMO_SIZE - 1)].Hi = (Addr shr 8)) then
+    begin
+      Suppress := False;
+      Result := (DataMemo[(Addr shr 8) and (DATA_MEMO_SIZE - 1)].Phys and
+                 $FFFF00) or (Addr and $FF);
       Exit;
     end;
   if MemXlate = nil then
@@ -396,6 +425,13 @@ begin
     FcEpoch := XlateEpoch^;
     FcHi := Addr shr 8;
     FcPhys := Result;
+  end;
+  if (not IsFetch) and (not Suppress) and (XlateEpoch <> nil) then
+  begin
+    E := @DataMemo[(Addr shr 8) and (DATA_MEMO_SIZE - 1)];
+    E^.Epoch := XlateEpoch^;
+    E^.Hi := Addr shr 8;
+    E^.Phys := Result;
   end;
   { note: {$B+} is on, so nil-checks must be nested, not chained }
 end;
