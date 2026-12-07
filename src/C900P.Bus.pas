@@ -35,12 +35,17 @@ type
   TBus = class(TObject)
   private
     FDevices: TList;
+    FLo, FHi: array of LongWord;
   public
     constructor Create;
     destructor Destroy; override;
-    procedure Attach(Dev: TBusDevice);
+    { A device may be attached under several ranges (CIO2 around the
+      MMU port-lows; Aux SCC blocks split around them). }
+    procedure Attach(Lo, Hi: LongWord; Dev: TBusDevice);
     function DeviceCount: Integer;
     function Device(I: Integer): TBusDevice;
+    function RangeLo(I: Integer): LongWord;
+    function RangeHi(I: Integer): LongWord;
     function ReadIO(Mode, Addr: LongWord): Byte;
     procedure WriteIO(Mode, Addr: LongWord; Value: Byte);
     function ReadIOW(Mode, Addr: LongWord): Word;
@@ -65,9 +70,13 @@ begin
   inherited Destroy;
 end;
 
-procedure TBus.Attach(Dev: TBusDevice);
+procedure TBus.Attach(Lo, Hi: LongWord; Dev: TBusDevice);
 begin
   FDevices.Add(Dev);
+  SetLength(FLo, FDevices.Count);
+  SetLength(FHi, FDevices.Count);
+  FLo[FDevices.Count - 1] := Lo;
+  FHi[FDevices.Count - 1] := Hi;
 end;
 
 function TBus.DeviceCount: Integer;
@@ -80,6 +89,16 @@ begin
   Result := TBusDevice(FDevices[I]);
 end;
 
+function TBus.RangeLo(I: Integer): LongWord;
+begin
+  Result := FLo[I];
+end;
+
+function TBus.RangeHi(I: Integer): LongWord;
+begin
+  Result := FHi[I];
+end;
+
 function TBus.ReadIO(Mode, Addr: LongWord): Byte;
 var
   I: Integer;
@@ -88,7 +107,7 @@ begin
   for I := 0 to FDevices.Count - 1 do
   begin
     Dev := TBusDevice(FDevices[I]);
-    if (Addr >= Dev.RangeLo) and (Addr <= Dev.RangeHi) then
+    if (Addr >= FLo[I]) and (Addr <= FHi[I]) then
       Exit(Dev.Read(Mode, Addr));
   end;
   Result := IO_OPEN_BUS;
@@ -102,7 +121,7 @@ begin
   for I := 0 to FDevices.Count - 1 do
   begin
     Dev := TBusDevice(FDevices[I]);
-    if (Addr >= Dev.RangeLo) and (Addr <= Dev.RangeHi) then
+    if (Addr >= FLo[I]) and (Addr <= FHi[I]) then
     begin
       Dev.Write(Mode, Addr, Value);
       Exit;
@@ -128,7 +147,7 @@ begin
   for I := 0 to FDevices.Count - 1 do
   begin
     Dev := TBusDevice(FDevices[I]);
-    if (Addr >= Dev.RangeLo) and (Addr <= Dev.RangeHi) then
+    if (Addr >= FLo[I]) and (Addr <= FHi[I]) then
       Exit(Dev.ReadW(Mode, Addr));
   end;
   Result := IO_OPEN_BUS;
@@ -142,7 +161,7 @@ begin
   for I := 0 to FDevices.Count - 1 do
   begin
     Dev := TBusDevice(FDevices[I]);
-    if (Addr >= Dev.RangeLo) and (Addr <= Dev.RangeHi) then
+    if (Addr >= FLo[I]) and (Addr <= FHi[I]) then
     begin
       Dev.WriteW(Mode, Addr, Value);
       Exit;

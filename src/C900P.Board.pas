@@ -51,6 +51,11 @@ type
     RamKb: Integer;
     Mmus: array of TMmuEntry;
     SegTrapLog: array of TSegTrapLog;
+    { machine-assembly handles (set by C900P.Machine.MakeMachine) }
+    Keyboard: TObject;
+    SccConsole: TObject;
+    Video: TObject;
+    AuxSccs: array of TObject;
     constructor Create(ACpu: TCore; ABus: TBus);
     destructor Destroy; override;
     function Xlate(Addr: LongWord; IsFetch, IsWrite: Boolean;
@@ -217,7 +222,7 @@ end;
 
 function TBoard.Attach(Lo, Hi: LongWord; Dev: TBusDevice): TBusDevice;
 begin
-  Bus.Attach(Dev);
+  Bus.Attach(Lo, Hi, Dev);
   Result := Dev;
 end;
 

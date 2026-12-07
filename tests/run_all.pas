@@ -13,7 +13,10 @@ uses
   test_mmu_wiring in 'test_mmu_wiring.pas',
   test_z8010 in 'test_z8010.pas',
   test_board_reset in 'test_board_reset.pas',
-  test_trap_ack in 'test_trap_ack.pas';
+  test_trap_ack in 'test_trap_ack.pas',
+  test_cio in 'test_cio.pas',
+  test_crtc in 'test_crtc.pas',
+  test_aux_scc in 'test_aux_scc.pas';
 
 var
   Worst: Integer;
@@ -33,6 +36,12 @@ begin
   if RunBoardReset <> 0 then
     Worst := 1;
   if RunTrapAck <> 0 then
+    Worst := 1;
+  if RunCio <> 0 then
+    Worst := 1;
+  if RunCrtc <> 0 then
+    Worst := 1;
+  if RunAuxScc <> 0 then
     Worst := 1;
   WriteLn;
   WriteLn('=== c900p test summary ===');

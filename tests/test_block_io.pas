@@ -24,7 +24,7 @@ begin
   Result.Fcw := Result.Fcw or $C000;
   B := TBus.Create;
   Dev := TPortDev.Create(Port, Reads);
-  B.Attach(Dev);
+  B.Attach(Dev.RangeLo, Dev.RangeHi, Dev);
   WireBus(Result, B);
 end;
 
