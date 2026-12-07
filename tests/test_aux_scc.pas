@@ -338,7 +338,7 @@ begin
     end;
   end;
   Text := Scc.Text;
-  Check("'Coherent login: root' echoed on the serial line",
+  Check('''Coherent login: root'' echoed on the serial line',
     Pos('Coherent login: root', Text) > 0, Copy(Text, Length(Text) - 59, 60));
   Check('login -> shell chain: shell prompt on the serial line',
     Logged and (Text[Length(Text)] = '#'), Copy(Text, Length(Text) - 39, 40));
