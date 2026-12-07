@@ -1247,8 +1247,10 @@ begin
   FetchWords(C, F, Words);
   Src := SrcValue(C, F, Words, szL, Addr, IsMem);
   Dst := NibOf(Words, F.DPos);
-  { MAME MULTL: quad truncated to low long, signed 64-bit multiply }
-  Res := Int64(C.Rq(Dst) and $FFFFFFFF) * Int64(Src and $FFFFFFFF);
+  { MAME MULTL: quad truncated to low long, signed 64-bit multiply
+    (both operands sign-extended from 32 bits) }
+  Res := Int64(LongInt(C.Rq(Dst) and $FFFFFFFF)) *
+         Int64(LongInt(Src and $FFFFFFFF));
   C.SetRq(Dst, QWord(Res));
   C.Fcw := C.Fcw and not (F_C or F_Z or F_S or F_PV);
   ZsRes := QWord(Res);

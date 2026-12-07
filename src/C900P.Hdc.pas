@@ -142,9 +142,10 @@ procedure TDrive.ReadSidecar(const APath: string);
 var
   Fs: TFileStream;
   S: string;
-  Parts: TStringList;
+  Toks: array[0..7] of string;
+  NTok, I, P, Code: Integer;
+  Cur: string;
   V: array[0..3] of LongWord;
-  I, Code: Integer;
   Ok: Boolean;
 begin
   if not FileExists(APath + '.geom') then
@@ -157,29 +158,39 @@ begin
   finally
     Fs.Free;
   end;
-  Parts := TStringList.Create;
-  try
-    Parts.StrictDelimiter := True;
-    Parts.Delimiter := ' ';
-    Parts.DelimitedText := S;
-    Ok := Parts.Count = 4;
-    if Ok then
-      for I := 0 to 3 do
-      begin
-        Val(Parts[I], V[I], Code);
-        if (Code <> 0) or (V[I] = 0) then
-          Ok := False;
-      end;
-    if Ok then
+  NTok := 0;
+  P := 1;
+  while (P <= Length(S)) and (NTok < 8) do
+  begin
+    while (P <= Length(S)) and (S[P] in [' ', #9, #10, #13]) do
+      Inc(P);
+    Cur := '';
+    while (P <= Length(S)) and not (S[P] in [' ', #9, #10, #13]) do
     begin
-      Geometry.Cyl := V[0];
-      Geometry.Heads := V[1];
-      Geometry.Spt := V[2];
-      Geometry.Bps := V[3];
-      HasGeometry := True;
+      Cur := Cur + S[P];
+      Inc(P);
     end;
-  finally
-    Parts.Free;
+    if Cur <> '' then
+    begin
+      Toks[NTok] := Cur;
+      Inc(NTok);
+    end;
+  end;
+  Ok := NTok = 4;
+  if Ok then
+    for I := 0 to 3 do
+    begin
+      Val(Toks[I], V[I], Code);
+      if (Code <> 0) or (V[I] = 0) then
+        Ok := False;
+    end;
+  if Ok then
+  begin
+    Geometry.Cyl := V[0];
+    Geometry.Heads := V[1];
+    Geometry.Spt := V[2];
+    Geometry.Bps := V[3];
+    HasGeometry := True;
   end;
 end;
 
