@@ -17,7 +17,9 @@ uses
   test_cio in 'test_cio.pas',
   test_crtc in 'test_crtc.pas',
   test_aux_scc in 'test_aux_scc.pas',
-  test_pdmac in 'test_pdmac.pas';
+  test_pdmac in 'test_pdmac.pas',
+  test_boot_coherent in 'test_boot_coherent.pas',
+  test_login_shell in 'test_login_shell.pas';
 
 var
   Worst: Integer;
@@ -45,6 +47,10 @@ begin
   if RunAuxScc <> 0 then
     Worst := 1;
   if RunPdmac <> 0 then
+    Worst := 1;
+  if RunBootCoherent <> 0 then
+    Worst := 1;
+  if RunLoginShell <> 0 then
     Worst := 1;
   WriteLn;
   WriteLn('=== c900p test summary ===');

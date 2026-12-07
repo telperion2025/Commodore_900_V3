@@ -19,16 +19,6 @@ uses
   SysUtils, C900P.Cpu.K, C900P.Cpu, C900P.Bus, C900P.Board, C900P.Mmu,
   C900P.Loader, z8001_kit;
 
-const
-  RomDir = 'assets/roms';
-  RomLo = RomDir + '/EPROM_C_900_boot-L_V_1.0.bin';
-  RomHi = RomDir + '/EPROM_C_900_boot-H_V_1.0.bin';
-
-function HaveRoms: Boolean;
-begin
-  Result := FileExists(RomLo) and FileExists(RomHi);
-end;
-
 procedure SegTrapMachine(out C: TCore; out B: TBoard; out Mmu: TZ8010;
   ModeExtra: Byte);
 begin
@@ -280,7 +270,6 @@ var
   C: TCore;
   B: TBoard;
   Mmu: TZ8010;
-  Img: array of Byte;
   I: LongWord;
   SeenRamCheck: Boolean;
   Raised: Boolean;
@@ -291,12 +280,8 @@ begin
     Skip('real-ROM segment trap gate');
     Exit;
   end;
-  C := TCore.Create;
-  B := TBoard.Create(C, TBus.Create);
-  Mmu := TZ8010.Create;
-  B.AttachMmu(Mmu, $FC, 'MMU_U2');
-  InterleaveBootRoms(RomLo, RomHi, Img);
-  B.Reset(Img, 0);
+  MakeServerRoms(C, B);
+  Mmu := B.Mmus[0].Mmu;
   Check('real ROM reset FCW = PSA word 2', C.Fcw = $C000, Hex16(C.Fcw));
   SeenRamCheck := False;
   Raised := False;

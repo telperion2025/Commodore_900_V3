@@ -19,16 +19,6 @@ uses
   SysUtils, Classes, C900P.Cpu.K, C900P.Cpu, C900P.Bus, C900P.Board,
   C900P.Mmu, C900P.Loader, z8001_kit;
 
-const
-  RomDir = 'assets/roms';
-  RomLo = RomDir + '/EPROM_C_900_boot-L_V_1.0.bin';
-  RomHi = RomDir + '/EPROM_C_900_boot-H_V_1.0.bin';
-
-function HaveRoms: Boolean;
-begin
-  Result := FileExists(RomLo) and FileExists(RomHi);
-end;
-
 procedure Fresh(out C: TCore; out B: TBoard);
 begin
   C := TCore.Create;
@@ -60,7 +50,7 @@ begin
     Skip('interleave anchors');
     Exit;
   end;
-  InterleaveBootRoms(RomLo, RomHi, Img);
+  InterleaveBootRoms(RomLoPath, RomHiPath, Img);
   Check('image is the full 0x8000 ROM window', Length(Img) = $8000,
     IntToHex(Length(Img), 8));
   for I := 0 to 5 do
@@ -206,8 +196,6 @@ procedure TestRealRomGate;
 var
   C: TCore;
   B: TBoard;
-  Mmu: TZ8010;
-  Img: array of Byte;
   I: Integer;
   MaxPc: LongWord;
   SeenInit: Boolean;
@@ -219,11 +207,7 @@ begin
     Skip('real ROM execution gate');
     Exit;
   end;
-  Fresh(C, B);
-  Mmu := TZ8010.Create;
-  B.AttachMmu(Mmu, $FC, 'MMU_U2');
-  InterleaveBootRoms(RomLo, RomHi, Img);
-  B.Reset(Img, 0);
+  MakeServerRoms(C, B);
   Check('reset FCW is the ROM PSA word 1', C.Fcw = $C000, Hex16(C.Fcw));
   Check('reset PC = 0x38', C.Pc = $38, IntToHex(C.Pc, 6));
   MaxPc := 0;

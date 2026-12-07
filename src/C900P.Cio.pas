@@ -66,6 +66,7 @@ type
     constructor Create(const AName: string; AKeyboard: Boolean);
     procedure Press(Key: Char);
     procedure TypeStr(const S: string);
+    function KeyPending: Boolean;
     procedure TickSteps(N: LongWord);
     { IViSource }
     function PaInterrupt: Integer;
@@ -159,6 +160,11 @@ var
 begin
   for I := 1 to Length(S) do
     Press(S[I]);
+end;
+
+function TZ8036CIO.KeyPending: Boolean;
+begin
+  Result := Ready;
 end;
 
 procedure TZ8036CIO.Poll;

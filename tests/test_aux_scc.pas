@@ -16,7 +16,7 @@ implementation
 
 uses
   SysUtils, C900P.Cpu.K, C900P.Cpu, C900P.Bus, C900P.Board, C900P.Mmu,
-  C900P.Scc, C900P.Machine, z8001_kit;
+  C900P.Scc, C900P.Cio, C900P.Machine, z8001_kit;
 
 procedure TestRegisterLaw;
 var
@@ -153,14 +153,196 @@ begin
   C.Free;
 end;
 
-procedure TestAuxBootGate;
+function ConsoleStr(const Console: array of Byte): string;
+var
+  J: Integer;
 begin
-  Skip('Aux boot gate (server config)');
+  SetLength(Result, Length(Console));
+  for J := 0 to High(Console) do
+    Result[J + 1] := Chr(Console[J]);
+end;
+
+procedure TestAuxBootGate;
+const
+  BodyReg: array[0..8] of Integer = (3, 4, 5, 10, 11, 12, 13, 14, 15);
+  BodyVal: array[0..8] of Byte = ($C1, $4C, $68, $00, $56, $11, $00, $03, $00);
+var
+  C: TCore;
+  B: TBoard;
+  Console: array of Byte;
+  I, N, Last, Same: LongWord;
+  Text: string;
+  Chip, Chan, R: Integer;
+  Vec: Byte;
+  Aux: TSccConsole;
+  Ok, NoRx: Boolean;
+begin
+  if not HaveAssets then
+  begin
+    Skip('Aux boot gate (server config)');
+    Exit;
+  end;
+  MakeMachine('server', C, B, ImageHiRes, ImageHiRes, RomLoPath, RomHiPath,
+    1024);
+  SetLength(Console, 0);
+  Last := 0;
+  Same := 0;
+  for I := 1 to 17000000 do
+  begin
+    if TapWrite4(C) then
+    begin
+      SetLength(Console, Length(Console) + 1);
+      Console[High(Console)] := C.Rw(12) and $FF;
+    end;
+    B.Step;
+    if C.Pc = Last then
+      Inc(Same)
+    else
+    begin
+      Last := C.Pc;
+      Same := 0;
+    end;
+    if (Same > 300000) and (C.StepCount > 3000000) then
+      Break;
+  end;
+  Check('server config boots Coherent to the idle park',
+    C.Pc = $300FC2, 'pc=' + IntToHex(C.Pc, 6));
+  Text := ConsoleStr(Console);
+  Check("init's kv failure prints on the server console too",
+    Pos('load: kv: device busy', Text) > 0, Copy(Text, Length(Text) - 79, 80));
+  Check('server single-user shell prompt "# "',
+    (Length(Text) >= 2) and (Copy(Text, Length(Text) - 1, 2) = '# '),
+    Copy(Text, Length(Text) - 79, 80));
+  for Chip := 0 to 1 do
+  begin
+    Aux := TSccConsole(B.AuxSccs[Chip]);
+    if Chip = 0 then
+      Vec := $20
+    else
+      Vec := $30;
+    for Chan := CH_B to CH_A do
+    begin
+      Ok := True;
+      for R := 0 to 8 do
+        if Aux.Ch[Chan].Wr[BodyReg[R]] <> BodyVal[R] then
+          Ok := False;
+      if Chan = CH_B then
+        Check('census init body lands verbatim (Aux' + IntToStr(Chip + 1) +
+          ' chB)', Ok, '')
+      else
+        Check('census init body lands verbatim (Aux' + IntToStr(Chip + 1) +
+          ' chA)', Ok, '');
+    end;
+    Check('vector WR2 = 0x' + IntToHex(Vec, 2) + ' (Aux' +
+      IntToStr(Chip + 1) + ')',
+      (Aux.Ch[CH_B].Wr[2] = Vec) and (Aux.Ch[CH_A].Wr[2] = Vec),
+      Hex8(Aux.Ch[CH_B].Wr[2]));
+    Check('WR9 = 0xc1 reset (Aux' + IntToStr(Chip + 1) + ')',
+      Aux.Ch[CH_B].Wr[9] = $C1, Hex8(Aux.Ch[CH_B].Wr[9]));
+  end;
+  NoRx := True;
+  for Chip := 0 to High(B.AuxSccs) do
+  begin
+    Aux := TSccConsole(B.AuxSccs[Chip]);
+    for Chan := CH_B to CH_A do
+      if Aux.Ch[Chan].RxAvail then
+        NoRx := False;
+  end;
+  Check('no Rx character ever arrives (census: zero reads)', NoRx, '');
+  C.Free;
 end;
 
 procedure TestTerminalLoginGate;
+var
+  C: TCore;
+  B: TBoard;
+  Scc: TSccConsole;
+  I, N, Last, Same: LongWord;
+  Prompt, Consumed, Logged: Boolean;
+  Text: string;
+  Ch: Char;
+  Aux: TSccConsole;
 begin
-  Skip('terminal login gate (lores multi-user boot)');
+  if not (HaveRoms and FileExists(ImageLoRes)) then
+  begin
+    Skip('terminal login gate (lores multi-user boot)');
+    Exit;
+  end;
+  MakeMachine('lores', C, B, ImageLoRes, ImageLoRes, RomLoPath, RomHiPath,
+    1024);
+  Scc := TSccConsole(B.SccConsole);
+  Prompt := False;
+  Last := 0;
+  Same := 0;
+  for I := 1 to 13000000 do
+  begin
+    B.Step;
+    if C.Pc = Last then
+      Inc(Same)
+    else
+    begin
+      Last := C.Pc;
+      Same := 0;
+    end;
+    if (Same > 300000) and (C.StepCount > 4000000) then
+      Break;
+    if (not Prompt) and (C.StepCount > 6000000) then
+      Prompt := Pos('Coherent login', Scc.Text) > 0;
+  end;
+  Check('multi-user boot: getty prompt on the serial line', Prompt,
+    Copy(Scc.Text, Length(Scc.Text) - 59, 60));
+  Text := Scc.Text;
+  Check('kernel banner precedes the prompt on the serial line',
+    Copy(Text, 1, 39) = #13 + 'Coherent (914K, 10754) Version 0.7.3',
+    Copy(Text, 1, 60));
+  Check('getty line Rx interrupts armed (WR1=0x13)',
+    Scc.Ch[CH_B].Wr[1] = $13, Hex8(Scc.Ch[CH_B].Wr[1]));
+  Check('getty line WR9 MIE set', Scc.Ch[CH_B].Wr[9] = $09,
+    Hex8(Scc.Ch[CH_B].Wr[9]));
+  Check('getty line WR5=0xea / WR3=0xc1',
+    (Scc.Ch[CH_B].Wr[5] = $EA) and (Scc.Ch[CH_B].Wr[3] = $C1), '');
+  Skip('the video terminal (tty80) shows its own getty prompt (M7 video)');
+  for I := 0 to High(B.AuxSccs) do
+  begin
+    Aux := TSccConsole(B.AuxSccs[I]);
+    if (Aux.Base = $0300) or (Aux.Base = $0380) then
+    begin
+      Check('aux chip untouched by the multi-user boot (WR9=0xc1, no output)',
+        (Aux.Ch[CH_B].Wr[9] = $C1) and (Length(Aux.Output) = 0), '');
+      Break;
+    end;
+  end;
+  Consumed := True;
+  for Ch in 'root' + #10 do
+  begin
+    Scc.Send(Ch);
+    N := 0;
+    while Scc.Ch[CH_B].RxAvail and (N < 2000000) do
+    begin
+      Inc(N);
+      B.Step;
+    end;
+    if Scc.Ch[CH_B].RxAvail then
+      Consumed := False;
+  end;
+  Check('injected serial chars consumed via the Rx interrupt', Consumed, '');
+  Logged := False;
+  for I := 1 to 10000000 do
+  begin
+    B.Step;
+    Text := Scc.Text;
+    if (Length(Text) > 0) and (Text[Length(Text)] = '#') then
+    begin
+      Logged := True;
+      Break;
+    end;
+  end;
+  Text := Scc.Text;
+  Check("'Coherent login: root' echoed on the serial line",
+    Pos('Coherent login: root', Text) > 0, Copy(Text, Length(Text) - 59, 60));
+  Check('login -> shell chain: shell prompt on the serial line',
+    Logged and (Text[Length(Text)] = '#'), Copy(Text, Length(Text) - 39, 40));
+  C.Free;
 end;
 
 function RunAuxScc: Integer;

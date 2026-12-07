@@ -10,7 +10,7 @@ interface
 
 uses
   Classes, SysUtils,
-  C900P.Cpu.K, C900P.Cpu, C900P.Bus;
+  C900P.Cpu.K, C900P.Cpu, C900P.Bus, C900P.Board, C900P.Machine;
 
 var
   PassCount: Integer;
@@ -61,6 +61,23 @@ procedure WordsAt(Mem: PByteArray; Addr: LongWord; const Words: array of Word);
 
 function Hex16(V: Word): string;
 function Hex8(V: Byte): string;
+
+{ Asset paths + ROM-gate helpers (M5). The boot EPROMs are untracked
+  (assets/roms/, fetched via tools/fetch_roms.sh); the Coherent disk
+  images are committed under assets/ per spec 01 section 2. }
+const
+  RomLoPath = 'assets/roms/EPROM_C_900_boot-L_V_1.0.bin';
+  RomHiPath = 'assets/roms/EPROM_C_900_boot-H_V_1.0.bin';
+  ImageHiRes = 'assets/Coherent.0.7.3.Vol1.Hi.Res.bin';
+  ImageLoRes = 'assets/Coherent.0.7.3.Vol1.Low.Res.bin';
+
+function HaveRoms: Boolean;
+function HaveAssets: Boolean;
+procedure MakeServerRoms(out C: TCore; out B: TBoard);
+function Fnv64Buf(const Buf: array of Byte): QWord;
+{ Tap user-mode write(4) syscalls the way the Python suites wrap
+  _deliver_trap: call BEFORE B.Step, when TrapReq is still pending. }
+function TapWrite4(C: TCore): Boolean;
 
 type
   TAsmF = record
@@ -422,6 +439,43 @@ procedure SegPair(C: TCore; Pair: Integer; Seg: Word; Off: Word);
 begin
   C.SetRw(Pair and $E, (Seg and $7F) shl 8);
   C.SetRw((Pair and $E) or 1, Off and $FFFF);
+end;
+
+function HaveRoms: Boolean;
+begin
+  Result := FileExists(RomLoPath) and FileExists(RomHiPath);
+end;
+
+function HaveAssets: Boolean;
+begin
+  Result := HaveRoms and FileExists(ImageHiRes);
+end;
+
+procedure MakeServerRoms(out C: TCore; out B: TBoard);
+var
+  Hd: string;
+begin
+  Hd := '';
+  if FileExists(ImageHiRes) then
+    Hd := ImageHiRes;
+  MakeMachine('server', C, B, Hd, '', RomLoPath, RomHiPath, 1024);
+end;
+
+function Fnv64Buf(const Buf: array of Byte): QWord;
+var
+  I: LongWord;
+  H: QWord;
+begin
+  H := QWord($cbf29ce484222325);
+  for I := 0 to High(Buf) do
+    H := (H xor Buf[I]) * QWord($100000001b3);
+  Result := H;
+end;
+
+function TapWrite4(C: TCore): Boolean;
+begin
+  Result := (C.TrapReq = TRAP_SYSCALL) and (not C.SysMode) and
+            ((C.TrapOpWord and $FF) = 4);
 end;
 
 end.

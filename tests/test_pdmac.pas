@@ -15,7 +15,8 @@ function RunPdmac: Integer;
 implementation
 
 uses
-  SysUtils, Classes, C900P.Cpu.K, C900P.Cpu, C900P.Hdc, z8001_kit;
+  SysUtils, Classes, C900P.Cpu.K, C900P.Cpu, C900P.Bus, C900P.Board,
+  C900P.Machine, C900P.Hdc, C900P.Scc, C900P.Cio, z8001_kit;
 
 procedure MakeCard(out Card: THardDiskController; out C: TCore;
   HdBytes, FdBytes: LongWord);
@@ -336,13 +337,258 @@ begin
 end;
 
 procedure TestBootBlockGate;
+var
+  C: TCore;
+  B: TBoard;
+  Hdc: THardDiskController;
+  Kbd: TZ8036CIO;
+  Fs: TFileStream;
+  Img: array of Byte;
+  Path: string;
+  Pattern: array[0..511] of Byte;
+  I, Steps, Injected, HdRead: LongWord;
+  Log: array of TCmdLogEntry;
+  FirstOk, Has0C, ReadOk, DoneOk, DataOk: Boolean;
 begin
-  Skip('boot-block gate');
+  if not HaveRoms then
+  begin
+    Skip('boot-block gate');
+    Exit;
+  end;
+  Path := 'c900p_bootblock.tmp';
+  SetLength(Img, 16 * 512);
+  for I := 0 to 16 * 512 - 1 do
+    Img[I] := 0;
+  for I := 0 to 511 do
+  begin
+    Pattern[I] := (I * 7 + 3) and $FF;
+    Img[2 * 512 + I] := Pattern[I];
+  end;
+  Fs := TFileStream.Create(Path, fmCreate);
+  try
+    Fs.WriteBuffer(Img[0], Length(Img));
+  finally
+    Fs.Free;
+  end;
+  try
+    MakeMachine('server', C, B, Path, '', RomLoPath, RomHiPath, 1024);
+    Hdc := THardDiskController(B.Hdc);
+    Kbd := TZ8036CIO(B.Keyboard);
+    Check('card carries the synthetic image', B <> nil, '');
+    Check('hard disk present', Hdc.Hd.Present, '');
+    Check('no floppy attached (as shipped)', not Hdc.Floppy.Present, '');
+    Steps := 0;
+    Injected := 0;
+    HdRead := $FFFFFFFF;
+    while Steps < 22000000 do
+    begin
+      Inc(Steps);
+      B.Step;
+      if ((C.Pc = $107A) or (C.Pc = $107C) or (C.Pc = $107E)) and
+         (Steps > 5000000) and (Injected < 2) then
+      begin
+        Kbd.Press(#$1C);
+        Inc(Injected);
+      end;
+      Log := Hdc.CommandLog;
+      for I := 0 to High(Log) do
+        if (Log[I].Ctrl = 'hd') and (Log[I].Opcode = $08) then
+          HdRead := I;
+      if (HdRead <> $FFFFFFFF) and (C.Mem^[CB_DEFAULT + $0C] = ST_DONE) then
+        Break;
+    end;
+    Log := Hdc.CommandLog;
+    FirstOk := (Length(Log) >= 1) and (Log[0].Ctrl = 'fd') and
+      (Log[0].Opcode = $08) and (Log[0].Lba = 2) and (Log[0].N = 1) and
+      (Log[0].Dma = $080400);
+    Check('floppy READ lba 2 attempted first', FirstOk, '');
+    Has0C := False;
+    for I := 0 to High(Log) do
+      if (Log[I].Ctrl = 'hd') and (Log[I].Opcode = $0C) then
+        Has0C := True;
+    Check('hard-disk 0x0C command issued', Has0C, '');
+    ReadOk := (HdRead <> $FFFFFFFF) and (Log[HdRead].Ctrl = 'hd') and
+      (Log[HdRead].Opcode = $08) and (Log[HdRead].Lba = 2) and
+      (Log[HdRead].N = 1) and (Log[HdRead].Dma = $080400);
+    Check('hard-disk boot READ lba 2 issued', ReadOk, '');
+    DoneOk := C.Mem^[CB_DEFAULT + $0C] = ST_DONE;
+    Check('boot READ completes 0x80', DoneOk, Hex8(C.Mem^[CB_DEFAULT + $0C]));
+    DataOk := True;
+    for I := 0 to 511 do
+      if C.Mem^[$080400 + I] <> Pattern[I] then
+        DataOk := False;
+    Check('boot block lands at 0x080400 verbatim', DataOk, '');
+    C.Free;
+  finally
+    if FileExists(Path) then
+      DeleteFile(Path);
+  end;
+end;
+
+function CountSub(const S, Sub: string): LongWord;
+var
+  I: LongWord;
+begin
+  Result := 0;
+  I := 1;
+  while I + Length(Sub) - 1 <= Length(S) do
+  begin
+    if Copy(S, I, Length(Sub)) = Sub then
+      Inc(Result);
+    Inc(I);
+  end;
+end;
+
+function SendLine(Scc: TSccConsole; B: TBoard; const Line: string): Boolean;
+var
+  Ch: Char;
+  N: LongWord;
+begin
+  Result := True;
+  for Ch in Line do
+  begin
+    Scc.Send(Ch);
+    N := 0;
+    while Scc.Ch[CH_B].RxAvail and (N < 1500000) do
+    begin
+      Inc(N);
+      B.Step;
+    end;
+    if Scc.Ch[CH_B].RxAvail then
+      Result := False;
+    N := 0;
+    while N < 200000 do
+    begin
+      Inc(N);
+      B.Step;
+    end;
+  end;
 end;
 
 procedure TestFullMachineGate;
+var
+  C: TCore;
+  B: TBoard;
+  Hdc: THardDiskController;
+  Scc: TSccConsole;
+  I, N, Mark, Before: LongWord;
+  LoginOk, Ok: Boolean;
+  Tail, Text: string;
+  Banners: LongWord;
+  MountOk, LsCmd, LsOk, ListingOk, PromptOk: Boolean;
+  LsHd: array of TCmdLogEntry;
+  E: TCmdLogEntry;
 begin
-  Skip('full-machine 7b gate');
+  if not (HaveRoms and FileExists(ImageLoRes)) then
+  begin
+    Skip('full-machine 7b gate (Low.Res image absent)');
+    Exit;
+  end;
+  MakeMachine('server', C, B, ImageLoRes, ImageLoRes, RomLoPath, RomHiPath,
+    1024);
+  Hdc := THardDiskController(B.Hdc);
+  Scc := TSccConsole(B.SccConsole);
+
+  { run until pred or cap; settle(n) just burns n steps }
+  N := 0;
+  while N < 24000000 do
+  begin
+    Inc(N);
+    B.Step;
+    if (N mod 100000 = 0) and (Pos('Coherent login:', Scc.Text) > 0) then
+      Break;
+  end;
+  Check('server config reaches the multi-user login banner',
+    Pos('Coherent login:', Scc.Text) > 0, '');
+  Mark := 0;
+  for E in Hdc.CommandLog do
+    if E.Ctrl = 'hd' then
+      Inc(Mark);
+  Check('boot-phase hd commands flowed through the card', Mark >= 1,
+    IntToStr(Length(Hdc.CommandLog)));
+
+  LoginOk := False;
+  for I := 1 to 3 do
+  begin
+    Banners := CountSub(Scc.Text, 'Coherent login:');
+    N := 0;
+    while N < 2000000 do
+    begin
+      Inc(N);
+      B.Step;
+    end;
+    if CountSub(Scc.Text, 'Coherent login:') <> Banners then
+      Continue;
+    SendLine(Scc, B, 'root' + #10);
+    N := 0;
+    while N < 8000000 do
+    begin
+      Inc(N);
+      B.Step;
+      Text := Scc.Text;
+      if (Length(Text) > 0) and (Text[Length(Text)] = '#') then
+      begin
+        LoginOk := True;
+        Break;
+      end;
+    end;
+    if LoginOk then
+      Break;
+  end;
+  Check('serial login on tty50 reaches the shell', LoginOk,
+    Copy(Scc.Text, Length(Scc.Text) - 119, 120));
+
+  Mark := Length(Hdc.CommandLog);
+  Ok := SendLine(Scc, B, 'mkdir /hd' + #10);
+  Ok := SendLine(Scc, B, 'mount /dev/hd0 /hd' + #10) and Ok;
+  N := 0;
+  while N < 1500000 do
+  begin
+    Inc(N);
+    B.Step;
+  end;
+  MountOk := False;
+  for I := Mark to High(Hdc.CommandLog) do
+    if (Hdc.CommandLog[I].Ctrl = 'hd') and
+       (Hdc.CommandLog[I].Opcode = $08) and (Hdc.CommandLog[I].Lba = 1) then
+      MountOk := True;
+  Check('mount /dev/hd0 reads the superblock via the hd path',
+    Ok and MountOk, '');
+
+  Before := Length(Scc.Output);
+  Mark := Length(Hdc.CommandLog);
+  LsCmd := SendLine(Scc, B, 'ls /hd' + #10);
+  Check('ls /hd sends a command', LsCmd, '');
+  N := 0;
+  while N < 1500000 do
+  begin
+    Inc(N);
+    B.Step;
+  end;
+  Tail := Copy(Scc.Text, Before + 1, Length(Scc.Output) - Before);
+  SetLength(LsHd, 0);
+  for I := Mark to High(Hdc.CommandLog) do
+    if (Hdc.CommandLog[I].Ctrl = 'hd') and
+       (Hdc.CommandLog[I].Opcode = $08) then
+    begin
+      SetLength(LsHd, Length(LsHd) + 1);
+      LsHd[High(LsHd)] := Hdc.CommandLog[I];
+    end;
+  LsOk := (Length(LsHd) >= 2);
+  if LsOk then
+  begin
+    LsOk := False;
+    for E in LsHd do
+      if E.Lba = 2 then
+        LsOk := True;
+  end;
+  Check('ls /hd reads the hd filesystem (lba 2 + more)', LsOk, '');
+  ListingOk := (Pos('coherent', Tail) > 0) and (Pos('bin', Tail) > 0);
+  Check('hd root listing appears on the serial terminal', ListingOk,
+    Copy(Tail, 1, 120));
+  PromptOk := (Length(Tail) > 0) and (Tail[Length(Tail)] = '#');
+  Check('shell prompt returns', PromptOk, '');
+  C.Free;
 end;
 
 function RunPdmac: Integer;

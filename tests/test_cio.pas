@@ -335,8 +335,49 @@ begin
 end;
 
 procedure TestRealRomGate;
+var
+  C: TCore;
+  B: TBoard;
+  Scc: TSccConsole;
+  Text: string;
+  I: LongWord;
+  Last: LongWord;
+  Same: LongWord;
 begin
-  Skip('ROM register-test gate');
+  if not HaveAssets then
+  begin
+    Skip('ROM register-test gate');
+    Exit;
+  end;
+  MakeServerRoms(C, B);
+  Scc := TSccConsole(B.SccConsole);
+  Last := 0;
+  Same := 0;
+  for I := 1 to 12000000 do
+  begin
+    B.Step;
+    if C.Halt then
+      Break;
+    if C.Pc = Last then
+      Inc(Same)
+    else
+    begin
+      Last := C.Pc;
+      Same := 0;
+    end;
+    if (Same > 300000) and (C.StepCount > 3000000) then
+      Break;
+  end;
+  Text := Scc.Text;
+  Check('CIO1 (U78) register test: OK',
+    Pos('CIO1 (U78) register test: OK', Text) > 0, Copy(Text, 1, 200));
+  Check('CIO2 (U66) register test: OK',
+    Pos('CIO2 (U66) register test: OK', Text) > 0, '');
+  Check('SCC  (U74) register test: OK',
+    Pos('SCC  (U74) register test: OK', Text) > 0, '');
+  Check('machine reaches the kernel idle park (pc 0x300fc2)',
+    C.Pc = $300FC2, 'pc=' + IntToHex(C.Pc, 6));
+  C.Free;
 end;
 
 function RunCio: Integer;

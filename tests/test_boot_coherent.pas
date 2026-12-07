@@ -1,0 +1,120 @@
+{$mode objfpc}{$H+}{$B+}
+unit test_boot_coherent;
+
+{ Coherent kernel boot suite (ports tests/test_boot_coherent.py):
+  pins the committed Vol 1 image (size, content pin, boot-block
+  signature), then the ROM+kernel boot gate on the bare server
+  config. The boot gate skips without the (untracked) boot EPROMs.
+  Fresh-clone: 4 pass + 1 skip; with ROMs: 12 checks.
+}
+
+interface
+
+function RunBootCoherent: Integer;
+
+implementation
+
+uses
+  SysUtils, Classes, C900P.Cpu.K, C900P.Cpu, C900P.Bus, C900P.Board,
+  C900P.Machine, C900P.Scc, C900P.Hdc, z8001_kit;
+
+const
+  IMAGE_SIZE = 1184768;
+  IMAGE_FNV = QWord($48D25AB71E441410);
+  KERNEL_PARK_PC = $300FC2;
+  KERNEL_FD_DMA = $00099600;
+  KERNEL_HD_DMA = $00080520;
+
+procedure TestImage;
+var
+  Fs: TFileStream;
+  Buf: array of Byte;
+  N: Int64;
+  SigOk: Boolean;
+begin
+  Check('Coherent Vol 1 image present', FileExists(ImageHiRes), '');
+  if not FileExists(ImageHiRes) then
+    Exit;
+  Fs := TFileStream.Create(ImageHiRes, fmOpenRead);
+  try
+    N := Fs.Size;
+    SetLength(Buf, N);
+    if N > 0 then
+      Fs.ReadBuffer(Buf[0], N);
+  finally
+    Fs.Free;
+  end;
+  Check('image size 1184768', Length(Buf) = IMAGE_SIZE, IntToStr(Length(Buf)));
+  Check('image MD5 6448f98c... (FNV-1a-64 content pin)',
+    Fnv64Buf(Buf) = IMAGE_FNV, IntToHex(Fnv64Buf(Buf), 16));
+  SigOk := (Length(Buf) >= 1028) and (Buf[1024] = $00) and
+    (Buf[1025] = $80) and (Buf[1026] = $00) and (Buf[1027] = $00);
+  Check('boot signature 00 80 at LBA 2', SigOk, '');
+  SetLength(Buf, 0);
+end;
+
+procedure TestKernelBoot;
+var
+  C: TCore;
+  B: TBoard;
+  Scc: TSccConsole;
+  Hdc: THardDiskController;
+  Text: string;
+  I: LongWord;
+  Log: array of TCmdLogEntry;
+  ChainOk, SdpOk, FdOk: Boolean;
+begin
+  if not HaveAssets then
+  begin
+    Skip('kernel boot gate');
+    Exit;
+  end;
+  MakeServerRoms(C, B);
+  Scc := TSccConsole(B.SccConsole);
+  Hdc := THardDiskController(B.Hdc);
+  for I := 1 to 12000000 do
+  begin
+    B.Step;
+    if C.Halt then
+      Break;
+  end;
+  Text := Scc.Text;
+  Check('ROM diagnostics banner on console',
+    Pos('Commodore C900 diagnostics V1.0 (6/14/85)', Text) > 0, '');
+  Check('memory test line on console', Pos('Memory test: 1024K OK', Text) > 0,
+    '');
+  Check('CIO register tests pass (Tier-2 register files)',
+    (Pos('CIO1 (U78) register test: OK', Text) > 0) and
+    (Pos('CIO2 (U66) register test: OK', Text) > 0), '');
+  Check('Coherent kernel banner on console',
+    Pos('Coherent (914K, 10752) Version 0.7.2', Text) > 0, Copy(Text, 1, 200));
+  Log := Hdc.CommandLog;
+  ChainOk := False;
+  for I := 0 to High(Log) do
+    if (Log[I].Ctrl = 'hd') and (Log[I].Opcode = $08) and
+       (Log[I].Lba = 25) then
+      ChainOk := True;
+  Check('ROM chain-loaded via hd READs', ChainOk, '');
+  SdpOk := (Length(Log) >= 2) and (Log[Length(Log) - 2].Ctrl = 'hd') and
+    (Log[Length(Log) - 2].Opcode = $0C) and (Log[Length(Log) - 2].Lba = 0) and
+    (Log[Length(Log) - 2].N = 1) and (Log[Length(Log) - 2].Dma = KERNEL_HD_DMA);
+  Check('kernel hd SetDriveParams (opcode 0x0C)', SdpOk, '');
+  FdOk := (Length(Log) >= 1) and (Log[Length(Log) - 1].Ctrl = 'fd') and
+    (Log[Length(Log) - 1].Opcode = $08) and (Log[Length(Log) - 1].Lba = 1) and
+    (Log[Length(Log) - 1].N = 1) and (Log[Length(Log) - 1].Dma = KERNEL_FD_DMA);
+  Check('kernel fd READ lba 1 to DMA 0x99600', FdOk, '');
+  Check('kernel idle park: HALT at pc 0x300fc2',
+    C.Halt and (C.Pc = KERNEL_PARK_PC),
+    'halt=' + IntToStr(Ord(C.Halt)) + ' pc=' + IntToHex(C.Pc, 6));
+  C.Free;
+end;
+
+function RunBootCoherent: Integer;
+begin
+  ResetCounts;
+  TestImage;
+  TestKernelBoot;
+  Result := Summary('boot-coherent');
+end;
+
+end.
