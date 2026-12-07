@@ -170,8 +170,8 @@ begin
   Text := Copy(ConsoleStr, N0 + 1, Length(Console) - N0);
   Check('shell found and ran /etc/getty (no "Can''t find")',
     Pos('Can''t find', Text) = 0, Text);
-  Skip("'Coherent login: ' decoded from the screen bitmap (M7)");
-  Skip("typed line '/etc/getty' echoed on the screen (M7)");
+  Skip('''Coherent login: '' decoded from the screen bitmap (M7)');
+  Skip('typed line ''/etc/getty'' echoed on the screen (M7)');
 
   N0 := Length(Console);
   TypeCodes(RootLine);
@@ -182,8 +182,8 @@ begin
     EndsWith('# '), Text);
   Check('login/shell chain ran (no "Can''t find" error)',
     Pos('Can''t find', Text) = 0, Text);
-  Skip("'Coherent login: root' decoded from the screen bitmap (M7)");
-  Skip("post-login shell prompt '#' on the last screen row (M7)");
+  Skip('''Coherent login: root'' decoded from the screen bitmap (M7)');
+  Skip('post-login shell prompt ''#'' on the last screen row (M7)');
   C.Free;
 end;
 
