@@ -154,7 +154,7 @@ begin
   end;
   Check('kernel parks in the idle HALT (pc 0x300fc2)',
     C.Pc = KERNEL_PARK_PC, 'pc=' + IntToHex(C.Pc, 6));
-  Check("init's kv load failure prints 'load: kv: device busy'",
+  Check('init''s kv load failure prints ''load: kv: device busy''',
     Contains('load: kv: device busy'), Copy(ConsoleStr, Length(ConsoleStr) - 79, 80));
   Check('single-user root shell prompt "# "', EndsWith('# '),
     Copy(ConsoleStr, Length(ConsoleStr) - 79, 80));
@@ -165,7 +165,7 @@ begin
   TypeCodes(GettyLine);
   for I := 1 to PHASE_STEPS do
     DoStep;
-  Check("getty prints the login prompt ('Coherent login: ' literal resident in RAM)",
+  Check('getty prints the login prompt (''Coherent login: '' literal resident in RAM)',
     RamFind('Coherent login: ') <> $FFFFFFFF, 'literal not found in physical RAM');
   Text := Copy(ConsoleStr, N0 + 1, Length(Console) - N0);
   Check('shell found and ran /etc/getty (no "Can''t find")',
