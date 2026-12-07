@@ -54,7 +54,7 @@ type
     constructor Create(ACpu: TCore; ABus: TBus);
     destructor Destroy; override;
     function Xlate(Addr: LongWord; IsFetch, IsWrite: Boolean;
-      out Suppress: Boolean): LongWord;
+      var Suppress: Boolean): LongWord;
     procedure Step;
     procedure Run(Steps: LongWord);
     function Attach(Lo, Hi: LongWord; Dev: TBusDevice): TBusDevice;
@@ -106,7 +106,7 @@ begin
 end;
 
 function TBoard.Xlate(Addr: LongWord; IsFetch, IsWrite: Boolean;
-  out Suppress: Boolean): LongWord;
+  var Suppress: Boolean): LongWord;
 var
   Seg, Off: LongWord;
   VtrFlags: Byte;
