@@ -13,7 +13,7 @@ interface
 
 uses
   C900P.Cpu.K, C900P.Cpu, C900P.Bus, C900P.Board, C900P.Mmu, C900P.Cio,
-  C900P.Scc, C900P.Hdc, C900P.Loader;
+  C900P.Scc, C900P.Hdc, C900P.Loader, C900P.Video.Lores, C900P.Video.Hires;
 
 procedure MakeMachine(const Config: string; out C: TCore; out B: TBoard;
   const HdImage: string = ''; const FloppyImage: string = '';
@@ -35,6 +35,8 @@ var
   Base: LongWord;
   AuxBases: array of LongWord;
   Img: TByteDyn;
+  Lores: TLoresConsole;
+  Hires: THiResConsole;
 begin
   C := TCore.Create;
   B := TBoard.Create(C, TBus.Create);
@@ -83,14 +85,32 @@ begin
   end;
   B.SccConsole := Serial;
   B.Video := nil;
+  if (RomLo <> '') and (RomHi <> '') then
+    InterleaveBootRoms(RomLo, RomHi, Img)
+  else
+    SetLength(Img, 0);
+  if Config = 'lores' then
+  begin
+    Lores := TLoresConsole.Create;
+    B.Attach(LORES_REG_PORT, LORES_STROBE_PORT, Lores);
+    B.AttachMemory(LORES_VRAM_BASE, LORES_VRAM_BASE + LORES_VRAM_SIZE,
+      Lores.Vram, LORES_VRAM_SIZE);
+    B.Video := Lores;
+  end
+  else if Config = 'hires' then
+  begin
+    Hires := THiResConsole.Create;
+    if Length(Img) > 0 then
+      Hires.LoadChargen(Img);
+    B.AttachMemory(HIRES_VRAM_BASE, HIRES_VRAM_BASE + HIRES_VRAM_SIZE,
+      Hires.Vram, HIRES_VRAM_SIZE);
+    B.Video := Hires;
+  end;
   Mmu := TZ8010.Create;
   B.AttachMmu(Mmu, $FC, 'MMU_U2');
   B.AttachMmu(Mmu, $F8, 'MMU_U2');
-  if (RomLo <> '') and (RomHi <> '') then
-  begin
-    InterleaveBootRoms(RomLo, RomHi, Img);
+  if Length(Img) > 0 then
     B.Reset(Img, RamKb);
-  end;
 end;
 
 end.

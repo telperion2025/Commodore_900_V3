@@ -1,0 +1,242 @@
+{$mode objfpc}{$H+}{$B+}
+unit test_video_lores;
+
+{ Console video card suite (ports tests/test_video_lores.py): CRTC
+  port protocol, VRAM window through device-memory regions, static
+  renderer, attribute decode + byte-order auto-detection. 36 checks +
+  2 ROM-gated skips fresh-clone (50 with ROMs).
+}
+
+interface
+
+function RunVideoLores: Integer;
+
+implementation
+
+uses
+  SysUtils, C900P.Cpu.K, C900P.Cpu, C900P.Bus, C900P.Board, C900P.Crtc,
+  C900P.Video.Lores, z8001_kit;
+
+procedure LoadRomParams(V: TLoresConsole);
+var
+  I: Integer;
+begin
+  for I := 0 to 15 do
+  begin
+    V.Write(0, LORES_REG_PORT, ROM_HD6845_PARAMS[I] shr 8);
+    V.Write(0, LORES_DATA_PORT, ROM_HD6845_PARAMS[I] and $FF);
+  end;
+end;
+
+procedure TestPortProtocol;
+var
+  V: TLoresConsole;
+  Cols, Rows, Start: LongWord;
+begin
+  V := TLoresConsole.Create;
+  V.Write(0, LORES_STROBE_PORT, $00);
+  LoadRomParams(V);
+  V.Write(0, LORES_STROBE_PORT, $28);
+  Check('strobe 0x00 then 0x28 logged',
+    (Length(V.StrobeLog) = 2) and (V.StrobeLog[0] = $00) and
+    (V.StrobeLog[1] = $28), '');
+  Check('CRTC R1 = 80 columns after table load', V.Crtc.Regs[1] = $50,
+    Hex8(V.Crtc.Regs[1]));
+  Check('CRTC R6 = 25 rows after table load', V.Crtc.Regs[6] = $19,
+    Hex8(V.Crtc.Regs[6]));
+  Check('CRTC R9 = 13 (14-line cells)', V.Crtc.Regs[9] = $0D,
+    Hex8(V.Crtc.Regs[9]));
+  V.ScreenGeometry(Cols, Rows, Start);
+  Check('geometry 80x25 from register file',
+    (Cols = 80) and (Rows = 25) and (Start = 0), '');
+  V.Write(0, LORES_REG_PORT, $0E);
+  V.Write(0, LORES_DATA_PORT, $00);
+  V.Write(0, LORES_REG_PORT, $0F);
+  V.Write(0, LORES_DATA_PORT, $A0);
+  Check('cursor R14/R15 read back through ports',
+    V.Crtc.CursorAddress = $00A0, IntToHex(V.Crtc.CursorAddress, 4));
+  V.Write(0, LORES_REG_PORT, $0F);
+  Check('R15 reads back through the data port',
+    V.Read(0, LORES_DATA_PORT) = $A0, Hex8(V.Read(0, LORES_DATA_PORT)));
+  Check('select-port read returns status (0x00 idle)',
+    V.Read(0, LORES_REG_PORT) = $00, Hex8(V.Read(0, LORES_REG_PORT)));
+  V.Free;
+end;
+
+procedure TestVramWindow;
+var
+  C: TCore;
+  B: TBoard;
+  V: TLoresConsole;
+  Raised: Boolean;
+begin
+  C := TCore.Create;
+  B := TBoard.Create(C, TBus.Create);
+  V := TLoresConsole.Create;
+  B.Attach(LORES_REG_PORT, LORES_STROBE_PORT, V);
+  B.AttachMemory(LORES_VRAM_BASE, LORES_VRAM_BASE + LORES_VRAM_SIZE,
+    V.Vram, LORES_VRAM_SIZE);
+  Check('VRAM window absent before probe covers',
+    not B.Mem.Populated(LORES_VRAM_BASE - 1), '');
+  Check('VRAM window populated', B.Mem.Populated(LORES_VRAM_BASE), '');
+  Check('VRAM end populated',
+    B.Mem.Populated(LORES_VRAM_BASE + LORES_VRAM_SIZE - 1), '');
+  Check('past VRAM not populated',
+    not B.Mem.Populated(LORES_VRAM_BASE + LORES_VRAM_SIZE), '');
+  B.Mem.WriteB(LORES_VRAM_BASE + $101, $43);
+  Check('CPU write lands in console VRAM', V.Vram^[$101] = $43,
+    Hex8(V.Vram^[$101]));
+  B.Mem.WriteB(LORES_VRAM_BASE + $101, $00);
+  Check('console VRAM write visible to CPU',
+    B.Mem.ReadB(LORES_VRAM_BASE + $101) = $00, '');
+  V.Vram^[5] := $5A;
+  B.Reset;
+  Check('reset() does not clear device VRAM', V.Vram^[5] = $5A,
+    Hex8(V.Vram^[5]));
+  Raised := False;
+  try
+    B.AttachMemory(LORES_VRAM_BASE, LORES_VRAM_BASE + 8, V.Vram, 16);
+  except
+    on E: EMachineError do Raised := True;
+  end;
+  Check('attach_memory rejects size mismatch', Raised, '');
+  C.Free;
+end;
+
+procedure TestRenderer;
+var
+  V: TLoresConsole;
+  Base, I: LongWord;
+  Lines: string;
+  NLines, I2: Integer;
+  AllWide: Boolean;
+  LineLen: Integer;
+begin
+  V := TLoresConsole.Create;
+  LoadRomParams(V);
+  Base := (0 + 1 * 80 + 0) * 2;
+  V.Vram^[Base] := Ord('H');
+  V.Vram^[Base + 1] := $20;
+  V.Vram^[Base + 2] := Ord('i');
+  V.Vram^[Base + 3] := $20;
+  for I := 0 to 159 do
+    if I mod 2 = 0 then
+    begin
+      V.Vram^[I] := $07;
+      V.Vram^[I + 1] := $20;
+    end;
+  Lines := V.Text;
+  NLines := 1;
+  for I2 := 1 to Length(Lines) do
+    if Lines[I2] = #10 then
+      Inc(NLines);
+  Check('renderer returns R6 rows', NLines = 25, IntToStr(NLines));
+  AllWide := True;
+  LineLen := 0;
+  for I2 := 1 to Length(Lines) + 1 do
+  begin
+    if (I2 > Length(Lines)) or (Lines[I2] = #10) then
+    begin
+      if LineLen <> 80 then
+        AllWide := False;
+      LineLen := 0;
+    end
+    else
+      Inc(LineLen);
+  end;
+  Check('renderer rows are R1 wide', AllWide, '');
+  Check('row 0 blank fill renders as spaces',
+    Copy(Lines, 1, 80) = StringOfChar(' ', 80), '');
+  Check('text renders at the stamped cell',
+    Copy(Lines, 82, 3) = 'Hi ', Copy(Lines, 82, 3));
+  Check('joined text has the banner line', Pos('Hi', V.TextJoined) > 0, '');
+  V.Free;
+end;
+
+procedure TestAttributes;
+var
+  V, V2: TLoresConsole;
+  F: TAttrFlags;
+  Base: LongWord;
+  C2: TLoresCell;
+  Attr: Byte;
+begin
+  V := TLoresConsole.Create;
+  LoadRomParams(V);
+  F := V.AttrFlagsOf($20);
+  Check('ROM boot attr 0x20 decodes as normal',
+    (not F.Flash) and (not F.Reverse) and (not F.Underline) and
+    (not F.HalfBright), '');
+  F := V.AttrFlagsOf($07);
+  Check('Coherent attr 0x07 decodes as normal',
+    (not F.Flash) and (not F.Reverse) and (not F.Underline) and
+    (not F.HalfBright), '');
+  Check('attr 0x80 decodes as flash', V.AttrFlagsOf($80).Flash, '');
+  Check('attr 0x40 decodes as reverse', V.AttrFlagsOf($40).Reverse, '');
+  Check('attr 0x10 decodes as underline', V.AttrFlagsOf($10).Underline, '');
+  Check('attr 0x08 decodes as half-brightness',
+    V.AttrFlagsOf($08).HalfBright, '');
+  Base := (2 * 80 + 0) * 2;
+  V.Vram^[Base] := Ord('R');
+  V.Vram^[Base + 1] := $40;
+  V.Vram^[Base + 2] := Ord('V');
+  V.Vram^[Base + 3] := $80;
+  C2 := V.RenderCell(2, 0);
+  Check('render() applies reverse to the cell',
+    (C2.Ch = 'R') and C2.Flags.Reverse and (not C2.Flags.Flash) and
+    (not C2.Flags.Underline) and (not C2.Flags.HalfBright), '');
+  C2 := V.RenderCell(2, 1);
+  Check('render() applies flash to the cell',
+    (C2.Ch = 'V') and C2.Flags.Flash and (not C2.Flags.Reverse), '');
+  Check('ROM-order stamp auto-detected as rom', V.CellOrder = 'rom',
+    V.CellOrder);
+  Check('ROM-order cells() returns (char, attr)',
+    (V.CellsChar(2, 0, Attr) = Ord('R')) and (Attr = $40), '');
+  Check('console_text decodes ROM-order text',
+    Copy(V.ConsoleTextLine(2), 1, 3) = 'RV ', V.ConsoleTextLine(2));
+  V.Free;
+  V2 := TLoresConsole.Create;
+  LoadRomParams(V2);
+  Base := (2 * 80 + 0) * 2;
+  V2.Vram^[Base] := $07;
+  V2.Vram^[Base + 1] := Ord('H');
+  V2.Vram^[Base + 2] := $07;
+  V2.Vram^[Base + 3] := Ord('i');
+  Check('Coherent-order stamp auto-detected as coherent',
+    V2.CellOrder = 'coherent', V2.CellOrder);
+  Check('Coherent-order cells() returns (char, attr)',
+    (V2.CellsChar(2, 0, Attr) = Ord('H')) and (Attr = $07), '');
+  Check('console_text decodes Coherent-order text',
+    Copy(V2.ConsoleTextLine(2), 1, 3) = 'Hi ', V2.ConsoleTextLine(2));
+  C2 := V2.RenderCell(2, 0);
+  F := V2.AttrFlagsOf($07);
+  Check('Coherent-order render carries the attr',
+    (C2.Ch = 'H') and (C2.Flags.Flash = F.Flash) and
+    (C2.Flags.Reverse = F.Reverse) and (C2.Flags.Underline = F.Underline) and
+    (C2.Flags.HalfBright = F.HalfBright), '');
+  V2.Free;
+end;
+
+procedure TestLoresGate;
+begin
+  Skip('lores boot gate');
+end;
+
+procedure TestCoherentLoresGate;
+begin
+  Skip('Coherent lo-res boot gate');
+end;
+
+function RunVideoLores: Integer;
+begin
+  ResetCounts;
+  TestPortProtocol;
+  TestVramWindow;
+  TestRenderer;
+  TestAttributes;
+  TestLoresGate;
+  TestCoherentLoresGate;
+  Result := Summary('video-lores');
+end;
+
+end.

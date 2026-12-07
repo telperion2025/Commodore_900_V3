@@ -19,7 +19,9 @@ uses
   test_aux_scc in 'test_aux_scc.pas',
   test_pdmac in 'test_pdmac.pas',
   test_boot_coherent in 'test_boot_coherent.pas',
-  test_login_shell in 'test_login_shell.pas';
+  test_login_shell in 'test_login_shell.pas',
+  test_video_lores in 'test_video_lores.pas',
+  test_video_hires in 'test_video_hires.pas';
 
 var
   Worst: Integer;
@@ -51,6 +53,10 @@ begin
   if RunBootCoherent <> 0 then
     Worst := 1;
   if RunLoginShell <> 0 then
+    Worst := 1;
+  if RunVideoLores <> 0 then
+    Worst := 1;
+  if RunVideoHires <> 0 then
     Worst := 1;
   WriteLn;
   WriteLn('=== c900p test summary ===');

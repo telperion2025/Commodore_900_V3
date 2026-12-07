@@ -64,7 +64,8 @@ type
     procedure Step;
     procedure Run(Steps: LongWord);
     function Attach(Lo, Hi: LongWord; Dev: TBusDevice): TBusDevice;
-    procedure AttachMemory(Lo, Hi: LongWord; Buf: PByteArray);
+    procedure AttachMemory(Lo, Hi: LongWord; Buf: C900P.Cpu.K.PByteArray;
+      Size: LongWord);
     function AttachMmu(Mmu: TZ8010; PortLow: Byte; const Name: string): TZ8010SioBank;
     procedure Reset(const RomImage: array of Byte; ARamKb: Integer = 0); overload;
     procedure Reset; overload;
@@ -227,9 +228,10 @@ begin
   Result := Dev;
 end;
 
-procedure TBoard.AttachMemory(Lo, Hi: LongWord; Buf: C900P.Cpu.K.PByteArray);
+procedure TBoard.AttachMemory(Lo, Hi: LongWord;
+  Buf: C900P.Cpu.K.PByteArray; Size: LongWord);
 begin
-  Mem.AddRegion(Lo, Hi, Buf);
+  Mem.AddRegion(Lo, Hi, Buf, Size);
 end;
 
 function TBoard.AttachMmu(Mmu: TZ8010; PortLow: Byte; const Name: string): TZ8010SioBank;

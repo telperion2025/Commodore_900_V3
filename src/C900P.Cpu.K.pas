@@ -94,7 +94,7 @@ type
     function Populated(A: LongWord): Boolean;
     function ReadB(A: LongWord): Byte;
     procedure WriteB(A: LongWord; V: Byte);
-    procedure AddRegion(Lo, Hi: LongWord; Buf: PByteArray);
+    procedure AddRegion(Lo, Hi: LongWord; Buf: PByteArray; Size: LongWord);
   end;
 
   TTrailKind = (trNone, trImm8, trImm16, trImm32, trAddr);
@@ -1018,8 +1018,13 @@ begin
     Data^[A] := V;
 end;
 
-procedure TPhysicalMemory.AddRegion(Lo, Hi: LongWord; Buf: PByteArray);
+procedure TPhysicalMemory.AddRegion(Lo, Hi: LongWord; Buf: PByteArray;
+  Size: LongWord);
 begin
+  if Hi - Lo <> Size then
+    raise EMachineError.CreateFmt(
+      'attach_memory: range %x..%x is %d bytes but buffer is %d',
+      [Lo, Hi, Hi - Lo, Size]);
   SetLength(Regions, Length(Regions) + 1);
   Regions[High(Regions)].Lo := Lo;
   Regions[High(Regions)].Hi := Hi;
