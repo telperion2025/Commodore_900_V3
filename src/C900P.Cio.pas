@@ -13,7 +13,7 @@ unit C900P.Cio;
 interface
 
 uses
-  Classes, C900P.Bus, C900P.Board;
+  Classes, C900P.Bus, C900P.Vi;
 
 const
   CIO1_LO = $0000;
@@ -75,6 +75,7 @@ type
     function SccVector: Integer;
     function ViPending: Boolean;
     function Pending: Boolean;
+    function NeedsTick: Boolean;
     procedure ClearVi;
     procedure Tick;
     { TBusDevice }
@@ -245,9 +246,24 @@ begin
   Result := False;
 end;
 
-function TZ8036CIO.Pending: Boolean;
+function TZ8036CIO.NeedsTick: Boolean;
 begin
-  Result := (PaInterrupt >= 0) or (Ct3Interrupt >= 0);
+  Result := True;
+end;
+
+function TZ8036CIO.Pending: Boolean;
+var
+  Cs: Byte;
+begin
+  { exact OR of (PaInterrupt >= 0) and (Ct3Interrupt >= 0), inlined to
+    keep the per-step board poll at one interface call per device }
+  Cs := Regs[REG_PACS];
+  if ((Cs and CS_IP) <> 0) and ((Cs and CS_IE) <> 0) and
+     ((Regs[REG_MICR] and MICR_MIE) <> 0) then
+    Exit(True);
+  Cs := Regs[REG_CSC];
+  Result := ((Cs and CS_IP) <> 0) and ((Cs and CS_IE) <> 0) and
+            ((Regs[REG_MICR] and MICR_MIE) <> 0);
 end;
 
 procedure TZ8036CIO.ClearVi;

@@ -12,7 +12,7 @@ unit C900P.Scc;
 interface
 
 uses
-  Classes, C900P.Bus, C900P.Board;
+  Classes, C900P.Bus, C900P.Vi;
 
 const
   SCC_BASE    = $0100;
@@ -55,6 +55,7 @@ type
     function SccVector: Integer;
     function ViPending: Boolean;
     function Pending: Boolean;
+    function NeedsTick: Boolean;
     procedure ClearVi;
     procedure Tick;
     { TBusDevice }
@@ -163,9 +164,16 @@ begin
   Result := False;
 end;
 
+function TSccConsole.NeedsTick: Boolean;
+begin
+  Result := False;
+end;
+
 function TSccConsole.Pending: Boolean;
 begin
-  Result := RxbInt;
+  { exact RxbInt, inlined to keep the per-step board poll at one call }
+  Result := ((Ch[CH_B].Wr[9] and $08) <> 0) and Ch[CH_B].RxAvail and
+            ((Ch[CH_B].Wr[1] and $18) <> 0);
 end;
 
 procedure TSccConsole.ClearVi;

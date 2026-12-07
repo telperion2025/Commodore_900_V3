@@ -15,7 +15,7 @@ unit C900P.Hdc;
 interface
 
 uses
-  Classes, C900P.Cpu.K, C900P.Bus, C900P.Board;
+  Classes, C900P.Cpu.K, C900P.Bus, C900P.Vi;
 
 const
   PDMAC_PORT    = $0500;
@@ -82,6 +82,7 @@ type
     function SccVector: Integer;
     function ViPending: Boolean;
     function Pending: Boolean;
+    function NeedsTick: Boolean;
     procedure ClearVi;
     procedure Tick;
     { TBusDevice }
@@ -378,6 +379,11 @@ end;
 function THardDiskController.ViPending: Boolean;
 begin
   Result := ViFlag;
+end;
+
+function THardDiskController.NeedsTick: Boolean;
+begin
+  Result := False;
 end;
 
 function THardDiskController.Pending: Boolean;

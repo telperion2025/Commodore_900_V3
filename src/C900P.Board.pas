@@ -10,26 +10,13 @@ unit C900P.Board;
 interface
 
 uses
-  Classes, C900P.Cpu.K, C900P.Cpu, C900P.Bus, C900P.Mmu;
+  Classes, C900P.Cpu.K, C900P.Cpu, C900P.Bus, C900P.Mmu, C900P.Vi,
+  C900P.Cio, C900P.Scc, C900P.Hdc;
 
 const
   CPU_CLOCK_ANNOUNCED_HZ = 10000000;
 
 type
-  { Interrupt-capable devices implement this; the board polls them in
-    the VI priority order. CIO/SCC/PDMAC (M3/M4) will implement it. }
-  IViSource = interface
-    ['{7E5A2C10-1B2D-4E3F-9A01-C900B0A2D001}']
-    function PaInterrupt: Integer;          { keyboard Port A, -1 = none }
-    function Ct3Interrupt: Integer;         { 100 Hz tick, -1 = none }
-    function RxbInt: Boolean;               { SCC channel-B Rx pending }
-    function SccVector: Integer;
-    function ViPending: Boolean;            { PDMAC completion (one-shot) }
-    function Pending: Boolean;              { any line above could fire }
-    procedure ClearVi;
-    procedure Tick;                         { CIO counter-timers advance }
-  end;
-
   TMmuEntry = record
     Mmu: TZ8010;
     PortLow: Byte;
@@ -82,7 +69,20 @@ type
       resolved IViSource list is built once per device-count change instead
       of a Supports()+SetLength per device per step }
     FViSrcs: TViSourceArray;
+    { raw interface pointers for the per-step poll loop: reading an
+      interface array element into a local costs an _AddRef/_Release
+      pair per iteration; the devices are owned by the bus, so the hard
+      pointer cast is safe and skips the refcount calls }
+    FViRaw: array of Pointer;
+    FViTick: array of Boolean;
     FViDevCount: Integer;
+    { typed views for the per-step poll (static dispatch instead of
+      interface vtable calls; filled in attach order, and since each VI
+      line type is owned by exactly one device class, per-class loops
+      preserve the exact cross-device priority order) }
+    FCios: array of TZ8036CIO;
+    FSccs: array of TSccConsole;
+    FHdcs: array of THardDiskController;
     FMmu0: TZ8010;
     function CollectViSources(var Srcs: TViSourceArray): Integer;
   end;
@@ -148,11 +148,35 @@ var
   Vi: IViSource;
 begin
   SetLength(Srcs, 0);
+  SetLength(FViRaw, 0);
+  SetLength(FViTick, 0);
+  SetLength(FCios, 0);
+  SetLength(FSccs, 0);
+  SetLength(FHdcs, 0);
   for I := 0 to Bus.DeviceCount - 1 do
     if Supports(Bus.Device(I), IViSource, Vi) then
     begin
       SetLength(Srcs, Length(Srcs) + 1);
       Srcs[High(Srcs)] := Vi;
+      SetLength(FViRaw, Length(FViRaw) + 1);
+      FViRaw[High(FViRaw)] := Pointer(Vi);
+      SetLength(FViTick, Length(FViTick) + 1);
+      FViTick[High(FViTick)] := Vi.NeedsTick;
+      if Bus.Device(I) is TZ8036CIO then
+      begin
+        SetLength(FCios, Length(FCios) + 1);
+        FCios[High(FCios)] := TZ8036CIO(Bus.Device(I));
+      end
+      else if Bus.Device(I) is TSccConsole then
+      begin
+        SetLength(FSccs, Length(FSccs) + 1);
+        FSccs[High(FSccs)] := TSccConsole(Bus.Device(I));
+      end
+      else if Bus.Device(I) is THardDiskController then
+      begin
+        SetLength(FHdcs, Length(FHdcs) + 1);
+        FHdcs[High(FHdcs)] := THardDiskController(Bus.Device(I));
+      end;
     end;
   Result := Length(Srcs);
 end;
@@ -190,50 +214,51 @@ begin
   else
     N := Length(FViSrcs);
   AnyPending := False;
-  for I := 0 to N - 1 do
+  for I := 0 to High(FCios) do
   begin
-    Src := FViSrcs[I];
-    Src.Tick;
-    if Src.Pending then
+    FCios[I].Tick;
+    if FCios[I].Pending then
       AnyPending := True;
   end;
+  for I := 0 to High(FSccs) do
+    if FSccs[I].Pending then
+      AnyPending := True;
+  for I := 0 to High(FHdcs) do
+    if FHdcs[I].Pending then
+      AnyPending := True;
   FLastViDisk := False;
   Vec := -1;
   HdcSrc := nil;
   if AnyPending then
   begin
-    for I := 0 to N - 1 do
+    for I := 0 to High(FCios) do
     begin
-      Src := FViSrcs[I];
-      Vec := Src.PaInterrupt;
+      Vec := FCios[I].PaInterrupt;
       if Vec >= 0 then
         Break;
     end;
     if Vec < 0 then
-      for I := 0 to N - 1 do
+      for I := 0 to High(FCios) do
       begin
-        Src := FViSrcs[I];
-        Vec := Src.Ct3Interrupt;
+        Vec := FCios[I].Ct3Interrupt;
         if Vec >= 0 then
           Break;
       end;
     if Vec < 0 then
-      for I := 0 to N - 1 do
+      for I := 0 to High(FSccs) do
       begin
-        Src := FViSrcs[I];
-        if Src.RxbInt then
+        if FSccs[I].RxbInt then
         begin
-          Vec := Src.SccVector;
+          Vec := FSccs[I].SccVector;
           Break;
         end;
       end;
     if Vec < 0 then
-      for I := 0 to N - 1 do
+      for I := 0 to High(FHdcs) do
       begin
-        Src := FViSrcs[I];
-        if Src.ViPending then
+        if FHdcs[I].ViPending then
         begin
-          HdcSrc := Src;
+          HdcSrc := FHdcs[I];
           Vec := $80;
           FLastViDisk := True;
           Break;
