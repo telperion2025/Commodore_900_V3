@@ -140,6 +140,12 @@ begin
   Aux1.Ch[CH_B].Wr[9] := $08;
   Aux1.Ch[CH_B].RxAvail := True;
   Aux1.Ch[CH_B].RxData := $41;
+  Check('D0 aux1 distinct from main', Pointer(Aux1) <> Pointer(MainScc), '');
+  Check('D0b aux1 base 0300', Aux1.Base = $0300, IntToHex(Aux1.Base, 4));
+  Check('D0c aux1 wr2 30', Aux1.Ch[CH_B].Wr[2] = $30,
+    Hex8(Aux1.Ch[CH_B].Wr[2]));
+  Check('D0d aux1 vector 34', Aux1.SccVector = $34,
+    IntToHex(Aux1.SccVector, 2));
   Check('D1 main rxb armed', MainScc.RxbInt, '');
   Check('D2 aux1 rxb armed', Aux1.RxbInt, '');
   B.Step;
