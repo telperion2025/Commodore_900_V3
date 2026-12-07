@@ -45,8 +45,8 @@ type
     Output: array of Byte;
     constructor Create(ABase: LongWord = SCC_BASE);
     function Text: string;
-    procedure Send(Ch: Char);
-    procedure SendB(B: Byte);
+    procedure Send(ACh: Char);
+    procedure SendB(AByte: Byte);
     function Vector: Byte;
     { IViSource (RxbInt/SccVector double as the public interrupt law) }
     function PaInterrupt: Integer;
@@ -99,15 +99,15 @@ begin
     Result[I + 1] := Chr(Output[I]);
 end;
 
-procedure TSccConsole.SendB(B: Byte);
+procedure TSccConsole.SendB(AByte: Byte);
 begin
-  Ch[CH_B].RxData := B and $FF;
+  Ch[CH_B].RxData := AByte and $FF;
   Ch[CH_B].RxAvail := True;
 end;
 
-procedure TSccConsole.Send(Ch: Char);
+procedure TSccConsole.Send(ACh: Char);
 begin
-  SendB(Ord(Ch));
+  SendB(Ord(ACh));
 end;
 
 function TSccConsole.Vector: Byte;
