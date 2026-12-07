@@ -16,7 +16,7 @@ implementation
 
 uses
   SysUtils, C900P.Cpu.K, C900P.Cpu, C900P.Bus, C900P.Board, C900P.Mmu,
-  C900P.Scc, C900P.Cio, C900P.Machine, z8001_kit;
+  C900P.Scc, C900P.Cio, C900P.Machine, C900P.Video.Lores, z8001_kit;
 
 procedure TestRegisterLaw;
 var
@@ -302,7 +302,10 @@ begin
     Hex8(Scc.Ch[CH_B].Wr[9]));
   Check('getty line WR5=0xea / WR3=0xc1',
     (Scc.Ch[CH_B].Wr[5] = $EA) and (Scc.Ch[CH_B].Wr[3] = $C1), '');
-  Skip('the video terminal (tty80) shows its own getty prompt (M7 video)');
+  Check('the video terminal (tty80) shows its own getty prompt',
+    (B.Video <> nil) and
+    (Pos('Coherent login: ', TLoresConsole(B.Video).ConsoleTextJoined) > 0),
+    '');
   for I := 0 to High(B.AuxSccs) do
   begin
     Aux := TSccConsole(B.AuxSccs[I]);

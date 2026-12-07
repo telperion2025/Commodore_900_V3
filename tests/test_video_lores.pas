@@ -3,8 +3,9 @@ unit test_video_lores;
 
 { Console video card suite (ports tests/test_video_lores.py): CRTC
   port protocol, VRAM window through device-memory regions, static
-  renderer, attribute decode + byte-order auto-detection. 36 checks +
-  2 ROM-gated skips fresh-clone (50 with ROMs).
+  renderer, attribute decode + byte-order auto-detection, and the two
+  ROM-gated boot gates (ROM banner + Coherent Low.Res boot). 36 checks
+  + 2 ROM-gated skips fresh-clone (50 with ROMs).
 }
 
 interface
@@ -15,7 +16,7 @@ implementation
 
 uses
   SysUtils, C900P.Cpu.K, C900P.Cpu, C900P.Bus, C900P.Board, C900P.Crtc,
-  C900P.Video.Lores, z8001_kit;
+  C900P.Machine, C900P.Video.Lores, z8001_kit;
 
 procedure LoadRomParams(V: TLoresConsole);
 var
@@ -217,25 +218,128 @@ begin
   V2.Free;
 end;
 
-procedure TestLoresGate;
+function CountLines(const S: string): Integer;
+var
+  I: Integer;
 begin
-  Skip('lores boot gate');
+  Result := 1;
+  for I := 1 to Length(S) do
+    if S[I] = #10 then
+      Inc(Result);
+end;
+
+procedure TestLoresGate;
+var
+  C: TCore;
+  B: TBoard;
+  V: TLoresConsole;
+  Steps: LongWord;
+  Text: string;
+begin
+  if not HaveRoms then
+  begin
+    Skip('lores boot gate');
+    Exit;
+  end;
+  MakeMachine('lores', C, B, ImageHiRes, '', RomLoPath, RomHiPath, 1024);
+  Check('board.video is the console', B.Video <> nil, '');
+  V := TLoresConsole(B.Video);
+  Text := '';
+  for Steps := 1 to 9000000 do
+  begin
+    B.Step;
+    if (Steps mod 100000 = 0) then
+    begin
+      Text := V.TextJoined;
+      if Pos('Automatic boot in progress', Text) > 0 then
+        Break;
+    end;
+  end;
+  Check('boot reaches the automatic-boot line',
+    Pos('Automatic boot in progress', Text) > 0,
+    'steps=' + IntToStr(Steps) + ' pc=' + IntToHex(C.Pc, 6));
+  Check('screen has 25 rows', CountLines(Text) = 25, IntToStr(CountLines(Text)));
+  Check('banner renders from video RAM',
+    Pos('Commodore C900 diagnostics V1.0 (6/14/85)', Text) > 0, '');
+  Check('memory-test line renders', Pos('Memory test: 1024K OK', Text) > 0, '');
+  Check('CIO1 register-test line renders OK',
+    Pos('CIO1 (U78) register test: OK', Text) > 0, '');
+  Check('CIO2 register-test line renders OK',
+    Pos('CIO2 (U66) register test: OK', Text) > 0, '');
+  Check('ROM programmed CRTC R1/R6',
+    (V.Crtc.Regs[1] = $50) and (V.Crtc.Regs[6] = $19), '');
+  Check('CRTC cursor advanced past the text',
+    V.Crtc.CursorAddress >= 7 * 80, IntToHex(V.Crtc.CursorAddress, 4));
+  C.Free;
 end;
 
 procedure TestCoherentLoresGate;
+var
+  C: TCore;
+  B: TBoard;
+  V: TLoresConsole;
+  Steps: LongWord;
+  Cols, Rows, Start: LongWord;
+  R, Cc: Integer;
+  Attr: Byte;
+  Ch: Byte;
+  Nonblank, BadAttr: Integer;
+  Text: string;
 begin
-  Skip('Coherent lo-res boot gate');
+  if not (HaveRoms and FileExists(ImageLoRes)) then
+  begin
+    Skip('Coherent lo-res boot gate');
+    Exit;
+  end;
+  MakeMachine('lores', C, B, ImageLoRes, ImageLoRes, RomLoPath, RomHiPath,
+    1024);
+  V := TLoresConsole(B.Video);
+  for Steps := 1 to 9600000 do
+  begin
+    B.Step;
+    if (Steps mod 50000 = 0) then
+    begin
+          if Pos('login:', V.ConsoleTextJoined) > 0 then
+        Break;
+    end;
+  end;
+  Check('Low.Res boots on the lores config to the idle park',
+    C.Pc = $300FC2, 'steps=' + IntToStr(Steps) + ' pc=' + IntToHex(C.Pc, 6));
+  Text := V.ConsoleTextJoined;
+  Check('Coherent screen decodes under auto-detected order',
+    Pos('Coherent login:', Text) > 0, Copy(Text, Length(Text) - 119, 120));
+  Check('byte order auto-detected as coherent', V.CellOrder = 'coherent',
+    V.CellOrder);
+  Check('cursor sits just past the login prompt',
+    V.Crtc.CursorAddress = $60, IntToHex(V.Crtc.CursorAddress, 4));
+  V.ScreenGeometry(Cols, Rows, Start);
+  Nonblank := 0;
+  BadAttr := 0;
+  for R := 0 to Rows - 1 do
+    for Cc := 0 to Cols - 1 do
+    begin
+      Ch := V.CellsChar(R, Cc, Attr);
+      if (Ch <> $20) and (Ch <> $07) then
+      begin
+        Inc(Nonblank);
+        if Attr <> $07 then
+          Inc(BadAttr);
+      end;
+    end;
+  Check('every Coherent-written cell carries attr 0x07',
+    (Nonblank > 0) and (BadAttr = 0), IntToStr(BadAttr));
+  C.Free;
 end;
 
 function RunVideoLores: Integer;
 begin
   ResetCounts;
-  TestPortProtocol;
-  TestVramWindow;
-  TestRenderer;
-  TestAttributes;
-  TestLoresGate;
-  TestCoherentLoresGate;
+  TestPortProtocol; 
+  TestVramWindow; 
+  TestRenderer; 
+  TestAttributes; 
+  TestLoresGate; 
+  TestCoherentLoresGate; 
   Result := Summary('video-lores');
 end;
 

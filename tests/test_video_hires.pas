@@ -3,8 +3,9 @@ unit test_video_hires;
 
 { Hi-res bitmap card suite (ports tests/test_video_hires.py): pinned
   card constants, screen geometry, VRAM window through device-memory
-  regions, template-match renderer with synthetic chargen. 29 checks
-  + 2 ROM-gated skips fresh-clone (45 with ROMs).
+  regions, template-match renderer with synthetic chargen, ROM
+  chargen extraction, and the hires boot gate. 29 checks + 2 ROM-gated
+  skips fresh-clone (45 with ROMs).
 }
 
 interface
@@ -14,8 +15,8 @@ function RunVideoHires: Integer;
 implementation
 
 uses
-  SysUtils, C900P.Cpu.K, C900P.Cpu, C900P.Bus, C900P.Board,
-  C900P.Video.Hires, z8001_kit;
+  SysUtils, C900P.Cpu.K, C900P.Cpu, C900P.Bus, C900P.Board, C900P.Loader,
+  C900P.Machine, C900P.Video.Hires, z8001_kit;
 
 procedure MakeSynthetic(var V: THiResConsole);
 var
@@ -145,8 +146,66 @@ begin
 end;
 
 procedure TestChargen;
+var
+  Img, Bad, Short: TByteDyn;
+  V: THiResConsole;
+  Code, NValid, I: Integer;
+  Raised: Boolean;
+  AOk: Boolean;
+  Want: array[0..11] of Word;
 begin
-  Skip('chargen extraction');
+  if not HaveRoms then
+  begin
+    Skip('chargen extraction');
+    Exit;
+  end;
+  if not InterleaveBootRoms(RomLoPath, RomHiPath, Img) then
+  begin
+    Skip('chargen extraction');
+    Exit;
+  end;
+  V := THiResConsole.Create;
+  V.LoadChargen(Img);
+  NValid := 0;
+  for Code := $20 to $7E do
+    if V.TemplateValid[Code] then
+      Inc(NValid);
+  Check('95 printable templates extracted', NValid = 95, IntToStr(NValid));
+  Check('space template extracted', V.TemplateValid[$20], '');
+  Check('template for ''A'' extracted', V.TemplateValid[Ord('A')], '');
+  Want[0] := $0FF0; Want[1] := $0FF0; Want[2] := $003C; Want[3] := $003C;
+  Want[4] := $0FFC; Want[5] := $0FFC; Want[6] := $3C3C; Want[7] := $3C3C;
+  Want[8] := $3C3C; Want[9] := $3C3C; Want[10] := $0FCF; Want[11] := $0FCF;
+  AOk := True;
+  for I := 0 to 11 do
+    if V.Templates[Ord('a')][6 + I] <> Want[I] then
+      AOk := False;
+  Check('''a'' pixel words 15..26 match the dump', AOk, '');
+  SetLength(Bad, Length(Img));
+  for I := 0 to High(Img) do
+    Bad[I] := Img[I];
+  Bad[CHARGEN + $20 * GLYPH_BYTES + 8] :=
+    Bad[CHARGEN + $20 * GLYPH_BYTES + 8] xor $FF;
+  Raised := False;
+  try
+    V.LoadChargen(Bad);
+  except
+    on E: EMachineError do
+      Raised := True;
+  end;
+  Check('corrupt chargen header rejected', Raised, '');
+  SetLength(Short, $4000);
+  for I := 0 to $3FFF do
+    Short[I] := Img[I];
+  Raised := False;
+  try
+    V.LoadChargen(Short);
+  except
+    on E: EMachineError do
+      Raised := True;
+  end;
+  Check('short image rejected', Raised, '');
+  V.Free;
 end;
 
 procedure TestRenderer;
@@ -206,8 +265,59 @@ begin
 end;
 
 procedure TestHiresGate;
+var
+  C: TCore;
+  B: TBoard;
+  V: THiResConsole;
+  Steps: LongWord;
+  Text: string;
+  NValid, Code: Integer;
+  NLines, I: Integer;
 begin
-  Skip('hires boot gate');
+  if not HaveRoms then
+  begin
+    Skip('hires boot gate');
+    Exit;
+  end;
+  MakeMachine('hires', C, B, ImageHiRes, '', RomLoPath, RomHiPath, 1024);
+  Check('board.video is the hi-res console', B.Video <> nil, '');
+  V := THiResConsole(B.Video);
+  NValid := 0;
+  for Code := $20 to $7E do
+    if V.TemplateValid[Code] then
+      Inc(NValid);
+  Check('hires console has chargen templates', NValid = 95, IntToStr(NValid));
+  Text := '';
+  for Steps := 1 to 9000000 do
+  begin
+    B.Step;
+    if (Steps mod 100000 = 0) then
+    begin
+      Text := V.TextJoined;
+      if Pos('Automatic boot in progress', Text) > 0 then
+        Break;
+    end;
+  end;
+  Check('boot reaches the automatic-boot line',
+    Pos('Automatic boot in progress', Text) > 0,
+    'steps=' + IntToStr(Steps) + ' pc=' + IntToHex(C.Pc, 6));
+  NLines := 1;
+  for I := 1 to Length(Text) do
+    if Text[I] = #10 then
+      Inc(NLines);
+  Check('screen has 24 rows', NLines = 24, IntToStr(NLines));
+  Check('banner renders from the bitmap',
+    Pos('Commodore C900 diagnostics V1.0 (6/14/85)', Text) > 0, '');
+  Check('memory-test line renders', Pos('Memory test: 1024K OK', Text) > 0,
+    '');
+  Check('CIO1 register-test line renders OK',
+    Pos('CIO1 (U78) register test: OK', Text) > 0, '');
+  Check('CIO2 register-test line renders OK',
+    Pos('CIO2 (U66) register test: OK', Text) > 0, '');
+  Check('SCC register-test line renders OK',
+    Pos('SCC  (U74) register test: OK', Text) > 0, '');
+  Check('MMU test line renders OK', Pos('MMU  (U2) test: OK', Text) > 0, '');
+  C.Free;
 end;
 
 function RunVideoHires: Integer;

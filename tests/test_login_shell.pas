@@ -6,9 +6,9 @@ unit test_login_shell;
   attach law) and drives the single-user shell -> getty -> login ->
   shell chain with authentic keyboard scan codes. Console text is
   tapped from user-mode write(4) syscalls (char in Rw(12)). The
-  screen-bitmap decode checks are M7 (video renderers) and skip until
-  then. Fresh-clone: 0 pass + 1 skip; with ROMs: 7 pass + 6 video
-  skips (13 checks in the oracle).
+  screen-bitmap decode checks run through the hi-res kernel-font
+  renderer (M7). Fresh-clone: 0 pass + 1 skip; with ROMs: 13 checks,
+  identical to the oracle.
 }
 
 interface
@@ -19,7 +19,7 @@ implementation
 
 uses
   SysUtils, C900P.Cpu.K, C900P.Cpu, C900P.Bus, C900P.Board,
-  C900P.Machine, C900P.Cio, z8001_kit;
+  C900P.Machine, C900P.Cio, C900P.Video.Hires, z8001_kit;
 
 const
   KERNEL_PARK_PC = $300FC2;
@@ -42,7 +42,9 @@ var
   Last: LongWord;
   Same: LongWord;
   I, N0: LongWord;
-  Text: string;
+  Text, Screen: string;
+  FontBase: LongWord;
+  Nonblank, LastNonblank: Integer;
 
   procedure Tap;
   begin
@@ -127,6 +129,39 @@ var
     end;
   end;
 
+  function ScreenLine(const S: string; N: Integer): string;
+  var
+    I, Cur, Start, Len: Integer;
+  begin
+    Cur := -1;
+    Start := 1;
+    Len := 0;
+    for I := 1 to Length(S) + 1 do
+    begin
+      if (I > Length(S)) or (S[I] = #10) then
+      begin
+        Inc(Cur);
+        if Cur = N then
+          Exit(Copy(S, Start, Len));
+        Start := I + 1;
+        Len := 0;
+      end
+      else
+        Inc(Len);
+    end;
+    Result := '';
+  end;
+
+  function LStrip(const S: string): string;
+  var
+    I: Integer;
+  begin
+    I := 1;
+    while (I <= Length(S)) and (S[I] = ' ') do
+      Inc(I);
+    Result := Copy(S, I, Length(S));
+  end;
+
 begin
   if not HaveAssets then
   begin
@@ -158,8 +193,22 @@ begin
     Contains('load: kv: device busy'), Copy(ConsoleStr, Length(ConsoleStr) - 79, 80));
   Check('single-user root shell prompt "# "', EndsWith('# '),
     Copy(ConsoleStr, Length(ConsoleStr) - 79, 80));
-  Skip('kernel font table located (M7 video renderer)');
-  Skip('decoded screen shows the shell prompt (M7 video renderer)');
+  FontBase := THiResConsole(B.Video).LoadKernelFont(C.Mem, $A3AE6);
+  Check('kernel font table located in RAM by signature scan',
+    FontBase <> $FFFFFFFF, 'font table not found in RAM');
+  Screen := THiResConsole(B.Video).KernelText;
+  Nonblank := 0;
+  LastNonblank := -1;
+  for I := 0 to 31 do
+    if LStrip(ScreenLine(Screen, I)) <> '' then
+    begin
+      Inc(Nonblank);
+      LastNonblank := I;
+    end;
+  Check('the decoded SCREEN shows the ''# '' shell prompt (only the last console row non-blank)',
+    (Nonblank = 1) and (LastNonblank = 31) and
+    (Copy(LStrip(ScreenLine(Screen, 31)), 1, 1) = '#'),
+    IntToStr(Nonblank) + ' rows');
 
   N0 := Length(Console);
   TypeCodes(GettyLine);
@@ -170,8 +219,11 @@ begin
   Text := Copy(ConsoleStr, N0 + 1, Length(Console) - N0);
   Check('shell found and ran /etc/getty (no "Can''t find")',
     Pos('Can''t find', Text) = 0, Text);
-  Skip('''Coherent login: '' decoded from the screen bitmap (M7)');
-  Skip('typed line ''/etc/getty'' echoed on the screen (M7)');
+  Screen := THiResConsole(B.Video).KernelText;
+  Check('''Coherent login: '' decoded from the screen bitmap (kernel font)',
+    Pos('Coherent login: ', Screen) > 0, '');
+  Check('typed line ''/etc/getty'' echoed on the SCREEN',
+    Pos('/etc/getty', Screen) > 0, '');
 
   N0 := Length(Console);
   TypeCodes(RootLine);
@@ -182,8 +234,12 @@ begin
     EndsWith('# '), Text);
   Check('login/shell chain ran (no "Can''t find" error)',
     Pos('Can''t find', Text) = 0, Text);
-  Skip('''Coherent login: root'' decoded from the screen bitmap (M7)');
-  Skip('post-login shell prompt ''#'' on the last screen row (M7)');
+  Screen := THiResConsole(B.Video).KernelText;
+  Check('''Coherent login: root'' decoded from the screen bitmap',
+    Pos('Coherent login: root', Screen) > 0, '');
+  Check('post-login shell prompt ''#'' on the last SCREEN row',
+    Copy(LStrip(ScreenLine(Screen, 31)), 1, 1) = '#',
+    LStrip(ScreenLine(Screen, 31)));
   C.Free;
 end;
 

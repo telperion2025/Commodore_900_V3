@@ -272,7 +272,8 @@ end;
 
 function THiResConsole.Text: string;
 var
-  Cols, Rows, R, C, S: LongWord;
+  Cols, Rows, S: LongWord;
+  R, C: Integer;
   W: TGlyphWords;
   Any: Boolean;
   Code: Integer;

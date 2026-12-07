@@ -163,7 +163,8 @@ end;
 
 function TLoresConsole.TextLine(Row: LongWord): string;
 var
-  Cols, Rows, Start, C, Idx: LongWord;
+  Cols, Rows, Start, Idx: LongWord;
+  C: Integer;
   Ch: Byte;
 begin
   ScreenGeometry(Cols, Rows, Start);
@@ -181,7 +182,8 @@ end;
 
 function TLoresConsole.Text: string;
 var
-  Cols, Rows, Start, R: LongWord;
+  Cols, Rows, Start: LongWord;
+  R: Integer;
 begin
   ScreenGeometry(Cols, Rows, Start);
   Result := '';
@@ -200,7 +202,8 @@ end;
 
 function TLoresConsole.CellOrder: string;
 var
-  Cols, Rows, Start, R, C, Idx, EvenCnt, OddCnt: LongWord;
+  Cols, Rows, Start, Idx, EvenCnt, OddCnt: LongWord;
+  R, C: Integer;
 begin
   ScreenGeometry(Cols, Rows, Start);
   EvenCnt := 0;
@@ -222,7 +225,8 @@ end;
 
 function TLoresConsole.ConsoleTextLine(Row: LongWord): string;
 var
-  Cols, Rows, Start, C: LongWord;
+  Cols, Rows, Start: LongWord;
+  C: Integer;
   Ch, Attr: Byte;
 begin
   ScreenGeometry(Cols, Rows, Start);
@@ -239,7 +243,8 @@ end;
 
 function TLoresConsole.ConsoleText: string;
 var
-  Cols, Rows, Start, R: LongWord;
+  Cols, Rows, Start: LongWord;
+  R: Integer;
 begin
   ScreenGeometry(Cols, Rows, Start);
   Result := '';
