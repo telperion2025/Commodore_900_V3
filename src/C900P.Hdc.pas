@@ -81,6 +81,7 @@ type
     function RxbInt: Boolean;
     function SccVector: Integer;
     function ViPending: Boolean;
+    function Pending: Boolean;
     procedure ClearVi;
     procedure Tick;
     { TBusDevice }
@@ -375,6 +376,11 @@ begin
 end;
 
 function THardDiskController.ViPending: Boolean;
+begin
+  Result := ViFlag;
+end;
+
+function THardDiskController.Pending: Boolean;
 begin
   Result := ViFlag;
 end;

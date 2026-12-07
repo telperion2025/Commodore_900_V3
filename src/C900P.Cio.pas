@@ -74,6 +74,7 @@ type
     function RxbInt: Boolean;
     function SccVector: Integer;
     function ViPending: Boolean;
+    function Pending: Boolean;
     procedure ClearVi;
     procedure Tick;
     { TBusDevice }
@@ -242,6 +243,11 @@ end;
 function TZ8036CIO.ViPending: Boolean;
 begin
   Result := False;
+end;
+
+function TZ8036CIO.Pending: Boolean;
+begin
+  Result := (PaInterrupt >= 0) or (Ct3Interrupt >= 0);
 end;
 
 procedure TZ8036CIO.ClearVi;

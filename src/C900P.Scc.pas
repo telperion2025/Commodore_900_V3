@@ -54,6 +54,7 @@ type
     function RxbInt: Boolean;
     function SccVector: Integer;
     function ViPending: Boolean;
+    function Pending: Boolean;
     procedure ClearVi;
     procedure Tick;
     { TBusDevice }
@@ -160,6 +161,11 @@ end;
 function TSccConsole.ViPending: Boolean;
 begin
   Result := False;
+end;
+
+function TSccConsole.Pending: Boolean;
+begin
+  Result := RxbInt;
 end;
 
 procedure TSccConsole.ClearVi;
