@@ -64,7 +64,7 @@ var
   I: LongWord;
   Log: array of TCmdLogEntry;
   ChainOk, SdpOk, FdOk: Boolean;
-  Sw: TStopWatch;
+  T0, Ms: Int64;
   Steps: Int64;
   Rate: Double;
 begin
@@ -77,7 +77,7 @@ begin
   Scc := TSccConsole(B.SccConsole);
   Hdc := THardDiskController(B.Hdc);
   Steps := 0;
-  Sw := TStopWatch.StartNew;
+  T0 := GetTickCount64;
   for I := 1 to 12000000 do
   begin
     B.Step;
@@ -85,7 +85,7 @@ begin
     if C.Halt then
       Break;
   end;
-  Sw.Stop;
+  Ms := GetTickCount64 - T0;
   Text := Scc.Text;
   Check('ROM diagnostics banner on console',
     Pos('Commodore C900 diagnostics V1.0 (6/14/85)', Text) > 0, '');
@@ -116,13 +116,12 @@ begin
     'halt=' + IntToStr(Ord(C.Halt)) + ' pc=' + IntToHex(C.Pc, 6));
   { M6 performance gate: >= 6.5M steps/s sustained on this gate
     (spec 01 section 11; strategy M6). }
-  if Sw.ElapsedMilliseconds > 0 then
-    Rate := Steps * 1000.0 / Sw.ElapsedMilliseconds
+  if Ms > 0 then
+    Rate := Steps * 1000.0 / Ms
   else
     Rate := 0;
-  WriteLn('boot-coherent perf: ', Steps, ' steps in ',
-    Sw.ElapsedMilliseconds, ' ms = ', FormatFloat('0.00', Rate / 1e6),
-    'M steps/s');
+  WriteLn('boot-coherent perf: ', Steps, ' steps in ', Ms, ' ms = ',
+    FormatFloat('0.00', Rate / 1e6), 'M steps/s');
   Check('kernel-boot gate sustains >= 6.5M steps/s', Rate >= 6.5e6,
     FormatFloat('0.00', Rate / 1e6) + 'M steps/s');
   C.Free;

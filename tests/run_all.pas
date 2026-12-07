@@ -34,7 +34,7 @@ procedure PerfSmoke;
   >=6.5M steps/s gate lives on the ROM-gated kernel-boot gate. }
 var
   C: TCore;
-  Sw: TStopWatch;
+  T0, Ms: Int64;
   I: LongWord;
   Rate: Double;
 begin
@@ -42,12 +42,12 @@ begin
   Load(C, [AsmWord('ZE_cccc_dsp8', -1, -1, -1, 8, -1, 0, -1, -1, -1, $FE)],
     $1000);
   C.Pc := $1000;
-  Sw := TStopWatch.StartNew;
+  T0 := GetTickCount64;
   for I := 1 to 5000000 do
     Step(C);
-  Sw.Stop;
-  if Sw.ElapsedMilliseconds > 0 then
-    Rate := 5000000 * 1000.0 / Sw.ElapsedMilliseconds
+  Ms := GetTickCount64 - T0;
+  if Ms > 0 then
+    Rate := 5000000 * 1000.0 / Ms
   else
     Rate := 0;
   WriteLn('perf-smoke (synthetic jr loop): ',
