@@ -93,7 +93,7 @@ type
       keeps the per-access RegionAt O(1) in the step hot loop }
     PageMap: array[0..(MEM_SIZE div 4096) - 1] of Integer;
     constructor Create(AData: PByteArray);
-    function RegionAt(A: LongWord): Integer;
+    function RegionAt(A: LongWord): Integer; inline;
     function Populated(A: LongWord): Boolean;
     function ReadB(A: LongWord): Byte;
     function ReadW(A: LongWord): Word;
@@ -189,7 +189,7 @@ type
     function SpReg: Integer;
 
     { code fetch / pc }
-    procedure Advance(N: LongWord = 2);
+    procedure Advance(N: LongWord = 2); inline;
     function FetchW: Word;
     function FetchAddr: LongWord;
     procedure SetPc(Addr: LongWord);
@@ -544,7 +544,18 @@ var
   A: LongWord;
   Sup: Boolean;
 begin
-  A := Xlate(Pc and $7FFFFF, True, False, Sup);
+  { fetch-memo hit inlined (the memo in Xlate covers 62%+ of fetches;
+    inlining skips the Xlate call frame on those) }
+  if (XlateEpoch <> nil) then
+    if (FcEpoch = XlateEpoch^) and (((Pc and $7FFFFF) shr 8) = FcHi) then
+    begin
+      A := (FcPhys and $FFFF00) or (Pc and $FF);
+      Sup := False;
+    end
+    else
+      A := Xlate(Pc and $7FFFFF, True, False, Sup)
+  else
+    A := Xlate(Pc and $7FFFFF, True, False, Sup);
   if Sup then
     Result := 0
   else if Phys <> nil then
@@ -1025,7 +1036,8 @@ begin
     R := RegionAt(A);
     if R >= 0 then
       Result := Regions[R].Buf^[A - Regions[R].Lo]
-    else if Populated(A) then
+    else if (RamSegLo <= Integer(A shr 16)) and
+            (Integer(A shr 16) <= RamSegHi) then
       Result := Data^[A]
     else
       Result := OPEN_BUS_MEM;
@@ -1045,7 +1057,8 @@ begin
     if R >= 0 then
       Result := (Word(Regions[R].Buf^[A - Regions[R].Lo]) shl 8) or
                 Regions[R].Buf^[A - Regions[R].Lo + 1]
-    else if Populated(A) then
+    else if (RamSegLo <= Integer(A shr 16)) and
+            (Integer(A shr 16) <= RamSegHi) then
       Result := (Word(Data^[A]) shl 8) or Data^[A + 1]
     else
       Result := (OPEN_BUS_MEM shl 8) or OPEN_BUS_MEM;
@@ -1062,7 +1075,8 @@ begin
   R := RegionAt(A);
   if R >= 0 then
     Regions[R].Buf^[A - Regions[R].Lo] := V
-  else if Populated(A) then
+  else if (RamSegLo <= Integer(A shr 16)) and
+          (Integer(A shr 16) <= RamSegHi) then
     Data^[A] := V;
 end;
 
@@ -1079,7 +1093,8 @@ begin
     Regions[R].Buf^[A - Regions[R].Lo] := V shr 8;
     Regions[R].Buf^[A - Regions[R].Lo + 1] := V and $FF;
   end
-  else if Populated(A) then
+  else if (RamSegLo <= Integer(A shr 16)) and
+          (Integer(A shr 16) <= RamSegHi) then
   begin
     Data^[A] := V shr 8;
     Data^[A + 1] := V and $FF;
