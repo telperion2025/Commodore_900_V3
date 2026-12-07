@@ -4,8 +4,9 @@ unit test_pdmac;
 { PDMAC disk card suite (ports tests/test_storage_pdmac.py): shared
   doorbell, armed-block convention, SASI command block, completion
   statuses + echo, floppy block at cb+0x10, ChangeCmdBlockAddr,
-  LBA-flat container, geometry sidecar. 40 checks + 2 ROM-gated
-  skips fresh-clone (56 with ROMs).
+  LBA-flat container, geometry sidecar, Bcnt=0 single-block and
+  read-range boundary edges. 45 checks + 2 ROM-gated skips
+  fresh-clone (61 with ROMs).
 }
 
 interface
@@ -596,6 +597,51 @@ begin
   C.Free;
 end;
 
+procedure TestBlockCountZeroMeansOne;
+var
+  Card: THardDiskController;
+  C: TCore;
+  I: LongWord;
+  Ok: Boolean;
+begin
+  MakeCard(Card, C, 2048, 0);
+  for I := 0 to 2047 do
+    Card.Hd.Image[I] := (I * 7 + 3) and $FF;
+  Arm(C, CB_DEFAULT, $08, 1, 0, $090000);
+  Card.Write(0, PDMAC_PORT, 1);
+  Check('Bcnt=0 reads a single block', C.Mem^[CB_DEFAULT + $0C] = ST_DONE,
+    Hex8(C.Mem^[CB_DEFAULT + $0C]));
+  Ok := True;
+  for I := 0 to 511 do
+    if C.Mem^[$090000 + I] <> Card.Hd.Image[512 + I] then
+      Ok := False;
+  Check('Bcnt=0 data lands verbatim (512 bytes)', Ok, '');
+  C.Free;
+end;
+
+procedure TestReadRangeBoundary;
+var
+  Card: THardDiskController;
+  C: TCore;
+  I: LongWord;
+begin
+  MakeCard(Card, C, 2048, 0);
+  Arm(C, CB_DEFAULT, $08, 3, 1, $090000);
+  Card.Write(0, PDMAC_PORT, 1);
+  Check('exact-fit read (lba 3 of 4 sectors) completes',
+    C.Mem^[CB_DEFAULT + $0C] = ST_DONE, Hex8(C.Mem^[CB_DEFAULT + $0C]));
+  for I := 0 to 511 do
+    C.Mem^[$090000 + I] := $5A;
+  Arm(C, CB_DEFAULT, $08, 3, 2, $090000);
+  Card.Write(0, PDMAC_PORT, 1);
+  Check('overlapping read fails 0x92',
+    C.Mem^[CB_DEFAULT + $0C] = ST_NOT_READY,
+    Hex8(C.Mem^[CB_DEFAULT + $0C]));
+  Check('failed read leaves the DMA buffer untouched',
+    C.Mem^[$090000] = $5A, Hex8(C.Mem^[$090000]));
+  C.Free;
+end;
+
 function RunPdmac: Integer;
 begin
   ResetCounts;
@@ -610,6 +656,8 @@ begin
   TestContainerSidecar;
   TestBootBlockGate;
   TestFullMachineGate;
+  TestBlockCountZeroMeansOne;
+  TestReadRangeBoundary;
   Result := Summary('pdmac');
 end;
 

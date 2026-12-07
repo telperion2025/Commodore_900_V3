@@ -4,8 +4,9 @@ unit test_aux_scc;
 { Aux Z8030 SCC suite (ports tests/test_aux_scc.py): the same-register-
   law Aux chips at configurable block bases, the per-config attach law
   (blocks containing the MMU SIO port-lows attached AROUND them), bus
-  routing, and the VI chain polling every SCC in attach order.
-  23 checks + 2 ROM-gated skips fresh-clone (45 with assets).
+  routing, VI chain polling every SCC in attach order, WR0 pointer and
+  status-vector encoding edges. 30 checks + 2 ROM-gated skips
+  fresh-clone (52 with assets).
 }
 
 interface
@@ -349,6 +350,85 @@ begin
   C.Free;
 end;
 
+procedure TestSccPointerCommand;
+var
+  Aux: TSccConsole;
+begin
+  Aux := TSccConsole.Create($0300);
+  Aux.Write(2, $0300, $08);
+  Check('WR0 cmd 1 (point high) latches ptr 8', Aux.Ch[CH_B].Ptr = $08,
+    Hex8(Aux.Ch[CH_B].Ptr));
+  Aux.Write(2, $0300, $41);
+  Check('pointed access lands on WR8 (tx data)', Aux.Text = 'A', Aux.Text);
+  Check('pointer consumed after one access', Aux.Ch[CH_B].Ptr = 0,
+    Hex8(Aux.Ch[CH_B].Ptr));
+  Aux.Free;
+end;
+
+procedure TestSccVectorEncoding;
+var
+  Aux: TSccConsole;
+begin
+  Aux := TSccConsole.Create($0300);
+  Aux.Ch[CH_B].Wr[2] := $30;
+  Aux.Ch[CH_B].Wr[9] := $08;
+  Aux.Ch[CH_B].Wr[1] := $18;
+  Aux.Send('A');
+  Check('rxb_int with MIE + RxIE + pending char', Aux.RxbInt, '');
+  Check('vector without VIS: status in low bits', Aux.SccVector = $34,
+    Hex8(Aux.SccVector));
+  Aux.Ch[CH_B].Wr[9] := $18;
+  Check('vector with VIS: status in high bits', Aux.SccVector = $20,
+    Hex8(Aux.SccVector));
+  Aux.Ch[CH_B].Wr[1] := $00;
+  Check('no rxb_int without RxIE', not Aux.RxbInt, '');
+  Check('raw vector when not interrupting', Aux.SccVector = $30,
+    Hex8(Aux.SccVector));
+  Aux.Free;
+end;
+
+procedure TestMachineConfigEdges;
+var
+  C: TCore;
+  B: TBoard;
+begin
+  MakeMachine('bogus', C, B);
+  Check('unknown config: no aux SCCs', Length(B.AuxSccs) = 0,
+    IntToStr(Length(B.AuxSccs)));
+  Check('unknown config: no video card', B.Video = nil, '');
+  Check('unknown config: console SCC still present', B.SccConsole <> nil, '');
+  C.Free;
+
+  MakeMachine('lores', C, B);
+  Check('lores config: 4 aux SCCs', Length(B.AuxSccs) = 4,
+    IntToStr(Length(B.AuxSccs)));
+  Check('lores config: video attached', B.Video <> nil, '');
+  C.Free;
+
+  MakeMachine('hires', C, B);
+  Check('hires config: 2 aux SCCs', Length(B.AuxSccs) = 2,
+    IntToStr(Length(B.AuxSccs)));
+  Check('hires config: video attached', B.Video <> nil, '');
+  C.Free;
+end;
+
+procedure TestSccChannelEdges;
+var
+  Aux: TSccConsole;
+begin
+  Aux := TSccConsole.Create($0300);
+  Aux.Write(2, $0330, $41);
+  Check('chA WR8 does not emit tx output', Aux.Text = '', Aux.Text);
+  Aux.Write(2, $0310, $42);
+  Check('chB WR8 emits tx output', Aux.Text = 'B', Aux.Text);
+  Aux.Write(2, $037F, $5A);
+  Check('top of block (base+0x7F) is in range',
+    Aux.Read(2, $037F) = $5A, Hex8(Aux.Read(2, $037F)));
+  Check('base+0x80 is outside the block', Aux.Read(2, $0380) = $00,
+    Hex8(Aux.Read(2, $0380)));
+  Aux.Free;
+end;
+
 function RunAuxScc: Integer;
 begin
   ResetCounts;
@@ -357,6 +437,10 @@ begin
   TestViChain;
   TestAuxBootGate;
   TestTerminalLoginGate;
+  TestSccPointerCommand;
+  TestSccVectorEncoding;
+  TestMachineConfigEdges;
+  TestSccChannelEdges;
   Result := Summary('aux-scc');
 end;
 

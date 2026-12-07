@@ -4,8 +4,9 @@ unit test_cio;
 { Z8036 CIO + SCC suite (ports tests/test_cio_keyboard.py): Tier-2 CIO
   register file + reset latch, CIO1 keyboard channel, CT3 counter,
   interrupt model, CIO2 placement around the MMU SIO port-lows, Tier-3
-  SCC register law, machine wiring. 52 checks + 1 ROM-gated skip
-  fresh-clone (56 with ROMs).
+  SCC register law, machine wiring, keyboard latch vs IP-clear and
+  single-shot CT3 edges. 60 checks + 1 ROM-gated skip fresh-clone
+  (64 with ROMs).
 }
 
 interface
@@ -380,6 +381,46 @@ begin
   C.Free;
 end;
 
+procedure TestKeyboardLatchSurvivesIpClear;
+var
+  K: TZ8036CIO;
+  V: Byte;
+begin
+  K := TZ8036CIO.Create('C1', True);
+  K.Write(0, $0001, $00);
+  K.Press('a');
+  Check('press latches and raises IP',
+    K.KeyPending and ((K.Regs[REG_PACS] and CS_IP) <> 0), '');
+  K.Write(0, $0011, $A0);
+  Check('PACS command 5 clears IP', (K.Regs[REG_PACS] and CS_IP) = 0,
+    Hex8(K.Regs[REG_PACS]));
+  Check('latch survives the IP clear', K.KeyPending, '');
+  V := K.Read(0, KBD_DATA);
+  Check('latched key still handed out at PADATA', V = Ord('a'), Hex8(V));
+  Check('reading PADATA consumes the latch', not K.KeyPending, '');
+  K.Free;
+end;
+
+procedure TestCt3SingleShotMode;
+var
+  K: TZ8036CIO;
+begin
+  K := TZ8036CIO.Create('C1', True);
+  K.Write(0, $0001, MICR_MIE);
+  K.Write(0, $0019, $02);
+  Check('TCB starts the counter', K.Ct3Running, '');
+  K.Write(0, $0035, $00);
+  K.Write(0, $0037, $04);
+  K.TickSteps(100000);
+  Check('no continuous mode: ticks never raise IP',
+    (K.Regs[REG_CSC] and CS_IP) = 0, Hex8(K.Regs[REG_CSC]));
+  K.Write(0, $003D, MODE_CONT);
+  K.TickSteps(2000);
+  Check('continuous mode: ticks raise IP',
+    (K.Regs[REG_CSC] and CS_IP) <> 0, Hex8(K.Regs[REG_CSC]));
+  K.Free;
+end;
+
 function RunCio: Integer;
 begin
   ResetCounts;
@@ -393,6 +434,8 @@ begin
   TestSccInterruptModel;
   TestMachineWiring;
   TestRealRomGate;
+  TestKeyboardLatchSurvivesIpClear;
+  TestCt3SingleShotMode;
   Result := Summary('cio');
 end;
 

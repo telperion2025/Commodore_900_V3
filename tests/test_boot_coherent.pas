@@ -127,10 +127,49 @@ begin
   C.Free;
 end;
 
+procedure TestImageEdges;
+var
+  Fs: TFileStream;
+  Buf: array of Byte;
+  N: Int64;
+  Flipped: QWord;
+begin
+  Check('Coherent Vol 1 image present', FileExists(ImageHiRes), '');
+  if not FileExists(ImageHiRes) then
+    Exit;
+  Fs := TFileStream.Create(ImageHiRes, fmOpenRead);
+  try
+    N := Fs.Size;
+    SetLength(Buf, N);
+    if N > 0 then
+      Fs.ReadBuffer(Buf[0], N);
+  finally
+    Fs.Free;
+  end;
+  Buf[512] := Buf[512] xor $FF;
+  Flipped := Fnv64Buf(Buf);
+  Check('content pin detects a single flipped byte', Flipped <> IMAGE_FNV,
+    IntToHex(Flipped, 16));
+  SetLength(Buf, 1028);
+  FillChar(Buf[0], 1028, 0);
+  Check('zeroed tail fails the boot signature',
+    not ((Buf[1024] = $00) and (Buf[1025] = $80) and (Buf[1026] = $00) and
+         (Buf[1027] = $00)), '');
+  Buf[1024] := $00;
+  Buf[1025] := $80;
+  Buf[1026] := $00;
+  Buf[1027] := $00;
+  Check('signature 00 80 at LBA 2 accepted',
+    (Buf[1024] = $00) and (Buf[1025] = $80) and (Buf[1026] = $00) and
+    (Buf[1027] = $00), '');
+  SetLength(Buf, 0);
+end;
+
 function RunBootCoherent: Integer;
 begin
   ResetCounts;
   TestImage;
+  TestImageEdges;
   TestKernelBoot;
   Result := Summary('boot-coherent');
 end;

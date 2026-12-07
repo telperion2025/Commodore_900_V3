@@ -620,6 +620,69 @@ begin
   C.Free;
 end;
 
+procedure TestSbcBorrowChain;
+var
+  C: TCore;
+begin
+  C := FreshEdge;
+  C.Fcw := F_C;
+  C.SetRw(2, $0000);
+  C.SetRw(3, $0000);
+  Step1(C, [AsmWord('ZB7_ssss_dddd', 3, 2)]);
+  Check('sbc 0-0-C=1 borrows', (C.Fcw and F_C) <> 0, Hex16(C.Fcw));
+  Check('sbc 0-0-C=1 result', C.Rw(2) = $FFFF, Hex16(C.Rw(2)));
+  Check('sbc 0-0-C=1 S', (C.Fcw and F_S) <> 0, Hex16(C.Fcw));
+  Check('sbc 0-0-C=1 no Z', (C.Fcw and F_Z) = 0, Hex16(C.Fcw));
+  C.Free;
+
+  C := FreshEdge;
+  C.SetRw(2, $0005);
+  C.SetRw(3, $0003);
+  Step1(C, [AsmWord('ZB7_ssss_dddd', 3, 2)]);
+  Check('sbc 5-3 no borrow', (C.Fcw and F_C) = 0, Hex16(C.Fcw));
+  Check('sbc 5-3 result', C.Rw(2) = $0002, Hex16(C.Rw(2)));
+  C.Free;
+
+  C := FreshEdge;
+  C.Fcw := F_C;
+  C.SetRb(2, $00);
+  C.SetRb(3, $00);
+  Step1(C, [AsmWord('ZB6_ssss_dddd', 3, 2)]);
+  Check('sbcb 0-0-C=1 borrows', (C.Fcw and F_C) <> 0, Hex16(C.Fcw));
+  Check('sbcb 0-0-C=1 result', C.Rb(2) = $FF, Hex8(C.Rb(2)));
+  C.Free;
+end;
+
+procedure TestFlagOpsPreserveOthers;
+var
+  C: TCore;
+begin
+  C := FreshEdge;
+  C.Fcw := F_SEG or F_SN or F_H or F_DA;
+  Step1(C, [AsmWord('Z8D_imm4_0001', -1, -1, $C, -1, -1, 0, -1, -1, -1, 0)]);
+  Check('setflg sets C,Z', (C.Fcw and (F_C or F_Z)) = (F_C or F_Z),
+        Hex16(C.Fcw));
+  Check('setflg preserves SEG/SN/H/DA',
+        (C.Fcw and (F_SEG or F_SN or F_H or F_DA)) =
+        (F_SEG or F_SN or F_H or F_DA), Hex16(C.Fcw));
+  Step1(C, [AsmWord('Z8D_imm4_0011', -1, -1, $C, -1, -1, 0, -1, -1, -1, 0)]);
+  Check('resflg clears C,Z', (C.Fcw and (F_C or F_Z)) = 0, Hex16(C.Fcw));
+  Check('resflg preserves SEG/SN/H/DA',
+        (C.Fcw and (F_SEG or F_SN or F_H or F_DA)) =
+        (F_SEG or F_SN or F_H or F_DA), Hex16(C.Fcw));
+  C.Free;
+
+  C := FreshEdge;
+  C.Fcw := F_SEG or F_SN;
+  Step1(C, [AsmWord('Z8D_imm4_0101', -1, -1, 2, -1, -1, 0, -1, -1, -1, 0)]);
+  Check('comflg sets only S',
+        ((C.Fcw and F_S) <> 0) and
+        ((C.Fcw and not F_S) = (F_SEG or F_SN)), Hex16(C.Fcw));
+  Step1(C, [AsmWord('Z8D_imm4_0101', -1, -1, 2, -1, -1, 0, -1, -1, -1, 0)]);
+  Check('comflg twice restores S', (C.Fcw and F_S) = 0, Hex16(C.Fcw));
+  C.Free;
+end;
+
 function RunEdge: Integer;
 begin
   ResetCounts;
@@ -647,6 +710,8 @@ begin
   TestDiEiBits;
   TestReservedTrapRollback;
   TestMultibusPrivileged;
+  TestSbcBorrowChain;
+  TestFlagOpsPreserveOthers;
   Result := Summary('edge');
 end;
 
