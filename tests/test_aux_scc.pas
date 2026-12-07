@@ -22,6 +22,7 @@ procedure TestRegisterLaw;
 var
   Aux: TSccConsole;
   Raised: Boolean;
+  V: Byte;
 begin
   Raised := False;
   try
@@ -53,8 +54,8 @@ begin
   Aux.Send('x');
   Check('RR0 shows a waiting char (0x0301)', (Aux.Read(2, $0301) and $01) <> 0,
     Hex8(Aux.Read(2, $0301)));
-  Check('RR8 returns the char (0x0311)', Aux.Read(2, $0311) = Ord('x'),
-    Hex8(Aux.Read(2, $0311)));
+  V := Aux.Read(2, $0311);
+  Check('RR8 returns the char (0x0311)', V = Ord('x'), Hex8(V));
   Check('RR8 read consumed the char', (Aux.Read(2, $0301) and $01) = 0, '');
   Aux.Send('y');
   Check('no ChB Rx interrupt with WR9 MIE clear', not Aux.RxbInt, '');
@@ -139,11 +140,16 @@ begin
   Aux1.Ch[CH_B].Wr[9] := $08;
   Aux1.Ch[CH_B].RxAvail := True;
   Aux1.Ch[CH_B].RxData := $41;
+  Check('D1 main rxb armed', MainScc.RxbInt, '');
+  Check('D2 aux1 rxb armed', Aux1.RxbInt, '');
   B.Step;
   Check('main console SCC wins the VI (attach order)', C.ViVector = $04,
     IntToHex(C.ViVector, 2));
   MainScc.Ch[CH_B].RxAvail := False;
+  Check('D3 main rxb cleared', not MainScc.RxbInt, '');
+  Check('D4 aux1 rxb still set', Aux1.RxbInt, '');
   B.Step;
+  Check('D5 vector after step2', C.ViVector = $34, IntToHex(C.ViVector, 2));
   Check('aux chip delivers its VI vector when main is idle',
     C.ViVector = $34, IntToHex(C.ViVector, 2));
   Aux1.Ch[CH_B].Wr[9] := $00;

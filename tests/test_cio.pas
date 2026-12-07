@@ -48,6 +48,7 @@ procedure TestKeyboardChannel;
 var
   K, K2: TZ8036CIO;
   Raised: Boolean;
+  V: Byte;
 begin
   K := TZ8036CIO.Create('C1', True);
   K.Write(0, $0001, $00);
@@ -58,21 +59,22 @@ begin
     Hex8(K.Read(0, KBD_STATUS)));
   Check('aux status reports accept while latched',
     K.Read(0, KBD_AUX) = AUX_ACCEPT, Hex8(K.Read(0, KBD_AUX)));
-  Check('PADATA hands the 7-bit key code', K.Read(0, KBD_DATA) = $0D,
-    Hex8(K.Read(0, KBD_DATA)));
+  V := K.Read(0, KBD_DATA);
+  Check('PADATA hands the 7-bit key code', V = $0D, Hex8(V));
   Check('reading PADATA consumes the key and clears IP',
     K.Read(0, KBD_STATUS) = $00, Hex8(K.Read(0, KBD_STATUS)));
   Check('empty PADATA falls back to register read-back',
     K.Read(0, KBD_DATA) = $00, Hex8(K.Read(0, KBD_DATA)));
   K.Press('~');
-  Check('key code masked to 7 bits', K.Read(0, KBD_DATA) = $7E,
-    Hex8(K.Read(0, KBD_DATA)));
+  V := K.Read(0, KBD_DATA);
+  Check('key code masked to 7 bits', V = $7E, Hex8(V));
   K.Press('A');
-  Check('first queued key hands out at PADATA', K.Read(0, KBD_DATA) = Ord('A'),
-    Hex8(K.Read(0, KBD_DATA)));
+  V := K.Read(0, KBD_DATA);
+  Check('first queued key hands out at PADATA', V = Ord('A'), Hex8(V));
   K.Press('B');
-  Check('second key hands out after the first is consumed',
-    K.Read(0, KBD_DATA) = Ord('B'), Hex8(K.Read(0, KBD_DATA)));
+  V := K.Read(0, KBD_DATA);
+  Check('second key hands out after the first is consumed', V = Ord('B'),
+    Hex8(V));
   K2 := TZ8036CIO.Create('C2', False);
   Raised := False;
   try
@@ -189,8 +191,9 @@ begin
   S.Write(0, SCC_STATUS, $02);
   S.Write(0, SCC_STATUS, $14);
   S.Write(0, SCC_STATUS, $02);
-  Check('WR2 vector reads back via RR2 (pointer consumed)',
-    S.Read(0, SCC_STATUS) = $14, Hex8(S.Read(0, SCC_STATUS)));
+  V := S.Read(0, SCC_STATUS);
+  Check('WR2 vector reads back via RR2 (pointer consumed)', V = $14,
+    Hex8(V));
   Check('RR2 via port-addressed reg 2 also reads the vector',
     S.Read(0, $0105) = $14, Hex8(S.Read(0, $0105)));
   S.Write(0, SCC_STATUS, $09);
