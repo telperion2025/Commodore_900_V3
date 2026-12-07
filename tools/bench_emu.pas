@@ -6,9 +6,10 @@ program bench_emu;
   classic terms:
     - kernel boot: real Coherent 0.7.3 boot to the idle HALT (wall time)
     - JR self-loop: peak dispatch rate on a bare core (MIPS ceiling)
-  Derived metrics per run: emulated MIPS (steps/s), x real C900
-  (real machine clock = 6 MHz -> rate/6e6 = real-time multiplier),
-  x Python oracle (~130k steps/s). }
+  Derived metrics per run: emulated MIPS (steps/s = instructions/s, since
+  the port is instruction-accurate Tier 1), x real C900 (~1 MIPS: Z8001
+  at 6 MHz, multi-cycle instructions), x 6 MHz clock (1 instr/clock
+  ceiling), x Python oracle (~130k steps/s). }
 
 uses
   SysUtils, C900P.Cpu.K, C900P.Cpu, C900P.Board, z8001_kit;
@@ -43,8 +44,10 @@ begin
     WriteLn('run ', R, ': ', Steps, ' steps in ', Ms, ' ms = ',
       FormatFloat('0.00', Rate / 1e6), 'M steps/s  |  boot wall ',
       FormatFloat('0.00', Ms / 1000.0), ' s  |  emu ',
-      FormatFloat('0.00', Rate / 1e6), ' MIPS  |  x real C900 (6 MHz) ',
-      FormatFloat('0.00', Rate / 6e6), '  |  x Python ', FormatFloat('0.0', Rate / 130e3));
+      FormatFloat('0.00', Rate / 1e6), ' MIPS  |  x real C900 ~1MIPS ',
+      FormatFloat('0.00', Rate / 1e6), '  |  x 6MHz clock ',
+      FormatFloat('0.00', Rate / 6e6), '  |  x Python ',
+      FormatFloat('0.0', Rate / 130e3));
     C.Free;
   end;
 end;
@@ -73,8 +76,10 @@ begin
       Rate := 0;
     WriteLn('run ', R, ': 5000000 steps in ', Ms, ' ms = ',
       FormatFloat('0.00', Rate / 1e6), 'M steps/s  |  peak emu ',
-      FormatFloat('0.00', Rate / 1e6), ' MIPS  |  x real C900 ',
-      FormatFloat('0.00', Rate / 6e6), '  |  x Python ', FormatFloat('0.0', Rate / 130e3));
+      FormatFloat('0.00', Rate / 1e6), ' MIPS  |  x real C900 ~1MIPS ',
+      FormatFloat('0.00', Rate / 1e6), '  |  x 6MHz clock ',
+      FormatFloat('0.00', Rate / 6e6), '  |  x Python ',
+      FormatFloat('0.0', Rate / 130e3));
     C.Free;
   end;
 end;
