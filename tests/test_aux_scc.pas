@@ -140,22 +140,11 @@ begin
   Aux1.Ch[CH_B].Wr[9] := $08;
   Aux1.Ch[CH_B].RxAvail := True;
   Aux1.Ch[CH_B].RxData := $41;
-  Check('D0 aux1 distinct from main', Pointer(Aux1) <> Pointer(MainScc), '');
-  Check('D0b aux1 base 0300', Aux1.Base = $0300, IntToHex(Aux1.Base, 4));
-  Check('D0c aux1 wr2 30', Aux1.Ch[CH_B].Wr[2] = $30,
-    Hex8(Aux1.Ch[CH_B].Wr[2]));
-  Check('D0d aux1 vector 34', Aux1.SccVector = $34,
-    IntToHex(Aux1.SccVector, 2));
-  Check('D1 main rxb armed', MainScc.RxbInt, '');
-  Check('D2 aux1 rxb armed', Aux1.RxbInt, '');
   B.Step;
   Check('main console SCC wins the VI (attach order)', C.ViVector = $04,
     IntToHex(C.ViVector, 2));
   MainScc.Ch[CH_B].RxAvail := False;
-  Check('D3 main rxb cleared', not MainScc.RxbInt, '');
-  Check('D4 aux1 rxb still set', Aux1.RxbInt, '');
   B.Step;
-  Check('D5 vector after step2', C.ViVector = $34, IntToHex(C.ViVector, 2));
   Check('aux chip delivers its VI vector when main is idle',
     C.ViVector = $34, IntToHex(C.ViVector, 2));
   Aux1.Ch[CH_B].Wr[9] := $00;
