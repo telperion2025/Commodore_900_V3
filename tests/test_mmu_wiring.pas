@@ -245,6 +245,37 @@ begin
   C.Free;
 end;
 
+procedure TestMemoXlateOption;
+var
+  C: TCore;
+  B: TBoard;
+  Z, Z2: TZ8010;
+begin
+  FreshWiring(C, B, Z, Z2);
+  { the board's translation MMU is the last attached one (FMmu0 = Z2) }
+  MmuCmdWrite(Z2, $00, M_MSEN or M_TRNS);
+  MmuCmdWrite(Z2, $01, 1);
+  MmuCmdWrite(Z2, $20, 0);
+  MmuCmdWrite(Z2, $0B, $10 shr 8);
+  MmuCmdWrite(Z2, $0B, $10 and $FF);
+  MmuCmdWrite(Z2, $0B, 8);
+  MmuCmdWrite(Z2, $0B, 0);
+  { strict mode: board-path read latches A_REF through Translate }
+  C.MemoXlate := False;
+  C.RdW($10000);
+  Check('strict MemoXlate=False latches A_REF via board path',
+    (Z2.Desc[1].Attr and A_REF) <> 0, Hex8(Z2.Desc[1].Attr));
+  { fast mode: memo hit skips the latch (documented trade-off) }
+  Z2.Desc[1].Attr := 0;
+  C.MemoXlate := True;
+  C.RdW($10000);            { miss: populates memo, latches }
+  Z2.Desc[1].Attr := 0;     { clear the bit between accesses }
+  C.RdW($10002);            { same 256B line: memo hit, no latch }
+  Check('fast MemoXlate=True skips A_REF latch on memo hit',
+    (Z2.Desc[1].Attr and A_REF) = 0, Hex8(Z2.Desc[1].Attr));
+  C.Free;
+end;
+
 function RunMmuWiring: Integer;
 begin
   ResetCounts;
@@ -256,6 +287,7 @@ begin
   TestCoreInstructionPath;
   TestSarWrap;
   TestTranslateLimitBoundary;
+  TestMemoXlateOption;
   Result := Summary('mmu-wiring');
 end;
 
