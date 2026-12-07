@@ -19,7 +19,7 @@ const
   IO_OPEN_BUS = $00;
 
 type
-  TBusDevice = class abstract(TObject)
+  TBusDevice = class abstract(TInterfacedObject)
   public
     function RangeLo: LongWord; virtual; abstract;
     function RangeHi: LongWord; virtual; abstract;
