@@ -19,8 +19,15 @@ const
   IO_OPEN_BUS = $00;
 
 type
-  TBusDevice = class abstract(TInterfacedObject)
+  TBusDevice = class abstract(TObject)
   public
+    { Non-reference-counted IUnknown: bus devices are owned by the
+      bus device list (raw pointers), never by interface references,
+      so _AddRef/_Release must not destroy them. Subclasses add
+      IViSource for the VI chain. }
+    function QueryInterface(constref IID: TGUID; out Obj): HResult; CDecl;
+    function _AddRef: LongInt; CDecl;
+    function _Release: LongInt; CDecl;
     function RangeLo: LongWord; virtual; abstract;
     function RangeHi: LongWord; virtual; abstract;
     function Read(Mode, Addr: LongWord): Byte; virtual; abstract;
@@ -53,6 +60,24 @@ type
   end;
 
 implementation
+
+function TBusDevice.QueryInterface(constref IID: TGUID; out Obj): HResult; CDecl;
+begin
+  if GetInterface(IID, Obj) then
+    Result := 0
+  else
+    Result := HResult($80004002);
+end;
+
+function TBusDevice._AddRef: LongInt; CDecl;
+begin
+  Result := -1;
+end;
+
+function TBusDevice._Release: LongInt; CDecl;
+begin
+  Result := -1;
+end;
 
 constructor TBus.Create;
 begin
