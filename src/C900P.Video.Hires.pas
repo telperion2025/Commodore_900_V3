@@ -132,7 +132,8 @@ begin
   end;
 end;
 
-function THiResConsole.KernelFontValid(Mem: PByteArray; Base: LongWord): Boolean;
+function THiResConsole.KernelFontValid(Mem: C900P.Cpu.K.PByteArray;
+  Base: LongWord): Boolean;
 var
   Code, R: Integer;
   E: LongWord;
@@ -165,7 +166,8 @@ begin
   Result := True;
 end;
 
-function THiResConsole.KernelFontScan(Mem: PByteArray; Hint: LongWord): LongWord;
+function THiResConsole.KernelFontScan(Mem: C900P.Cpu.K.PByteArray;
+  Hint: LongWord): LongWord;
 var
   Pos, Run: LongWord;
   Base: Int64;
@@ -193,7 +195,8 @@ begin
   Result := $FFFFFFFF;
 end;
 
-function THiResConsole.LoadKernelFont(Mem: PByteArray; Hint: LongWord): LongWord;
+function THiResConsole.LoadKernelFont(Mem: C900P.Cpu.K.PByteArray;
+  Hint: LongWord): LongWord;
 var
   Code, R: Integer;
   Base, E: LongWord;
