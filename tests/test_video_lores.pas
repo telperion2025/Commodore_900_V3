@@ -4,8 +4,9 @@ unit test_video_lores;
 { Console video card suite (ports tests/test_video_lores.py): CRTC
   port protocol, VRAM window through device-memory regions, static
   renderer, attribute decode + byte-order auto-detection, and the two
-  ROM-gated boot gates (ROM banner + Coherent Low.Res boot). 36 checks
-  + 2 ROM-gated skips fresh-clone (50 with ROMs).
+  ROM-gated boot gates (ROM banner + Coherent Low.Res boot), plus an
+  unprogrammed-CRTC edge case. 39 checks + 2 ROM-gated skips fresh-clone
+  (53 with ROMs).
 }
 
 interface
@@ -218,6 +219,17 @@ begin
   V2.Free;
 end;
 
+procedure TestUnprogrammedCrtc;
+var
+  V: TLoresConsole;
+begin
+  V := TLoresConsole.Create;
+  Check('unprogrammed CRTC renders blank text without crashing', V.Text = '', '');
+  Check('unprogrammed CRTC cell order is rom (no printable cells)', V.CellOrder = 'rom', V.CellOrder);
+  Check('unprogrammed CRTC console text is blank', V.ConsoleTextJoined = '', '');
+  V.Free;
+end;
+
 function CountLines(const S: string): Integer;
 var
   I: Integer;
@@ -338,6 +350,7 @@ begin
   TestVramWindow; 
   TestRenderer; 
   TestAttributes; 
+  TestUnprogrammedCrtc;
   TestLoresGate; 
   TestCoherentLoresGate; 
   Result := Summary('video-lores');

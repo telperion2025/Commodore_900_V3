@@ -4,7 +4,7 @@ unit test_z8010;
 { Z8010 MMU conformance suite (ports tests/test_z8010_conformance.py):
   translation arithmetic, limit ranges, attribute matrix, REF/CHG
   bookkeeping, pass-through/gating, VTR latching, write warnings, bus
-  status, command interface. 75 checks.
+  status, command interface. 79 checks.
 }
 
 interface
@@ -391,6 +391,35 @@ begin
   Z.Free;
 end;
 
+procedure TestExcSuppressedByOtherViolation;
+var
+  Z: TZ8010;
+begin
+  Z := FreshMmu;
+  SetDesc(Z, 1, 0, 0, A_EXC);
+  Check('EXC+SLV reports SLV only (EXCV suppressed)',
+    TrFlags(Z, 1, $0100) = V_SLV, Hex8(TrFlags(Z, 1, $0100)));
+  MmuCmdWrite(Z, $11, 0);
+  Z.SegmentTrap := False;
+  Check('EXC alone still fires on data access', TrFlags(Z, 1, $00FF) = V_EXCV,
+    Hex8(TrFlags(Z, 1, $00FF)));
+  Z.Free;
+end;
+
+procedure TestDescriptorRewriteInvalidatesCache;
+var
+  Z: TZ8010;
+begin
+  Z := FreshMmu;
+  SetDesc(Z, 5, $1234, 10, 0);
+  Check('first mapping cached', Tr(Z, 5, $0000) = $123400,
+    IntToHex(Tr(Z, 5, 0), 6));
+  SetDesc(Z, 5, $2000, 10, 0);
+  Check('rewrite descriptor takes effect (cache invalidated)',
+    Tr(Z, 5, $0000) = $200000, IntToHex(Tr(Z, 5, 0), 6));
+  Z.Free;
+end;
+
 function RunZ8010: Integer;
 begin
   ResetCounts;
@@ -404,6 +433,8 @@ begin
   TestBusStatus;
   TestCommandInterface;
   TestUnknownCommand;
+  TestExcSuppressedByOtherViolation;
+  TestDescriptorRewriteInvalidatesCache;
   Result := Summary('mmu');
 end;
 

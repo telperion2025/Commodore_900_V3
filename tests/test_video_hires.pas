@@ -4,8 +4,8 @@ unit test_video_hires;
 { Hi-res bitmap card suite (ports tests/test_video_hires.py): pinned
   card constants, screen geometry, VRAM window through device-memory
   regions, template-match renderer with synthetic chargen, ROM
-  chargen extraction, and the hires boot gate. 29 checks + 2 ROM-gated
-  skips fresh-clone (45 with ROMs).
+  chargen extraction, and the hires boot gate. 32 checks + 2 ROM-gated
+  skips fresh-clone (48 with ROMs).
 }
 
 interface
@@ -320,6 +320,24 @@ begin
   C.Free;
 end;
 
+procedure TestRendererEdges;
+var
+  V: THiResConsole;
+  L0: string;
+begin
+  MakeSynthetic(V);
+  V.Stamp(0, 2, Ord('A'));
+  L0 := LineN(V.Text, 0);
+  Check('stamped code without a template renders blank', L0[3] = ' ', L0);
+  V.Stamp(0, 2, Ord('#'));
+  L0 := LineN(V.Text, 0);
+  Check('overwriting the cell with a known glyph decodes', L0[3] = '#', L0);
+  V.Stamp(23, 63, Ord('|'));
+  Check('corner cell (23,63) decodes', LineN(V.Text, 23)[64] = '|',
+    LineN(V.Text, 23));
+  V.Free;
+end;
+
 function RunVideoHires: Integer;
 begin
   ResetCounts;
@@ -328,6 +346,7 @@ begin
   TestVramWindow;
   TestChargen;
   TestRenderer;
+  TestRendererEdges;
   TestHiresGate;
   Result := Summary('video-hires');
 end;

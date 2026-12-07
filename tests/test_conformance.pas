@@ -945,6 +945,34 @@ begin
   Check('coverage', Unknown = '', Unknown);
 end;
 
+procedure TestDivExact;
+var
+  C: TCore;
+begin
+  C := Fresh;
+  C.SetRl(6, 100);
+  C.SetRw(3, 10);
+  Step1(C, [AsmWord('Z9B_ssss_dddd', 3, 6, -1, -1, -1, 0, -1, -1, -1)]);
+  Check('div exact quotient', C.Rw(7) = 10, Hex16(C.Rw(7)));
+  Check('div exact remainder 0', C.Rw(6) = 0, Hex16(C.Rw(6)));
+  C.Free;
+end;
+
+procedure TestLdkBounds;
+var
+  C: TCore;
+begin
+  C := Fresh;
+  Step1(C, [AsmWord('ZBD_dddd_imm4', -1, 5, 0, -1, -1, 0, -1, -1, -1)]);
+  Check('ldk 0', C.Rw(5) = 0, Hex16(C.Rw(5)));
+  C.Free;
+
+  C := Fresh;
+  Step1(C, [AsmWord('ZBD_dddd_imm4', -1, 5, 15, -1, -1, 0, -1, -1, -1)]);
+  Check('ldk 15', C.Rw(5) = 15, Hex16(C.Rw(5)));
+  C.Free;
+end;
+
 function RunConformance: Integer;
 begin
   PassCount := 0;
@@ -969,6 +997,8 @@ begin
   TestPushPop;
   TestBits;
   TestMultDiv;
+  TestDivExact;
+  TestLdkBounds;
   TestShifts;
   TestShiftDyn;
   TestRotates;

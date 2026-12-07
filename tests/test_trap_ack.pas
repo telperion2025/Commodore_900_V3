@@ -6,7 +6,7 @@ unit test_trap_ack;
   program-status push, mode switch) and the machine-layer Z8010
   segment-trap acknowledge cycle (request, acknowledge data on the
   stack, SEGTRAP delivery, VTR retention, re-arm).
-  54 checks without ROMs (60 with; the real-ROM gate skips).
+  64 checks + 1 ROM-gated skip without ROMs (70 with).
 }
 
 interface
@@ -384,6 +384,57 @@ begin
   C.Free;
 end;
 
+procedure TestIretRoundTrip;
+var
+  C: TCore;
+begin
+  C := TCore.Create;
+  PsaEntry(C.Mem, PSA_TRAP, $C000, 0, $1000);
+  WordsAt(C.Mem, $1000, [$2109, $BEEF, $7B00]);
+  WordsAt(C.Mem, $2000, [$7A00, $8D00]);
+  C.ChangeFcw(F_SEG);
+  C.NspSeg := $0100;
+  C.NspOff := $8000;
+  C.SetPc($2000);
+  Step(C);
+  Step(C);
+  Check('trap delivered to handler', C.Pc = $1004, IntToHex(C.Pc, 6));
+  Step(C);
+  Check('iret restores faulting PC', C.Pc = $2000, IntToHex(C.Pc, 6));
+  Check('iret restores FCW', C.Fcw = F_SEG, Hex16(C.Fcw));
+  Check('iret fully pops the system stack', C.NspOff = $8000,
+    Hex16(C.NspOff));
+  Check('user SP register untouched by the trap/iret', C.Rw(15) = $0000,
+    Hex16(C.Rw(15)));
+  Check('no new trap from iret', C.TrapReq = 0, IntToStr(C.TrapReq));
+  C.Free;
+end;
+
+procedure TestHaltPrivilegeEdge;
+var
+  C: TCore;
+begin
+  C := TCore.Create;
+  C.ChangeFcw(F_SEG);
+  C.SetPc($2000);
+  WordsAt(C.Mem, $2000, [$7A00]);
+  Step(C);
+  Check('halt in normal mode raises privileged trap',
+    C.TrapReq = TRAP_PRIVILEGED, IntToStr(C.TrapReq));
+  Check('halt in normal mode does not halt', not C.Halt, '');
+  C.Free;
+
+  C := TCore.Create;
+  C.ChangeFcw(F_SEG or F_SN);
+  C.SetPc($2000);
+  WordsAt(C.Mem, $2000, [$7A00]);
+  Step(C);
+  Check('halt in system mode halts', C.Halt, '');
+  Check('halt in system mode raises no trap', C.TrapReq = 0,
+    IntToStr(C.TrapReq));
+  C.Free;
+end;
+
 function RunTrapAck: Integer;
 begin
   ResetCounts;
@@ -398,6 +449,8 @@ begin
   TestExtEpuTrapCycle;
   TestExtEpuEnabledNoop;
   TestBptTrapCycle;
+  TestIretRoundTrip;
+  TestHaltPrivilegeEdge;
   Result := Summary('trap-ack');
 end;
 

@@ -3,8 +3,9 @@ unit test_mmu_wiring;
 
 { Z8010 Special I/O wiring suite (ports tests/test_mmu_wiring.py):
   port = (cmd << 8) | port-low, MMUs at 0xFC/0xF8, byte-wide command
-  port with visible errors on wrong mode / word access / bad command.
-  27 checks.
+  port with visible errors on wrong mode / word access / bad command,
+  SAR wraparound at the descriptor-table edge, and translate limit
+  boundary. 35 checks.
 }
 
 interface
@@ -194,6 +195,56 @@ begin
   C.Free;
 end;
 
+procedure TestSarWrap;
+var
+  C: TCore;
+  B: TBoard;
+  Z, Z2: TZ8010;
+begin
+  FreshWiring(C, B, Z, Z2);
+  C.IoWriteB(1, $01FC, 63);
+  Check('SAR set to 63', Z.Sar = 63, Hex8(Z.Sar));
+  C.IoWriteB(1, $0FFC, $11);
+  C.IoWriteB(1, $0FFC, $22);
+  C.IoWriteB(1, $0FFC, $08);
+  C.IoWriteB(1, $0FFC, $00);
+  Check('SAR wraps 63 to 0 after a full descriptor', Z.Sar = 0,
+        Hex8(Z.Sar));
+  Check('descriptor 63 streamed',
+        (Z.Desc[63].Base = $1122) and (Z.Desc[63].Limit = 8) and
+        (Z.Desc[63].Attr = 0), '');
+  Check('descriptor 0 untouched by the wrap',
+        (Z.Desc[0].Base = 0) and (Z.Desc[0].Attr = 0), '');
+  C.Free;
+end;
+
+procedure TestTranslateLimitBoundary;
+var
+  C: TCore;
+  B: TBoard;
+  Z, Z2: TZ8010;
+  Vtr: Byte;
+  Supp: Boolean;
+  Phys: LongWord;
+begin
+  FreshWiring(C, B, Z, Z2);
+  C.IoWriteB(1, $01FC, 5);
+  C.IoWriteB(1, $0FFC, $12);
+  C.IoWriteB(1, $0FFC, $34);
+  C.IoWriteB(1, $0FFC, $08);
+  C.IoWriteB(1, $0FFC, $00);
+  C.IoWriteB(1, $00FC, M_MSEN or M_TRNS);
+  Phys := Z.Translate(5, 256 * 8 + 255, True, False, False, False, 0, Vtr,
+        Supp);
+  Check('translate at limit-1 is legal', (Vtr = 0) and (not Supp), Hex8(Vtr));
+  Check('translate maps base+offset', Phys = $123CFF, IntToHex(Phys, 8));
+  Phys := Z.Translate(5, 256 * 8 + 256, True, False, False, False, 0, Vtr,
+        Supp);
+  Check('translate past limit flags SLV', (Vtr and V_SLV) <> 0, Hex8(Vtr));
+  Check('translate past limit suppressed', Supp, '');
+  C.Free;
+end;
+
 function RunMmuWiring: Integer;
 begin
   ResetCounts;
@@ -203,6 +254,8 @@ begin
   TestErrorVisibility;
   TestBankRouting;
   TestCoreInstructionPath;
+  TestSarWrap;
+  TestTranslateLimitBoundary;
   Result := Summary('mmu-wiring');
 end;
 

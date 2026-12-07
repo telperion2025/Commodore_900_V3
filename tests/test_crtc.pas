@@ -4,7 +4,8 @@ unit test_crtc;
 { MOS 6545-1 CRTC model suite (ports tests/test_crtc6545.py):
   address-register select, write-only/read-back split, bit masks, ROM
   parameter table, status register, /RES and light-pen behaviour,
-  character-clock counter walk. 36 checks.
+  character-clock counter walk, unmodelled-register and vsync-window
+  edges. 43 checks.
 }
 
 interface
@@ -32,6 +33,45 @@ function NewC: TCrtc6545;
 begin
   Result := TCrtc6545.Create;
   Result.LoadRomParams;
+end;
+
+procedure TestCrtcEdges;
+var
+  C, C2: TCrtc6545;
+begin
+  C := TCrtc6545.Create;
+  C.SelectRegister($1F);
+  C.WriteData($FF);
+  Check('R31 (unmodelled) write is unmasked', C.Regs[31] = $FF,
+    Hex8(C.Regs[31]));
+  Check('R31 still reads 0x00', C.ReadData = $00, Hex8(C.ReadData));
+  C.Ma := $FFFF;
+  C.LpStrobe;
+  Check('light pen latch masks to 14 bits', C.LightPen = $3FFF,
+    IntToHex(C.LightPen, 4));
+  C.Free;
+
+  C2 := TCrtc6545.Create;
+  C2.Regs[3] := $00;
+  C2.Regs[7] := 0;
+  C2.ResetCounters;
+  C2.Ra := 15;
+  C2.Tick;
+  Check('vsync width 0 means 16 lines: ra 15 inside', C2.Vsync, '');
+  C2.ResetCounters;
+  C2.Ra := 16;
+  C2.Tick;
+  Check('vsync width 0 means 16 lines: ra 16 outside', not C2.Vsync, '');
+  C2.Regs[3] := $20;
+  C2.ResetCounters;
+  C2.Ra := 1;
+  C2.Tick;
+  Check('vsync width 2: ra 1 inside', C2.Vsync, '');
+  C2.ResetCounters;
+  C2.Ra := 2;
+  C2.Tick;
+  Check('vsync width 2: ra 2 outside', not C2.Vsync, '');
+  C2.Free;
 end;
 
 function RunCrtc: Integer;
@@ -192,6 +232,7 @@ begin
     Hex8(C11.ReadData));
   C11.Free;
 
+  TestCrtcEdges;
   Result := Summary('crtc');
 end;
 

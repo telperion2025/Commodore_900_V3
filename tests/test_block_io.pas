@@ -3,7 +3,7 @@ unit test_block_io;
 
 { Block I/O instruction suite (ports tests/test_z8001_block_io.py):
   register roles swap between IN and OUT, counter decrement, PV law,
-  repeat via cc bit 3, privileged. 19 checks.
+  repeat via cc bit 3, privileged. 24 checks.
 }
 
 interface
@@ -146,6 +146,35 @@ begin
   C.Free;
 end;
 
+procedure TestCounterOneSingleShot;
+var
+  C: TCore;
+  Dev: TPortDev;
+begin
+  C := FreshIO($1234, [], Dev);
+  SetupIO(C, $3A42, $0310, 4, $21000, 1, $1234, 3, 1, [$AB, $CD]);
+  Check('counter=1 streams exactly one byte',
+    (Length(Dev.Writes) = 1) and (Dev.Writes[0].Val = $AB), '');
+  Check('counter=1 exhausts to 0', C.Rw(3) = 0, Hex16(C.Rw(3)));
+  Check('counter=1 sets PV at once', (C.Fcw and $0010) = $0010,
+    Hex16(C.Fcw));
+  Check('counter=1 pc past the instruction', C.Pc = $104,
+    IntToHex(C.Pc, 4));
+  C.Free;
+end;
+
+procedure TestAddrDecrementWrap;
+var
+  C: TCore;
+  Dev: TPortDev;
+begin
+  C := FreshIO($0505, [], Dev);
+  SetupIO(C, $3A4A, $0318, 4, $20000, 1, $0505, 3, 2, [$EE, $DD]);
+  Check('outdb at offset 0 wraps the pointer', C.Rw(5) = $FFFF,
+    Hex16(C.Rw(5)));
+  C.Free;
+end;
+
 function RunBlockIO: Integer;
 begin
   ResetCounts;
@@ -154,6 +183,8 @@ begin
   TestInibInc;
   TestWordDecSpecial;
   TestPrivilege;
+  TestCounterOneSingleShot;
+  TestAddrDecrementWrap;
   Result := Summary('block-io');
 end;
 

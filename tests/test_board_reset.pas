@@ -6,7 +6,7 @@ unit test_board_reset;
   model + ram_kb validation, synthetic-ROM boot, and the real-ROM
   execution gate.  ROM-dependent checks skip when the boot EPROM
   dumps are absent from assets/roms/ (not committed to the repo).
-  26 checks with ROMs present; 13 pass + 2 skip without.
+  34 checks with ROMs present; 19 pass + 4 skip without.
 }
 
 interface
@@ -101,6 +101,62 @@ begin
       DeleteFile(LoTrunc);
     if FileExists(HiFull) then
       DeleteFile(HiFull);
+  end;
+end;
+
+procedure TestInterleaveEdges;
+var
+  Img: array of Byte;
+  Raised: Boolean;
+  Fs: TFileStream;
+  Buf: array of Byte;
+  I: Integer;
+  SmallA, SmallB: string;
+begin
+  if not HaveRoms then
+  begin
+    Skip('interleave edge: missing EPROM');
+    Skip('interleave edge: wrong-size pair');
+    Exit;
+  end;
+  Raised := False;
+  try
+    InterleaveBootRoms('c900p_no_such_lo.bin', RomHiPath, Img);
+  except
+    on E: EMachineError do Raised := True;
+  end;
+  Check('missing EPROM file raises', Raised, 'accepted');
+  SetLength(Buf, $1000);
+  for I := 0 to $FFF do
+    Buf[I] := 0;
+  SmallA := 'c900p_small_a.tmp';
+  SmallB := 'c900p_small_b.tmp';
+  try
+    Fs := TFileStream.Create(SmallA, fmCreate);
+    try
+      Fs.WriteBuffer(Buf[0], $1000);
+    finally
+      Fs.Free;
+    end;
+    Fs := TFileStream.Create(SmallB, fmCreate);
+    try
+      Fs.WriteBuffer(Buf[0], $1000);
+    finally
+      Fs.Free;
+    end;
+    Raised := False;
+    try
+      InterleaveBootRoms(SmallA, SmallB, Img);
+    except
+      on E: EMachineError do Raised := True;
+    end;
+    Check('equal-size pair that is not the 0x8000 window rejected', Raised,
+      'accepted');
+  finally
+    if FileExists(SmallA) then
+      DeleteFile(SmallA);
+    if FileExists(SmallB) then
+      DeleteFile(SmallB);
   end;
 end;
 
@@ -238,13 +294,66 @@ begin
   C.Free;
 end;
 
+procedure TestRomWindowBoundary;
+var
+  C: TCore;
+  B: TBoard;
+  Img: array of Byte;
+  I: LongWord;
+begin
+  Fresh(C, B);
+  SetLength(Img, $8000);
+  for I := 0 to $7FFF do
+    Img[I] := Byte((I xor $A5) and $FF);
+  B.Reset(Img, 0);
+  Check('last ROM byte readable',
+    B.Mem.ReadB($7FFF) = Byte(($7FFF xor $A5) and $FF),
+    Hex8(B.Mem.ReadB($7FFF)));
+  Check('first byte past the ROM window is open bus',
+    B.Mem.ReadB($8000) = $FF, Hex8(B.Mem.ReadB($8000)));
+  C.Free;
+end;
+
+procedure TestRamLowerBound;
+var
+  C: TCore;
+  B: TBoard;
+  Img: array of Byte;
+  I: LongWord;
+  Raised: Boolean;
+begin
+  Fresh(C, B);
+  SetLength(Img, $8000);
+  for I := 0 to $7FFF do
+    Img[I] := 0;
+  Raised := False;
+  try
+    B.Reset(Img, 64);
+  except
+    on E: EMachineError do Raised := True;
+  end;
+  Check('ram_kb=64 accepted', not Raised, 'raised');
+  B.Mem.WriteB($080000, $42);
+  Check('first RAM segment writable', B.Mem.ReadB($080000) = $42,
+    Hex8(B.Mem.ReadB($080000)));
+  B.Mem.WriteB($08FFFF, $24);
+  Check('top of the 64K RAM segment writable', B.Mem.ReadB($08FFFF) = $24,
+    Hex8(B.Mem.ReadB($08FFFF)));
+  Check('segment past the RAM window is open bus',
+    B.Mem.ReadB($090000) = $FF, Hex8(B.Mem.ReadB($090000)));
+  C.Free;
+end;
+
 function RunBoardReset: Integer;
 begin
   ResetCounts;
   TestInterleave;
+  TestInterleaveEdges;
   TestResetMap;
   TestSyntheticRomBoot;
   TestRealRomGate;
+  TestRomWindowBoundary;
+  TestRamLowerBound;
   Result := Summary('board');
 end;
 
