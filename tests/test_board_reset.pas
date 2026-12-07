@@ -63,7 +63,7 @@ begin
   HiFull := 'c900p_hi_full.tmp';
   try
     SetLength(Buf, $4000);
-    Fs := TFileStream.Create(RomLo, fmOpenRead);
+    Fs := TFileStream.Create(RomLoPath, fmOpenRead);
     try
       Fs.ReadBuffer(Buf[0], $4000);
     finally
@@ -77,7 +77,7 @@ begin
       Fs.Free;
     end;
     SetLength(Buf, $4000);
-    Fs := TFileStream.Create(RomHi, fmOpenRead);
+    Fs := TFileStream.Create(RomHiPath, fmOpenRead);
     try
       Fs.ReadBuffer(Buf[0], $4000);
     finally
