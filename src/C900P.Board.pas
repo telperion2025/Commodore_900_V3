@@ -58,7 +58,7 @@ type
     function Attach(Lo, Hi: LongWord; Dev: TBusDevice): TBusDevice;
     procedure AttachMemory(Lo, Hi: LongWord; Buf: PByteArray);
     function AttachMmu(Mmu: TZ8010; PortLow: Byte; const Name: string): TZ8010SioBank;
-    procedure Reset(const RomImage: array of Byte; RamKb: Integer = 0); overload;
+    procedure Reset(const RomImage: array of Byte; ARamKb: Integer = 0); overload;
     procedure Reset; overload;
     { bus-side I/O callbacks wired into the CPU }
     function IoReadB(Mode, Port: LongWord): Byte;
@@ -247,17 +247,17 @@ begin
   Reset(E, 0);
 end;
 
-procedure TBoard.Reset(const RomImage: array of Byte; RamKb: Integer);
+procedure TBoard.Reset(const RomImage: array of Byte; ARamKb: Integer);
 var
   I: LongWord;
 begin
-  if RamKb <> 0 then
+  if ARamKb <> 0 then
   begin
-    if RamKb mod 64 <> 0 then
+    if ARamKb mod 64 <> 0 then
       raise EMachineError.Create('ram_kb must be a multiple of 64');
-    if (RamKb < 64) or (RamKb > 2048) then
+    if (ARamKb < 64) or (ARamKb > 2048) then
       raise EMachineError.Create('ram_kb must be 64..2048');
-    Self.RamKb := RamKb;
+    Self.RamKb := ARamKb;
   end;
   FillChar(Mem.Data^, MEM_SIZE, 0);
   Mem.RomSize := 0;
@@ -272,7 +272,7 @@ begin
     Mem.RomSize := ROM_WINDOW;
   end;
   Mem.RamSegLo := FIRST_RAM_SEG;
-  Mem.RamSegHi := FIRST_RAM_SEG + Self.RamKb div 64 - 1;
+  Mem.RamSegHi := FIRST_RAM_SEG + RamKb div 64 - 1;
   Cpu.Reset;
 end;
 
