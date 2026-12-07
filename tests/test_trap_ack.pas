@@ -6,7 +6,7 @@ unit test_trap_ack;
   program-status push, mode switch) and the machine-layer Z8010
   segment-trap acknowledge cycle (request, acknowledge data on the
   stack, SEGTRAP delivery, VTR retention, re-arm).
-  54 checks without ROMs (60 with; the real-ROM gate skips).
+  64 checks + 1 ROM-gated skip without ROMs (70 with).
 }
 
 interface

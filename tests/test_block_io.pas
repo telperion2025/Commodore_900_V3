@@ -3,7 +3,7 @@ unit test_block_io;
 
 { Block I/O instruction suite (ports tests/test_z8001_block_io.py):
   register roles swap between IN and OUT, counter decrement, PV law,
-  repeat via cc bit 3, privileged. 19 checks.
+  repeat via cc bit 3, privileged. 24 checks.
 }
 
 interface

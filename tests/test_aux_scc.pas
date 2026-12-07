@@ -5,8 +5,8 @@ unit test_aux_scc;
   law Aux chips at configurable block bases, the per-config attach law
   (blocks containing the MMU SIO port-lows attached AROUND them), bus
   routing, VI chain polling every SCC in attach order, WR0 pointer and
-  status-vector encoding edges. 30 checks + 2 ROM-gated skips
-  fresh-clone (52 with assets).
+  status-vector encoding edges. 42 checks + 2 ROM-gated skips
+  fresh-clone (64 with assets).
 }
 
 interface

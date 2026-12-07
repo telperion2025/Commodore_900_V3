@@ -6,7 +6,8 @@ unit test_boot_coherent;
   signature), then the ROM+kernel boot gate on the bare server
   config. The boot gate skips without the (untracked) boot EPROMs.
   M6 adds the >=6.5M steps/s sustained performance gate on the boot
-  loop. Fresh-clone: 4 pass + 1 skip; with ROMs: 13 checks.
+  loop. Fresh-clone: 8 pass + 1 skip; with ROMs: 16 pass + 1 fail (the
+  6.5M steps/s perf gate, known follow-up).
 }
 
 interface

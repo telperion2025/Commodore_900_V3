@@ -4,7 +4,7 @@ unit test_z8010;
 { Z8010 MMU conformance suite (ports tests/test_z8010_conformance.py):
   translation arithmetic, limit ranges, attribute matrix, REF/CHG
   bookkeeping, pass-through/gating, VTR latching, write warnings, bus
-  status, command interface. 75 checks.
+  status, command interface. 79 checks.
 }
 
 interface

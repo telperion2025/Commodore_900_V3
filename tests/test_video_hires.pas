@@ -4,8 +4,8 @@ unit test_video_hires;
 { Hi-res bitmap card suite (ports tests/test_video_hires.py): pinned
   card constants, screen geometry, VRAM window through device-memory
   regions, template-match renderer with synthetic chargen, ROM
-  chargen extraction, and the hires boot gate. 29 checks + 2 ROM-gated
-  skips fresh-clone (45 with ROMs).
+  chargen extraction, and the hires boot gate. 32 checks + 2 ROM-gated
+  skips fresh-clone (48 with ROMs).
 }
 
 interface

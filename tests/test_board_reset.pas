@@ -6,7 +6,7 @@ unit test_board_reset;
   model + ram_kb validation, synthetic-ROM boot, and the real-ROM
   execution gate.  ROM-dependent checks skip when the boot EPROM
   dumps are absent from assets/roms/ (not committed to the repo).
-  26 checks with ROMs present; 13 pass + 2 skip without.
+  34 checks with ROMs present; 19 pass + 4 skip without.
 }
 
 interface
