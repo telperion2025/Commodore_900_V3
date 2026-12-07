@@ -22,7 +22,8 @@ uses
   test_boot_coherent in 'test_boot_coherent.pas',
   test_login_shell in 'test_login_shell.pas',
   test_video_lores in 'test_video_lores.pas',
-  test_video_hires in 'test_video_hires.pas';
+  test_video_hires in 'test_video_hires.pas',
+  test_hires in 'test_hires.pp';
 
 var
   Worst: Integer;
@@ -86,6 +87,8 @@ begin
   if RunVideoLores <> 0 then
     Worst := 1;
   if RunVideoHires <> 0 then
+    Worst := 1;
+  if RunHires <> 0 then
     Worst := 1;
   PerfSmoke;
   WriteLn;
