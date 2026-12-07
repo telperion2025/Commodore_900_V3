@@ -281,6 +281,7 @@ begin
   Mmus[High(Mmus)].PortLow := PortLow;
   Mmus[High(Mmus)].Name := Name;
   FMmu0 := Mmu;
+  Cpu.XlateEpoch := @Mmu.Rev;
   Result := FBank;
 end;
 
