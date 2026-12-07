@@ -11,12 +11,15 @@ interface
 uses
   Classes, SysUtils, C900P.Cpu.K;
 
+type
+  TByteDyn = array of Byte;
+
 function InterleaveBootRoms(const LoPath, HiPath: string;
-  out Img: array of Byte): Boolean;
+  out Img: TByteDyn): Boolean;
 
 implementation
 
-function ReadFile(const Path: string; out Data: array of Byte): Boolean;
+function ReadFile(const Path: string; out Data: TByteDyn): Boolean;
 var
   Fs: TFileStream;
   N: Int64;
@@ -37,9 +40,9 @@ begin
 end;
 
 function InterleaveBootRoms(const LoPath, HiPath: string;
-  out Img: array of Byte): Boolean;
+  out Img: TByteDyn): Boolean;
 var
-  Hi, Lo: array of Byte;
+  Hi, Lo: TByteDyn;
   I: LongWord;
 begin
   Result := False;
