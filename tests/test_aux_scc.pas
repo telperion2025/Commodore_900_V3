@@ -208,7 +208,7 @@ begin
   Check('server config boots Coherent to the idle park',
     C.Pc = $300FC2, 'pc=' + IntToHex(C.Pc, 6));
   Text := ConsoleStr(Console);
-  Check("init's kv failure prints on the server console too",
+  Check('init''s kv failure prints on the server console too',
     Pos('load: kv: device busy', Text) > 0, Copy(Text, Length(Text) - 79, 80));
   Check('server single-user shell prompt "# "',
     (Length(Text) >= 2) and (Copy(Text, Length(Text) - 1, 2) = '# '),
