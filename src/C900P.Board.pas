@@ -152,7 +152,7 @@ var
   Mmu: TZ8010;
   Ack: Byte;
   Srcs: TViSourceArray;
-  Hdc: IViSource;
+  HdcSrc: IViSource;
   Vec: Integer;
 begin
   if Cpu.TrapReq = 0 then
@@ -195,12 +195,12 @@ begin
         Vec := Srcs[I].SccVector;
         Break;
       end;
-  Hdc := nil;
+  HdcSrc := nil;
   if Vec < 0 then
     for I := 0 to N - 1 do
       if Srcs[I].ViPending then
       begin
-        Hdc := Srcs[I];
+        HdcSrc := Srcs[I];
         Vec := $80;
         FLastViDisk := True;
         Break;
@@ -209,8 +209,8 @@ begin
   if Vec >= 0 then
     Cpu.RequestVI(Vec and $FF);
   C900P.Cpu.Step(Cpu);
-  if Cpu.ViTaken and FLastViDisk and (Hdc <> nil) then
-    Hdc.ClearVi;
+  if Cpu.ViTaken and FLastViDisk and (HdcSrc <> nil) then
+    HdcSrc.ClearVi;
 end;
 
 procedure TBoard.Run(Steps: LongWord);
