@@ -62,8 +62,8 @@ type
     { TBusDevice }
     function RangeLo: LongWord; override;
     function RangeHi: LongWord; override;
-    function Read(Mode, Addr: LongWord): Byte; override;
-    procedure Write(Mode, Addr: LongWord; Value: Byte); override;
+    function Read(Mode, AAddr: LongWord): Byte; override;
+    procedure Write(Mode, AAddr: LongWord; Value: Byte); override;
   private
     function VsyncLineWindow: Boolean;
     procedure EndOfLine(ScanLines, RowsTotal: LongWord);
@@ -272,27 +272,27 @@ begin
     Result := DataPort;
 end;
 
-function TCrtc6545.Read(Mode, Addr: LongWord): Byte;
+function TCrtc6545.Read(Mode, AAddr: LongWord): Byte;
 begin
   if not Wired then
     Exit($00);
-  if Addr = AddrPort then
+  if AAddr = AddrPort then
     Result := ReadStatus
-  else if Addr = DataPort then
+  else if AAddr = DataPort then
     Result := ReadData
   else
     Result := $00;
 end;
 
-procedure TCrtc6545.Write(Mode, Addr: LongWord; Value: Byte);
+procedure TCrtc6545.Write(Mode, AAddr: LongWord; Value: Byte);
 begin
   if not Wired then
     Exit;
-  if Addr = AddrPort then
+  if AAddr = AddrPort then
     SelectRegister(Value)
-  else if Addr = DataPort then
+  else if AAddr = DataPort then
     WriteData(Value)
-  else if (StrobePort <> 0) and (Addr = StrobePort) then
+  else if (StrobePort <> 0) and (AAddr = StrobePort) then
     LpStrobe;
 end;
 
