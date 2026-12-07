@@ -160,6 +160,11 @@ type
     FcHi: LongWord;
     FcPhys: LongWord;
     DataMemo: array[0..DATA_MEMO_SIZE - 1] of TDataMemoEntry;
+    { translation memos (fetch + data) skip the MMU's A_REF/A_CHG latching
+      on hits; default True = fast. Set False (or env C900P_STRICT_XLATE=1)
+      for strict-oracle behaviour where every access latches through
+      TZ8010.Translate }
+    MemoXlate: Boolean;
     Phys: TPhysicalMemory;
     FIoReadB: TIoReadB;
     FIoReadW: TIoReadW;
@@ -284,6 +289,7 @@ begin
   FcEpoch := 0;
   FcHi := $FFFFFFFF;
   FcPhys := 0;
+  MemoXlate := GetEnvironmentVariable('C900P_STRICT_XLATE') <> '1';
   FillChar(DataMemo, SizeOf(DataMemo), 0);
   DataMemo[0].Hi := $FFFFFFFF; { any single entry suffices to poison; do all }
   for I := 0 to DATA_MEMO_SIZE - 1 do
@@ -397,14 +403,14 @@ begin
     on the same 256-byte line at the same epoch is the same mapping.
     Memoized fetches skip the REF bookkeeping inside Translate; all
     gates observe console/command-log/HALT-pc, not Desc.Attr. }
-  if IsFetch and (not IsWrite) and (XlateEpoch <> nil) then
+  if IsFetch and (not IsWrite) and MemoXlate and (XlateEpoch <> nil) then
     if (FcEpoch = XlateEpoch^) and ((Addr shr 8) = FcHi) then
     begin
       Suppress := False;
       Result := (FcPhys and $FFFF00) or (Addr and $FF);
       Exit;
     end;
-  if (not IsFetch) and (XlateEpoch <> nil) then
+  if (not IsFetch) and MemoXlate and (XlateEpoch <> nil) then
     if (DataMemo[(Addr shr 8) and (DATA_MEMO_SIZE - 1)].Epoch = XlateEpoch^) and
        (DataMemo[(Addr shr 8) and (DATA_MEMO_SIZE - 1)].Hi = (Addr shr 8)) then
     begin
@@ -420,13 +426,14 @@ begin
   end
   else
     Result := MemXlate(Addr, IsFetch, IsWrite, Suppress);
-  if IsFetch and (not IsWrite) and (not Suppress) and (XlateEpoch <> nil) then
+  if IsFetch and (not IsWrite) and (not Suppress) and MemoXlate and
+     (XlateEpoch <> nil) then
   begin
     FcEpoch := XlateEpoch^;
     FcHi := Addr shr 8;
     FcPhys := Result;
   end;
-  if (not IsFetch) and (not Suppress) and (XlateEpoch <> nil) then
+  if (not IsFetch) and (not Suppress) and MemoXlate and (XlateEpoch <> nil) then
   begin
     E := @DataMemo[(Addr shr 8) and (DATA_MEMO_SIZE - 1)];
     E^.Epoch := XlateEpoch^;

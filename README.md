@@ -33,3 +33,10 @@ House conventions (carried over): spec before code; [C]/[S]/[TBD] evidence
 marks; never guess hardware — unimplemented behaviour raises a visible
 error; no ROM dumps committed (`assets/roms/` is gitignored; fetch per
 the spec's §2 when running the real-ROM gates).
+
+Performance note: the fetch/data translation memos speed up the hot path
+but skip the MMU's `A_REF`/`A_CHG` latching in `Desc.Attr` on cache hits.
+That shortcut is optional: run with `C900P_STRICT_XLATE=1` (or set
+`TCore.MemoXlate := False`) to route every access through
+`TZ8010.Translate` with full REF/CHG latching, at some speed cost
+(sandbox boot gate: ~9.5M vs ~7.0M steps/s).
