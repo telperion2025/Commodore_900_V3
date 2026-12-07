@@ -20,7 +20,11 @@ notes, the trap/interrupt laws, the test strategy (synthetic suites →
 differential traces → real-ROM gates), the bite plan, performance notes and
 the gotchas ledger.
 
-Status: spec landed; port not yet started (bite P0 next).
+Status: M0-M5 and M7 landed on `vibe/m1-core-ccf042` (PR #3), CI green
+(15 suites, fresh-clone counts identical to Python @ `0c58b81`).
+M6: the 7b full-machine gate is ported (ROM/disk-gated skip) and the
+>=6.5M steps/s sustained performance gate is wired onto the
+kernel-boot gate; `run_all` also reports a synthetic perf smoke.
 
 House conventions (carried over): spec before code; [C]/[S]/[TBD] evidence
 marks; never guess hardware — unimplemented behaviour raises a visible

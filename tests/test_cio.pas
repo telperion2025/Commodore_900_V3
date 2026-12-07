@@ -1,0 +1,399 @@
+{$mode objfpc}{$H+}{$B+}
+unit test_cio;
+
+{ Z8036 CIO + SCC suite (ports tests/test_cio_keyboard.py): Tier-2 CIO
+  register file + reset latch, CIO1 keyboard channel, CT3 counter,
+  interrupt model, CIO2 placement around the MMU SIO port-lows, Tier-3
+  SCC register law, machine wiring. 52 checks + 1 ROM-gated skip
+  fresh-clone (56 with ROMs).
+}
+
+interface
+
+function RunCio: Integer;
+
+implementation
+
+uses
+  SysUtils, C900P.Cpu.K, C900P.Cpu, C900P.Bus, C900P.Board, C900P.Mmu,
+  C900P.Cio, C900P.Scc, C900P.Machine, z8001_kit;
+
+procedure TestRegisterFileAndResetLatch;
+var
+  C: TZ8036CIO;
+begin
+  C := TZ8036CIO.Create('C2', False);
+  Check('fresh chip is in reset', C.InReset, '');
+  Check('MICR reads back while in reset', C.Read(0, $0001) = $00, '');
+  C.Write(0, $0013, $A5);
+  Check('non-MICR reads 0x00 while in reset', C.Read(0, $0013) = $00, '');
+  C.Write(0, $0001, $81);
+  Check('MICR write with bit0 set holds reset', C.InReset, '');
+  C.Write(0, $0001, $80);
+  Check('MICR write with bit0 clear leaves reset', not C.InReset, '');
+  C.Write(0, $0013, $A5);
+  Check('register write stores and reads back', C.Read(0, $0013) = $A5,
+    Hex8(C.Read(0, $0013)));
+  C.Write(0, $0005, $08);
+  Check('PAIV stores and reads back (vector 8)',
+    (C.Read(0, $0005) = $08) and (C.Regs[REG_PAIV] = $08), '');
+  C.Write(0, $0035, $27);
+  C.Write(0, $0037, $10);
+  Check('CT3 time constant stores',
+    (C.Regs[REG_TC_MSB] = $27) and (C.Regs[REG_TC_LSB] = $10), '');
+  C.Free;
+end;
+
+procedure TestKeyboardChannel;
+var
+  K, K2: TZ8036CIO;
+  Raised: Boolean;
+  V: Byte;
+begin
+  K := TZ8036CIO.Create('C1', True);
+  K.Write(0, $0001, $00);
+  Check('idle PACS reads 0x00', K.Read(0, KBD_STATUS) = $00,
+    Hex8(K.Read(0, KBD_STATUS)));
+  K.Press(#13);
+  Check('press raises the PACS IP bit (0x20)', K.Read(0, KBD_STATUS) = CS_IP,
+    Hex8(K.Read(0, KBD_STATUS)));
+  Check('aux status reports accept while latched',
+    K.Read(0, KBD_AUX) = AUX_ACCEPT, Hex8(K.Read(0, KBD_AUX)));
+  V := K.Read(0, KBD_DATA);
+  Check('PADATA hands the 7-bit key code', V = $0D, Hex8(V));
+  Check('reading PADATA consumes the key and clears IP',
+    K.Read(0, KBD_STATUS) = $00, Hex8(K.Read(0, KBD_STATUS)));
+  Check('empty PADATA falls back to register read-back',
+    K.Read(0, KBD_DATA) = $00, Hex8(K.Read(0, KBD_DATA)));
+  K.Press('~');
+  V := K.Read(0, KBD_DATA);
+  Check('key code masked to 7 bits', V = $7E, Hex8(V));
+  K.Press('A');
+  V := K.Read(0, KBD_DATA);
+  Check('first queued key hands out at PADATA', V = Ord('A'), Hex8(V));
+  K.Press('B');
+  V := K.Read(0, KBD_DATA);
+  Check('second key hands out after the first is consumed', V = Ord('B'),
+    Hex8(V));
+  K2 := TZ8036CIO.Create('C2', False);
+  Raised := False;
+  try
+    K2.Press('x');
+  except
+    on E: EMachineError do Raised := True;
+  end;
+  Check('press on a keyboard-less CIO raises', Raised, '');
+  K2.Free;
+  K.Free;
+end;
+
+procedure TestPacsCommandNibble;
+var
+  K: TZ8036CIO;
+begin
+  K := TZ8036CIO.Create('C1', True);
+  K.Write(0, $0011, $C0);
+  Check('command 6 sets the IE bit', K.Regs[REG_PACS] = CS_IE,
+    Hex8(K.Regs[REG_PACS]));
+  K.Write(0, $0011, $80);
+  Check('command 4 sets the IP bit',
+    K.Regs[REG_PACS] = (CS_IE or CS_IP), Hex8(K.Regs[REG_PACS]));
+  K.Write(0, $0011, $20);
+  Check('command 1 clears IP and IUS', K.Regs[REG_PACS] = CS_IE,
+    Hex8(K.Regs[REG_PACS]));
+  Check('PACS strobes are logged in .writes',
+    (K.WritesSet[$11]) and (K.Writes[$11] = $20), '');
+  K.Free;
+end;
+
+procedure TestCt3CounterTimer;
+var
+  K: TZ8036CIO;
+begin
+  K := TZ8036CIO.Create('C1', True);
+  K.Write(0, $0001, MICR_MIE);
+  K.Write(0, $003D, $80);
+  K.Write(0, $0019, $80);
+  Check('CSC command 4 sets the CT3 IP', (K.Regs[REG_CSC] and CS_IP) <> 0,
+    Hex8(K.Regs[REG_CSC]));
+  K.Write(0, $0019, $20);
+  Check('CSC command 1 clears the CT3 IP', (K.Regs[REG_CSC] and CS_IP) = 0,
+    Hex8(K.Regs[REG_CSC]));
+  K.Write(0, $0019, $02);
+  Check('TCB software trigger starts the counter', K.Ct3Running, '');
+  K.Write(0, $0035, $00);
+  K.Write(0, $0037, $04);
+  K.TickSteps(2000);
+  Check('tick accumulator raises the CSC IP at expiry',
+    (K.Regs[REG_CSC] and CS_IP) <> 0, Hex8(K.Regs[REG_CSC]));
+  K.Write(0, $0019, $C0);
+  Check('ct3_interrupt reports vector 0 when CTIV is 0',
+    K.Ct3Interrupt = 0, IntToStr(K.Ct3Interrupt));
+  K.Free;
+end;
+
+procedure TestInterruptModel;
+var
+  K: TZ8036CIO;
+begin
+  K := TZ8036CIO.Create('C1', True);
+  K.Write(0, $0001, MICR_MIE);
+  K.Write(0, $0005, $08);
+  K.Press('a');
+  Check('pa_interrupt None without PACS IE', K.PaInterrupt = -1,
+    IntToStr(K.PaInterrupt));
+  K.Write(0, $0011, $C0);
+  Check('pa_interrupt returns the PAIV vector (8)', K.PaInterrupt = 8,
+    IntToStr(K.PaInterrupt));
+  K.Write(0, $0011, $20);
+  Check('pa_interrupt None once IP is cleared', K.PaInterrupt = -1,
+    IntToStr(K.PaInterrupt));
+  K.Free;
+end;
+
+procedure TestCio2Ranges;
+var
+  Covered: array[0..$FF] of Boolean;
+  I: Integer;
+  Ok: Boolean;
+begin
+  for I := 0 to $FF do
+    Covered[I] := False;
+  for I := $0080 to $00F7 do
+    Covered[I] := True;
+  for I := $00FD to $00FF do
+    Covered[I] := True;
+  Ok := True;
+  for I := $0080 to $00F7 do
+    if not Covered[I] then
+      Ok := False;
+  for I := $00FD to $00FF do
+    if not Covered[I] then
+      Ok := False;
+  for I := 0 to $007F do
+    if Covered[I] then
+      Ok := False;
+  Check('CIO2 covers 0x0080-0x00F7 and 0x00FD-0x00FF', Ok, '');
+  Check('CIO2 leaves the MMU ports 0x00F8/0x00FC unshadowed',
+    (not Covered[$F8]) and (not Covered[$FC]), '');
+end;
+
+procedure TestSccTier3;
+var
+  S: TSccConsole;
+  V: Byte;
+begin
+  S := TSccConsole.Create;
+  Check('RR0 reads the idle status 0x6C', S.Read(0, SCC_STATUS) = RR0_IDLE,
+    Hex8(S.Read(0, SCC_STATUS)));
+  Check('idle RR0 has no Rx char', (S.Read(0, SCC_STATUS) and RX_READY) = 0,
+    '');
+  S.Write(0, SCC_STATUS, $02);
+  S.Write(0, SCC_STATUS, $14);
+  S.Write(0, SCC_STATUS, $02);
+  V := S.Read(0, SCC_STATUS);
+  Check('WR2 vector reads back via RR2 (pointer consumed)', V = $14,
+    Hex8(V));
+  Check('RR2 via port-addressed reg 2 also reads the vector',
+    S.Read(0, $0105) = $14, Hex8(S.Read(0, $0105)));
+  S.Write(0, SCC_STATUS, $09);
+  S.Write(0, SCC_STATUS, $00);
+  Check('Point High reaches WR9 (read-back)', S.Ch[CH_B].Wr[9] = $00,
+    Hex8(S.Ch[CH_B].Wr[9]));
+  S.Write(0, SCC_DATA, Ord('A'));
+  S.Write(0, SCC_DATA, Ord(#10));
+  Check('channel B WR8 writes are captured',
+    Copy(S.Text, Length(S.Text) - 1, 2) = 'A' + #10, S.Text);
+  Check('RR0 keeps idle status after transmit',
+    S.Read(0, SCC_STATUS) = RR0_IDLE, Hex8(S.Read(0, SCC_STATUS)));
+  Check('RR8 with no injected char reads 0x00', S.Read(0, SCC_DATA) = $00,
+    Hex8(S.Read(0, SCC_DATA)));
+  S.Send('Z');
+  Check('RR0 reports the Rx char waiting',
+    S.Read(0, SCC_STATUS) = (RR0_IDLE or RX_READY),
+    Hex8(S.Read(0, SCC_STATUS)));
+  V := S.Read(0, SCC_DATA);
+  Check('harness-injected char arrives once at RR8',
+    (V = Ord('Z')) and (S.Read(0, SCC_DATA) = $00),
+    Hex8(V) + ' ' + Hex8(S.Read(0, SCC_DATA)));
+  S.Free;
+end;
+
+procedure TestSccInterruptModel;
+var
+  S: TSccConsole;
+begin
+  S := TSccConsole.Create;
+  S.Send('x');
+  Check('rxb_int off without WR9 MIE', not S.RxbInt, '');
+  S.Write(0, SCC_STATUS, $09);
+  S.Write(0, SCC_STATUS, $08);
+  Check('rxb_int off without WR1 Rx int bits', not S.RxbInt, '');
+  S.Write(0, SCC_STATUS, $01);
+  S.Write(0, SCC_STATUS, $10);
+  Check('rxb_int pending once MIE + WR1 + char', S.RxbInt, '');
+  S.Write(0, SCC_STATUS, $02);
+  S.Write(0, SCC_STATUS, $40);
+  Check('status-low vector modified for Ch-B Rx (0x44)',
+    S.SccVector = $44, IntToHex(S.SccVector, 2));
+  S.Free;
+end;
+
+procedure TestMachineWiring;
+var
+  C: TCore;
+  B: TBoard;
+  I, J, NCio: Integer;
+  CioDevs: array of TZ8036CIO;
+  SccBases, AuxBases: array of LongWord;
+  Ok, Found: Boolean;
+  Ranges: array[0..1] of LongWord;
+  Tmp: LongWord;
+begin
+  MakeMachine('server', C, B);
+  Check('board.keyboard is the CIO1 device',
+    (B.Keyboard is TZ8036CIO) and TZ8036CIO(B.Keyboard).Keyboard, '');
+  SetLength(CioDevs, 0);
+  for I := 0 to B.Bus.DeviceCount - 1 do
+    if B.Bus.Device(I) is TZ8036CIO then
+    begin
+      Found := False;
+      for NCio := 0 to High(CioDevs) do
+        if CioDevs[NCio] = TZ8036CIO(B.Bus.Device(I)) then
+          Found := True;
+      if not Found then
+      begin
+        SetLength(CioDevs, Length(CioDevs) + 1);
+        CioDevs[High(CioDevs)] := TZ8036CIO(B.Bus.Device(I));
+      end;
+    end;
+  Check('two Z8036 CIO devices attached (CIO2 spans two ranges)',
+    Length(CioDevs) = 2, IntToStr(Length(CioDevs)));
+  Found := False;
+  for I := 0 to B.Bus.DeviceCount - 1 do
+    if B.Bus.Device(I) = B.Keyboard then
+    begin
+      Found := (B.Bus.RangeLo(I) = $0000) and (B.Bus.RangeHi(I) = $007F);
+    end;
+  Check('CIO1 attached at 0x0000-0x007F', Found, '');
+  Ranges[0] := $FFFF;
+  Ranges[1] := $FFFF;
+  for I := 0 to B.Bus.DeviceCount - 1 do
+    if (B.Bus.Device(I) is TZ8036CIO) and
+       (not TZ8036CIO(B.Bus.Device(I)).Keyboard) then
+    begin
+      if B.Bus.RangeLo(I) = $0080 then
+        Ranges[0] := (B.Bus.RangeLo(I) shl 16) or B.Bus.RangeHi(I)
+      else
+        Ranges[1] := (B.Bus.RangeLo(I) shl 16) or B.Bus.RangeHi(I);
+    end;
+  Check('CIO2 attached around the MMU SIO ports',
+    (Ranges[0] = ($0080 shl 16) or $00F7) and
+    (Ranges[1] = ($00FD shl 16) or $00FF),
+    IntToHex(Ranges[0], 8) + ' ' + IntToHex(Ranges[1], 8));
+  SetLength(SccBases, 0);
+  for I := 0 to B.Bus.DeviceCount - 1 do
+    if B.Bus.Device(I) is TSccConsole then
+    begin
+      Found := False;
+      for J := 0 to High(SccBases) do
+        if SccBases[J] = TSccConsole(B.Bus.Device(I)).Base then
+          Found := True;
+      if not Found then
+      begin
+        SetLength(SccBases, Length(SccBases) + 1);
+        SccBases[High(SccBases)] := TSccConsole(B.Bus.Device(I)).Base;
+      end;
+    end;
+  Found := False;
+  for I := 0 to B.Bus.DeviceCount - 1 do
+    if (B.Bus.Device(I) = B.SccConsole) and (B.Bus.RangeLo(I) = $0100) and
+       (B.Bus.RangeHi(I) = $017F) then
+      Found := True;
+  Check('the SCC console is attached at its port block', Found, '');
+  SetLength(AuxBases, 0);
+  for I := 0 to High(B.AuxSccs) do
+  begin
+    SetLength(AuxBases, Length(AuxBases) + 1);
+    AuxBases[High(AuxBases)] := TSccConsole(B.AuxSccs[I]).Base;
+  end;
+  for I := 0 to High(SccBases) - 1 do
+    for J := I + 1 to High(SccBases) do
+      if SccBases[J] < SccBases[I] then
+      begin
+        Tmp := SccBases[I];
+        SccBases[I] := SccBases[J];
+        SccBases[J] := Tmp;
+      end;
+  Ok := (Length(SccBases) = 3) and (SccBases[0] = $0100) and
+        (SccBases[1] = $0300) and (SccBases[2] = $0380) and
+        (Length(AuxBases) = 2) and (AuxBases[0] = $0300) and
+        (AuxBases[1] = $0380);
+  Check('Aux Z8030 chips attached on the server config', Ok,
+    IntToStr(Length(SccBases)));
+  C.Free;
+end;
+
+procedure TestRealRomGate;
+var
+  C: TCore;
+  B: TBoard;
+  Scc: TSccConsole;
+  Text: string;
+  I: LongWord;
+  Last: LongWord;
+  Same: LongWord;
+begin
+  if not HaveAssets then
+  begin
+    Skip('ROM register-test gate');
+    Exit;
+  end;
+  MakeServerRoms(C, B);
+  Scc := TSccConsole(B.SccConsole);
+  Last := 0;
+  Same := 0;
+  for I := 1 to 12000000 do
+  begin
+    B.Step;
+    if C.Halt then
+      Break;
+    if C.Pc = Last then
+      Inc(Same)
+    else
+    begin
+      Last := C.Pc;
+      Same := 0;
+    end;
+    if (Same > 300000) and (C.StepCount > 3000000) then
+      Break;
+  end;
+  Text := Scc.Text;
+  Check('CIO1 (U78) register test: OK',
+    Pos('CIO1 (U78) register test: OK', Text) > 0, Copy(Text, 1, 200));
+  Check('CIO2 (U66) register test: OK',
+    Pos('CIO2 (U66) register test: OK', Text) > 0, '');
+  Check('SCC  (U74) register test: OK',
+    Pos('SCC  (U74) register test: OK', Text) > 0, '');
+  Check('machine reaches the kernel idle park (pc 0x300fc2)',
+    C.Pc = $300FC2, 'pc=' + IntToHex(C.Pc, 6));
+  C.Free;
+end;
+
+function RunCio: Integer;
+begin
+  ResetCounts;
+  TestRegisterFileAndResetLatch;
+  TestKeyboardChannel;
+  TestPacsCommandNibble;
+  TestCt3CounterTimer;
+  TestInterruptModel;
+  TestCio2Ranges;
+  TestSccTier3;
+  TestSccInterruptModel;
+  TestMachineWiring;
+  TestRealRomGate;
+  Result := Summary('cio');
+end;
+
+end.

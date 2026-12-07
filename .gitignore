@@ -2,6 +2,8 @@
 *.o
 *.ppu
 c900p
+bin/
+lib/
 
 # The boot EPROM dumps are NOT committed (policy): fetched locally into
 # assets/roms/ and kept untracked so no branch switch or sync ever carries,

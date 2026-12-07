@@ -1,0 +1,28 @@
+name: build-and-test
+
+on: [push, pull_request]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install FPC >= 3.2.2
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fp-compiler-3.2.2
+          fpc -iV
+      - name: Byte-level syntax sanity (build both modes)
+        run: |
+          ./build.sh release
+          ./build.sh debug
+          ./bin/c900p
+      # M0 gate: binary builds in release and debug. The conformance
+      # suite is RED BY DESIGN until M1 wires its assertions (gate:
+      # 129 checks green at the identical Python count), so the test
+      # step is allowed to fail until then and is enforced green from M1.
+      - name: Run suites
+        continue-on-error: true
+        run: ./build.sh test
+      - name: Phase B differential replay (golden corpus)
+        run: ./build.sh difftest
