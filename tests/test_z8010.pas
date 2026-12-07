@@ -350,7 +350,7 @@ begin
   MmuCmdWrite(Z, $0F, A_REF);
   Ok := True;
   for I := 0 to 3 do
-    if (Z.Desc[12 + I].Base <> $0100 shl I) or
+    if (Z.Desc[12 + I].Base <> $0100 * (I + 1)) or
        (Z.Desc[12 + I].Limit <> ExpLimit[I]) then
       Ok := False;
   Check('block load via auto-inc', Ok, '');

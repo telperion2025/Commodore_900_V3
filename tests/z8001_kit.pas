@@ -40,6 +40,8 @@ type
     function RangeHi: LongWord; override;
     function Read(Mode, Addr: LongWord): Byte; override;
     procedure Write(Mode, Addr: LongWord; Value: Byte); override;
+    function ReadW(Mode, Addr: LongWord): Word; override;
+    procedure WriteW(Mode, Addr: LongWord; Value: Word); override;
   end;
 
   { Wires a bus into a bare CPU's I/O hooks without a Board. }
@@ -157,6 +159,21 @@ begin
     SetLength(Writes, Length(Writes) + 1);
     Writes[High(Writes)].Mode := Mode;
     Writes[High(Writes)].Val := Value and $FFFF;
+  end;
+end;
+
+function TPortDev.ReadW(Mode, Addr: LongWord): Word;
+begin
+  Result := (Word(Read(Mode, Addr)) shl 8) or Read(Mode, Addr + 1);
+end;
+
+procedure TPortDev.WriteW(Mode, Addr: LongWord; Value: Word);
+begin
+  if Addr = Port then
+  begin
+    SetLength(Writes, Length(Writes) + 1);
+    Writes[High(Writes)].Mode := Mode;
+    Writes[High(Writes)].Val := Value;
   end;
 end;
 

@@ -65,6 +65,7 @@ var
   C: TCore;
   B: TBoard;
   Z, Z2: TZ8010;
+  V: Byte;
 begin
   FreshWiring(C, B, Z, Z2);
   C.IoWriteB(1, $01FC, 9);
@@ -78,11 +79,11 @@ begin
   Check('SAR auto-incremented past the field', Z.Sar = 10, Hex8(Z.Sar));
   C.IoWriteB(1, $01FC, 9);
   C.IoWriteB(1, $20FC, 0);
-  Check('BAH readback via 0x08FC', C.IoReadB(1, $08FC) = $12,
-        Hex8(C.IoReadB(1, $08FC)));
+  V := C.IoReadB(1, $08FC);
+  Check('BAH readback via 0x08FC', V = $12, Hex8(V));
   C.IoWriteB(1, $20FC, 1);
-  Check('BAL readback via 0x08FC', C.IoReadB(1, $08FC) = $34,
-        Hex8(C.IoReadB(1, $08FC)));
+  V := C.IoReadB(1, $08FC);
+  Check('BAL readback via 0x08FC', V = $34, Hex8(V));
   C.Free;
 end;
 
