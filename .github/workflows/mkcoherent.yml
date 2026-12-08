@@ -46,9 +46,14 @@ jobs:
           set -o pipefail
           ./bin/mkcoherent coherent-fd.img --verify --verbose 2>&1 | tee -a "$LOG"
       - name: Export image to the image-export branch
+        if: always()   { ship the built image even when --verify fails, for offline analysis }
         run: |
           set -o pipefail
           {
+            if [ ! -f coherent-fd.img ]; then
+              echo "no coherent-fd.img produced"
+              exit 0
+            fi
             md5sum coherent-fd.img > coherent-fd.img.md5
             gzip -9k coherent-fd.img
             git config user.name "c900-image-bot"
