@@ -39,6 +39,7 @@ jobs:
       - name: Build mkcoherent
         run: |
           set -o pipefail
+          mkdir -p bin lib
           fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkcoherent.pas 2>&1 | tee -a "$LOG"
       - name: Build the Coherent floppy image
         run: |
