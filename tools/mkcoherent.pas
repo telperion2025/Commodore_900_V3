@@ -240,8 +240,16 @@ begin
           $FFFFFFFF then
           Die('kernel font table not found in RAM (screen decode unavailable)');
         if Pos('# ', THiResConsole(Board.Video).KernelText) = 0 then
-          Die('parked, but the screen does not show the root shell prompt; ' +
-            'screen: [' + THiResConsole(Board.Video).KernelText + ']');
+        begin
+          WriteLn('  [diag] console tap tail: ' + TailText(400));
+          WriteLn('  [diag] kernel font base: ' +
+            IntToHex(THiResConsole(Board.Video).KernelFontBase, 8));
+          WriteLn('  [diag] ROM-console screen decode (64x24):');
+          WriteLn(THiResConsole(Board.Video).TextJoined);
+          WriteLn('  [diag] kernel-console screen decode (85x32):');
+          WriteLn(THiResConsole(Board.Video).KernelText);
+          Die('parked, but the screen does not show the root shell prompt');
+        end;
         Exit;
       end;
   end;
