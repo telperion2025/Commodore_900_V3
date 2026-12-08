@@ -18,9 +18,10 @@ program mkcoherent;
   House conventions: empirically pinned constants carry [C] tags and
   point at their evidence; the typing protocol and park constants
   come from the proven 5c login suite in this repo (tests/
-  test_login_shell.pas). The SPACE scan code (0x39) is NOT live-pinned
-  (the ktab lives in the uncommitted boot ROM), so every run
-  live-verifies the 'ls /etc' console echo before trusting it. }
+  test_login_shell.pas). The SPACE scan code (0x39) is live-pinned
+  [C: Python-oracle run 2026-12-08 - typing 'ls /etc' after the root
+  login echoes on the kernel screen with the space intact]; every
+  run still live-verifies it via the screen decode. }
 
 uses
   SysUtils, Classes, C900P.Cpu.K, C900P.Cpu, C900P.Board, C900P.Machine,
@@ -254,7 +255,7 @@ begin
       LastPc := Cpu.Pc;
       Same := 0;
     end;
-    if (Total mod 50000) = 0 then
+    if (Total mod 500000) = 0 then
       WriteLn('  [trace] step=', Total,
         ' hash=', IntToHex(RamHash(Cpu.Mem, $100000), 8),
         ' pc=', IntToHex(Cpu.Pc, 6));
@@ -458,6 +459,10 @@ begin
   S.TypeLine('root');
   S.WaitFor('# ', 'the root shell prompt');
   S.TypeLine('ls /etc');
+  { the typed-line echo reaches the console as a BLOCK write, not a
+    write(4) single-char tap [C: 5c suite note; oracle run
+    2026-12-08], so the space check must watch the SCREEN decode }
+  S.WaitScreen('ls /etc', 'the ls /etc echo (space scan code)');
   Echo := S.WaitFor('# ', 'space-check prompt');
   if (Pos('ls /etc', Echo) = 0) and
     (Pos('ls /etc', THiResConsole(S.Board.Video).KernelText) = 0) then
