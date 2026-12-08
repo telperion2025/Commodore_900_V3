@@ -24,7 +24,7 @@ program mkcoherent;
 
 uses
   SysUtils, Classes, C900P.Cpu.K, C900P.Cpu, C900P.Board, C900P.Machine,
-  C900P.Cio, C900P.Scc, C900P.Hdc;
+  C900P.Cio, C900P.Scc, C900P.Hdc, C900P.Video.Hires;
 
 const
   KERNEL_PARK_PC = $300FC2;      { kernel idle HALT (logical) [C] }
@@ -54,6 +54,7 @@ type
     procedure BootToShell;
     procedure TypeLine(const S: string);
     function WaitFor(const Needle, What: string): string;
+    function WaitScreen(const Needle, What: string): string;
     function EchoSince(Mark: LongInt): string;
     function TailText(N: LongInt): string;
     procedure InsertDiskette(Blocks: LongInt);
@@ -209,6 +210,9 @@ begin
         if Verbose then
           WriteLn('  kernel parked (halt at hex 300FC2) after ', Total,
             ' steps');
+        if THiResConsole(Board.Video).LoadKernelFont(Cpu.Mem, $A3AE6) =
+          $FFFFFFFF then
+          Die('kernel font table not found in RAM (screen decode unavailable)');
         Exit;
       end;
   end;
@@ -306,6 +310,30 @@ begin
   Result := EchoSince(Mark);
 end;
 
+function TSession.WaitScreen(const Needle, What: string): string;
+var
+  N, I: LongWord;
+  Txt: string;
+begin
+  { getty's login prompt and the typed-line echo live on the SCREEN
+    bitmap, not in the write(4) stream [C: 5c suite checks KernelText
+    for exactly these two]; decode the hi-res screen via the kernel
+    font every 100k steps }
+  Txt := '';
+  N := 0;
+  while N < PROMPT_TIMEOUT do
+  begin
+    for I := 1 to 100000 do
+      TapStep;
+    Inc(N, 100000);
+    Txt := THiResConsole(Board.Video).KernelText;
+    if Pos(Needle, Txt) > 0 then
+      Exit(Txt);
+  end;
+  Die('timeout (screen) waiting for ' + What + '; screen tail: ' +
+    Txt + '; write(4) tail: ' + TailText(160));
+end;
+
 function TSession.CmdLogText(N: LongInt): string;
 var
   I, Start: LongInt;
@@ -349,12 +377,13 @@ var
   Echo: string;
 begin
   S.TypeLine('/etc/getty');
-  S.WaitFor('Coherent login: ', 'the login prompt');
+  S.WaitScreen('Coherent login: ', 'the login prompt');
   S.TypeLine('root');
   S.WaitFor('# ', 'the root shell prompt');
   S.TypeLine('ls /etc');
   Echo := S.WaitFor('# ', 'space-check prompt');
-  if Pos('ls /etc', Echo) = 0 then
+  if (Pos('ls /etc', Echo) = 0) and
+    (Pos('ls /etc', THiResConsole(S.Board.Video).KernelText) = 0) then
     Die('SPACE SCAN CODE NOT VERIFIED: the typed ls /etc did not ' +
       'echo with a space (' + S.TailText(80) + '). The ktab space ' +
       'entry lives in the uncommitted boot ROM; adjust the space ' +
