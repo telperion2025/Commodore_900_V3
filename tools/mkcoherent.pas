@@ -58,7 +58,7 @@ type
     procedure InsertDiskette(Blocks: LongInt);
   end;
 
-procedure Fail(const Msg: string);
+procedure Die(const Msg: string);
 begin
   WriteLn('mkcoherent: ', Msg);
   Halt(1);
@@ -156,11 +156,11 @@ begin
   Kbd := TZ8036CIO(Board.Keyboard);
   Hdc := THardDiskController(Board.Hdc);
   if Con = nil then
-    Fail('SCC console not attached');
+    Die('SCC console not attached');
   if Kbd = nil then
-    Fail('keyboard CIO not attached');
+    Die('keyboard CIO not attached');
   if Hdc = nil then
-    Fail('PDMAC card not attached');
+    Die('PDMAC card not attached');
 end;
 
 procedure TSession.Run(N: LongWord);
@@ -190,14 +190,14 @@ begin
     if (Same > PARK_STABLE) and (Total > MIN_BOOT_STEPS) then
     begin
       if Cpu.Pc <> KERNEL_PARK_PC then
-        Fail('boot parked at the wrong pc ($' + IntToHex(Cpu.Pc, 6) +
+        Die('boot parked at the wrong pc ($' + IntToHex(Cpu.Pc, 6) +
           '); console tail: ' + TailText(120));
       if Verbose then
         WriteLn('  kernel parked at $300FC2 after ', Total, ' steps');
       Exit;
     end;
   end;
-  Fail('boot did not reach the kernel idle park; console tail: ' +
+  Die('boot did not reach the kernel idle park; console tail: ' +
     TailText(120));
 end;
 
@@ -216,7 +216,7 @@ begin
       Ch := #13;
     Code := ScanCode(Ch);
     if Code < 0 then
-      Fail('cannot type character #' + IntToStr(Ord(Ch)) +
+      Die('cannot type character #' + IntToStr(Ord(Ch)) +
         ' (no ktab entry; the typed alphabet is lowercase letters, ' +
         'digits and - = [ ] ; '' ` \ , . / * space)');
     Kbd.Press(Char(Code));
@@ -284,7 +284,7 @@ begin
     end;
   end;
   if not Ok then
-    Fail('timeout waiting for ' + What + '; console tail: ' +
+    Die('timeout waiting for ' + What + '; console tail: ' +
       TailText(160));
   Result := EchoSince(Mark);
 end;
@@ -316,7 +316,7 @@ begin
   S.TypeLine('ls /etc');
   Echo := S.WaitFor('# ', 'space-check prompt');
   if Pos('ls /etc', Echo) = 0 then
-    Fail('SPACE SCAN CODE NOT VERIFIED: the typed ls /etc did not ' +
+    Die('SPACE SCAN CODE NOT VERIFIED: the typed ls /etc did not ' +
       'echo with a space (' + S.TailText(80) + '). The ktab space ' +
       'entry lives in the uncommitted boot ROM; adjust the space ' +
       'entry in tools/mkcoherent.pas and re-run.');
@@ -379,21 +379,21 @@ begin
     else if OutPath = '' then
       OutPath := A
     else
-      Fail('unexpected argument: ' + A);
+      Die('unexpected argument: ' + A);
     Inc(I);
   end;
   if OutPath = '' then
     Usage;
   if (Blocks < 2) or (Blocks > 100000) then
-    Fail('--blocks out of range (2..100000)');
+    Die('--blocks out of range (2..100000)');
   if not FileExists(RomLo) then
-    Fail('boot EPROM (low) not found: ' + RomLo + ' - run ' +
+    Die('boot EPROM (low) not found: ' + RomLo + ' - run ' +
       'tools/fetch_roms.sh first (dumps are untracked by policy)');
   if not FileExists(RomHi) then
-    Fail('boot EPROM (high) not found: ' + RomHi + ' - run ' +
+    Die('boot EPROM (high) not found: ' + RomHi + ' - run ' +
       'tools/fetch_roms.sh first (dumps are untracked by policy)');
   if not FileExists(Boot) then
-    Fail('Coherent Vol 1 image not found: ' + Boot);
+    Die('Coherent Vol 1 image not found: ' + Boot);
 
   WriteLn('[1/3] booting Coherent (root fs on the boot floppy, ' +
     'rootdev doctrine) ...');
@@ -407,7 +407,7 @@ begin
   S.TypeLine('/etc/mkfs ' + FD_DEVICE + ' ' + IntToStr(Blocks));
   Echo := S.WaitFor('# ', 'mkfs completion prompt');
   if Pos('Can''t find', Echo) > 0 then
-    Fail('mkfs was not found - aborting');
+    Die('mkfs was not found - aborting');
   S.TypeLine('/etc/mount ' + FD_DEVICE + ' ' + MOUNT_POINT);
   S.WaitFor('# ', 'mount completion prompt');
   { seed the filesystem: one real file copied on by Coherent itself }
@@ -430,7 +430,7 @@ begin
   WriteLn('  wrote ', Size, ' bytes (', Size div 512,
     ' blocks) - a Coherent-built filesystem');
   if Size < Int64(Blocks) * 512 div 2 then
-    Fail('suspiciously small image - the filesystem superblock ' +
+    Die('suspiciously small image - the filesystem superblock ' +
       'write may have failed');
 
   if Verify then
@@ -452,7 +452,7 @@ begin
     V.TypeLine('ls ' + MOUNT_POINT);
     Echo := V.WaitFor('# ', 'ls completion');
     if Pos('motd', Echo) = 0 then
-      Fail('VERIFY FAILED: the seeded file is not visible on the ' +
+      Die('VERIFY FAILED: the seeded file is not visible on the ' +
         'mounted image');
     V.TypeLine('/etc/umount ' + FD_DEVICE);
     V.WaitFor('# ', 'verify umount prompt');
