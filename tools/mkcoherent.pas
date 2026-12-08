@@ -56,6 +56,7 @@ type
     function EchoSince(Mark: LongInt): string;
     function TailText(N: LongInt): string;
     procedure InsertDiskette(Blocks: LongInt);
+    function CmdLogText(N: LongInt): string;
   end;
 
 procedure Die(const Msg: string);
@@ -197,8 +198,731 @@ begin
       Exit;
     end;
   end;
-  Die('boot did not reach the kernel idle park; console tail: ' +
-    TailText(120));
+  Die('boot did not reach the kernel idle park; halt=' +
+    IntToStr(Ord(Cpu.Halt)) + ' pc=
+
+procedure TSession.TypeLine(const S: string);
+var
+  I, Code, N: LongInt;
+  Ch: Char;
+begin
+  { one shell line the way the kernel kb driver takes it; the final
+    key is Enter (#13 -> scan 0x1C) }
+  for I := 1 to Length(S) + 1 do
+  begin
+    if I <= Length(S) then
+      Ch := S[I]
+    else
+      Ch := #13;
+    Code := ScanCode(Ch);
+    if Code < 0 then
+      Die('cannot type character #' + IntToStr(Ord(Ch)) +
+        ' (no ktab entry; the typed alphabet is lowercase letters, ' +
+        'digits and - = [ ] ; '' ` \ , . / * space)');
+    Kbd.Press(Char(Code));
+    N := 0;
+    repeat
+      Board.Step;
+      Inc(N);
+    until (not Kbd.KeyPending) or (N >= CONSUME_STEPS);
+    Run(SETTLE_STEPS);
+  end;
+  if Verbose then
+    WriteLn('  typed: ', S);
+end;
+
+function TSession.EchoSince(Mark: LongInt): string;
+var
+  I, N: LongInt;
+begin
+  N := Length(Con.Output);
+  if N <= Mark then
+    Exit('');
+  SetLength(Result, N - Mark);
+  for I := Mark to N - 1 do
+    Result[I - Mark + 1] := Chr(Con.Output[I]);
+end;
+
+function TSession.TailText(N: LongInt): string;
+var
+  I, Len, Start: LongInt;
+begin
+  Len := Length(Con.Output);
+  if N > Len then
+    N := Len;
+  Start := Len - N;
+  SetLength(Result, N);
+  for I := 0 to N - 1 do
+    Result[I + 1] := Chr(Con.Output[Start + I]);
+end;
+
+function TSession.WaitFor(const Needle, What: string): string;
+var
+  Mark, LastLen, Len, N, L, I: LongInt;
+  Ok: Boolean;
+begin
+  Mark := Length(Con.Output);
+  L := Length(Needle);
+  LastLen := Mark;
+  N := 0;
+  Ok := False;
+  while (N < PROMPT_TIMEOUT) and (not Ok) do
+  begin
+    Board.Step;
+    Inc(N);
+    Len := Length(Con.Output);
+    if Len <> LastLen then
+    begin
+      LastLen := Len;
+      if Len - Mark >= L then
+      begin
+        Ok := True;
+        for I := 0 to L - 1 do
+          if Con.Output[Len - L + I] <> Ord(Needle[I + 1]) then
+            Ok := False;
+      end;
+    end;
+  end;
+  if not Ok then
+    Die('timeout waiting for ' + What + '; console tail: ' +
+      TailText(160));
+  Result := EchoSince(Mark);
+end;
+
+function TSession.CmdLogText(N: LongInt): string;
+var
+  I, Start: LongInt;
+  E: TCmdLogEntry;
+begin
+  Result := '';
+  if Length(Hdc.CommandLog) = 0 then
+    Exit('[none]');
+  if N > Length(Hdc.CommandLog) then
+    N := Length(Hdc.CommandLog);
+  Start := Length(Hdc.CommandLog) - N;
+  for I := Start to Length(Hdc.CommandLog) - 1 do
+  begin
+    E := Hdc.CommandLog[I];
+    if I > Start then
+      Result := Result + ' | ';
+    Result := Result + E.Ctrl + ' op=' + IntToHex(E.Opcode, 2) +
+      ' lba=' + IntToStr(E.Lba) + ' n=' + IntToStr(E.N) +
+      ' dma=
+begin
+  { the emulator-age equivalent of popping the diskette out
+    mid-session: the kernel only touches the drive through PDMAC
+    command blocks, so the swap is invisible until the next command }
+  SetLength(Hdc.Floppy.Image, Blocks * 512);
+  if Blocks > 0 then
+    FillChar(Hdc.Floppy.Image[0], Blocks * 512, 0);
+  Hdc.Floppy.Sectors := Blocks;
+  if Verbose then
+    WriteLn('  diskette swapped: ', Blocks, ' blocks');
+end;
+
+{ getty -> root login -> '# ' prompt (the proven 5c chain), then a
+  live space-code check: the typed 'ls /etc' line must come back in
+  the console echo with the space intact. }
+procedure LoginRoot(S: TSession);
+var
+  Echo: string;
+begin
+  S.TypeLine('/etc/getty');
+  S.WaitFor('Coherent login: ', 'the login prompt');
+  S.TypeLine('root');
+  S.WaitFor('# ', 'the root shell prompt');
+  S.TypeLine('ls /etc');
+  Echo := S.WaitFor('# ', 'space-check prompt');
+  if Pos('ls /etc', Echo) = 0 then
+    Die('SPACE SCAN CODE NOT VERIFIED: the typed ls /etc did not ' +
+      'echo with a space (' + S.TailText(80) + '). The ktab space ' +
+      'entry lives in the uncommitted boot ROM; adjust the space ' +
+      'entry in tools/mkcoherent.pas and re-run.');
+  if S.Verbose then
+    WriteLn('  logged in as root; space scan code verified live');
+end;
+
+var
+  OutPath, RomLo, RomHi, Boot, Src, A, Echo: string;
+  Blocks, I: LongInt;
+  Verify, Verbose: Boolean;
+  S, V: TSession;
+  Img: TByteArr;
+  Fs: TFileStream;
+  Size: Int64;
+begin
+  OutPath := '';
+  Blocks := DEFAULT_BLOCKS;
+  Src := '/etc/motd';
+  RomLo := 'assets/roms/EPROM_C_900_boot-L_V_1.0.bin';
+  RomHi := 'assets/roms/EPROM_C_900_boot-H_V_1.0.bin';
+  Boot := 'assets/Coherent.0.7.3.Vol1.Hi.Res.bin';
+  Verify := False;
+  Verbose := False;
+  I := 1;
+  while I <= ParamCount do
+  begin
+    A := ParamStr(I);
+    if (A = '-h') or (A = '--help') then
+      Usage;
+    if A = '--blocks' then
+    begin
+      Inc(I);
+      Blocks := StrToIntDef(ParamStr(I), 0);
+    end
+    else if A = '--src' then
+    begin
+      Inc(I);
+      Src := ParamStr(I);
+    end
+    else if A = '--rom-lo' then
+    begin
+      Inc(I);
+      RomLo := ParamStr(I);
+    end
+    else if A = '--rom-hi' then
+    begin
+      Inc(I);
+      RomHi := ParamStr(I);
+    end
+    else if A = '--boot' then
+    begin
+      Inc(I);
+      Boot := ParamStr(I);
+    end
+    else if A = '--verify' then
+      Verify := True
+    else if A = '--verbose' then
+      Verbose := True
+    else if OutPath = '' then
+      OutPath := A
+    else
+      Die('unexpected argument: ' + A);
+    Inc(I);
+  end;
+  if OutPath = '' then
+    Usage;
+  if (Blocks < 2) or (Blocks > 100000) then
+    Die('--blocks out of range (2..100000)');
+  if not FileExists(RomLo) then
+    Die('boot EPROM (low) not found: ' + RomLo + ' - run ' +
+      'tools/fetch_roms.sh first (dumps are untracked by policy)');
+  if not FileExists(RomHi) then
+    Die('boot EPROM (high) not found: ' + RomHi + ' - run ' +
+      'tools/fetch_roms.sh first (dumps are untracked by policy)');
+  if not FileExists(Boot) then
+    Die('Coherent Vol 1 image not found: ' + Boot);
+
+  WriteLn('[1/3] booting Coherent (root fs on the boot floppy, ' +
+    'rootdev doctrine) ...');
+  S := TSession.Create(RomLo, RomHi, Boot, Verbose);
+  S.BootToShell;
+  LoginRoot(S);
+
+  WriteLn('[2/3] swapping in the blank diskette and building the ' +
+    'filesystem with Coherent mkfs ...');
+  S.InsertDiskette(Blocks);
+  S.TypeLine('/etc/mkfs ' + FD_DEVICE + ' ' + IntToStr(Blocks));
+  Echo := S.WaitFor('# ', 'mkfs completion prompt');
+  if Pos('Can''t find', Echo) > 0 then
+    Die('mkfs was not found - aborting');
+  S.TypeLine('/etc/mount ' + FD_DEVICE + ' ' + MOUNT_POINT);
+  S.WaitFor('# ', 'mount completion prompt');
+  { seed the filesystem: one real file copied on by Coherent itself }
+  S.TypeLine('cp ' + Src + ' ' + MOUNT_POINT + '/motd');
+  S.WaitFor('# ', 'cp completion prompt');
+  S.TypeLine('/etc/umount ' + FD_DEVICE);
+  S.WaitFor('# ', 'umount completion prompt');
+  S.TypeLine('sync');
+  S.WaitFor('# ', 'sync completion prompt');
+
+  WriteLn('[3/3] flushing the medium to ', OutPath, ' ...');
+  Fs := TFileStream.Create(OutPath, fmCreate);
+  try
+    if Length(S.Hdc.Floppy.Image) > 0 then
+      Fs.WriteBuffer(S.Hdc.Floppy.Image[0], Length(S.Hdc.Floppy.Image));
+  finally
+    Fs.Free;
+  end;
+  Size := Length(S.Hdc.Floppy.Image);
+  WriteLn('  wrote ', Size, ' bytes (', Size div 512,
+    ' blocks) - a Coherent-built filesystem');
+  if Size < Int64(Blocks) * 512 div 2 then
+    Die('suspiciously small image - the filesystem superblock ' +
+      'write may have failed');
+
+  if Verify then
+  begin
+    WriteLn('[verify] rebooting and mounting the new image ...');
+    V := TSession.Create(RomLo, RomHi, Boot, Verbose);
+    V.BootToShell;
+    LoginRoot(V);
+    Img := LoadFileBytes(OutPath);
+    SetLength(V.Hdc.Floppy.Image, Length(Img));
+    if Length(Img) > 0 then
+      Move(Img[0], V.Hdc.Floppy.Image[0], Length(Img));
+    V.Hdc.Floppy.Sectors := Length(Img) div 512;
+    if Verbose then
+      WriteLn('  diskette swapped: fresh image (', Length(Img) div 512,
+        ' blocks)');
+    V.TypeLine('/etc/mount ' + FD_DEVICE + ' ' + MOUNT_POINT);
+    V.WaitFor('# ', 'verify mount prompt');
+    V.TypeLine('ls ' + MOUNT_POINT);
+    Echo := V.WaitFor('# ', 'ls completion');
+    if Pos('motd', Echo) = 0 then
+      Die('VERIFY FAILED: the seeded file is not visible on the ' +
+        'mounted image');
+    V.TypeLine('/etc/umount ' + FD_DEVICE);
+    V.WaitFor('# ', 'verify umount prompt');
+    WriteLn('  verified: ', MOUNT_POINT, '/motd is present on the ' +
+      'mounted image');
+  end;
+  WriteLn('done: ', OutPath);
+end.
+ + IntToHex(Cpu.Pc, 6) +
+    ' steps=' + IntToStr(Total) + '; console tail: ' + TailText(200) +
+    '; last disk commands: ' + CmdLogText(12));
+end;
+
+procedure TSession.TypeLine(const S: string);
+var
+  I, Code, N: LongInt;
+  Ch: Char;
+begin
+  { one shell line the way the kernel kb driver takes it; the final
+    key is Enter (#13 -> scan 0x1C) }
+  for I := 1 to Length(S) + 1 do
+  begin
+    if I <= Length(S) then
+      Ch := S[I]
+    else
+      Ch := #13;
+    Code := ScanCode(Ch);
+    if Code < 0 then
+      Die('cannot type character #' + IntToStr(Ord(Ch)) +
+        ' (no ktab entry; the typed alphabet is lowercase letters, ' +
+        'digits and - = [ ] ; '' ` \ , . / * space)');
+    Kbd.Press(Char(Code));
+    N := 0;
+    repeat
+      Board.Step;
+      Inc(N);
+    until (not Kbd.KeyPending) or (N >= CONSUME_STEPS);
+    Run(SETTLE_STEPS);
+  end;
+  if Verbose then
+    WriteLn('  typed: ', S);
+end;
+
+function TSession.EchoSince(Mark: LongInt): string;
+var
+  I, N: LongInt;
+begin
+  N := Length(Con.Output);
+  if N <= Mark then
+    Exit('');
+  SetLength(Result, N - Mark);
+  for I := Mark to N - 1 do
+    Result[I - Mark + 1] := Chr(Con.Output[I]);
+end;
+
+function TSession.TailText(N: LongInt): string;
+var
+  I, Len, Start: LongInt;
+begin
+  Len := Length(Con.Output);
+  if N > Len then
+    N := Len;
+  Start := Len - N;
+  SetLength(Result, N);
+  for I := 0 to N - 1 do
+    Result[I + 1] := Chr(Con.Output[Start + I]);
+end;
+
+function TSession.WaitFor(const Needle, What: string): string;
+var
+  Mark, LastLen, Len, N, L, I: LongInt;
+  Ok: Boolean;
+begin
+  Mark := Length(Con.Output);
+  L := Length(Needle);
+  LastLen := Mark;
+  N := 0;
+  Ok := False;
+  while (N < PROMPT_TIMEOUT) and (not Ok) do
+  begin
+    Board.Step;
+    Inc(N);
+    Len := Length(Con.Output);
+    if Len <> LastLen then
+    begin
+      LastLen := Len;
+      if Len - Mark >= L then
+      begin
+        Ok := True;
+        for I := 0 to L - 1 do
+          if Con.Output[Len - L + I] <> Ord(Needle[I + 1]) then
+            Ok := False;
+      end;
+    end;
+  end;
+  if not Ok then
+    Die('timeout waiting for ' + What + '; console tail: ' +
+      TailText(160));
+  Result := EchoSince(Mark);
+end;
+
+procedure TSession.InsertDiskette(Blocks: LongInt);
+begin
+  { the emulator-age equivalent of popping the diskette out
+    mid-session: the kernel only touches the drive through PDMAC
+    command blocks, so the swap is invisible until the next command }
+  SetLength(Hdc.Floppy.Image, Blocks * 512);
+  if Blocks > 0 then
+    FillChar(Hdc.Floppy.Image[0], Blocks * 512, 0);
+  Hdc.Floppy.Sectors := Blocks;
+  if Verbose then
+    WriteLn('  diskette swapped: ', Blocks, ' blocks');
+end;
+
+{ getty -> root login -> '# ' prompt (the proven 5c chain), then a
+  live space-code check: the typed 'ls /etc' line must come back in
+  the console echo with the space intact. }
+procedure LoginRoot(S: TSession);
+var
+  Echo: string;
+begin
+  S.TypeLine('/etc/getty');
+  S.WaitFor('Coherent login: ', 'the login prompt');
+  S.TypeLine('root');
+  S.WaitFor('# ', 'the root shell prompt');
+  S.TypeLine('ls /etc');
+  Echo := S.WaitFor('# ', 'space-check prompt');
+  if Pos('ls /etc', Echo) = 0 then
+    Die('SPACE SCAN CODE NOT VERIFIED: the typed ls /etc did not ' +
+      'echo with a space (' + S.TailText(80) + '). The ktab space ' +
+      'entry lives in the uncommitted boot ROM; adjust the space ' +
+      'entry in tools/mkcoherent.pas and re-run.');
+  if S.Verbose then
+    WriteLn('  logged in as root; space scan code verified live');
+end;
+
+var
+  OutPath, RomLo, RomHi, Boot, Src, A, Echo: string;
+  Blocks, I: LongInt;
+  Verify, Verbose: Boolean;
+  S, V: TSession;
+  Img: TByteArr;
+  Fs: TFileStream;
+  Size: Int64;
+begin
+  OutPath := '';
+  Blocks := DEFAULT_BLOCKS;
+  Src := '/etc/motd';
+  RomLo := 'assets/roms/EPROM_C_900_boot-L_V_1.0.bin';
+  RomHi := 'assets/roms/EPROM_C_900_boot-H_V_1.0.bin';
+  Boot := 'assets/Coherent.0.7.3.Vol1.Hi.Res.bin';
+  Verify := False;
+  Verbose := False;
+  I := 1;
+  while I <= ParamCount do
+  begin
+    A := ParamStr(I);
+    if (A = '-h') or (A = '--help') then
+      Usage;
+    if A = '--blocks' then
+    begin
+      Inc(I);
+      Blocks := StrToIntDef(ParamStr(I), 0);
+    end
+    else if A = '--src' then
+    begin
+      Inc(I);
+      Src := ParamStr(I);
+    end
+    else if A = '--rom-lo' then
+    begin
+      Inc(I);
+      RomLo := ParamStr(I);
+    end
+    else if A = '--rom-hi' then
+    begin
+      Inc(I);
+      RomHi := ParamStr(I);
+    end
+    else if A = '--boot' then
+    begin
+      Inc(I);
+      Boot := ParamStr(I);
+    end
+    else if A = '--verify' then
+      Verify := True
+    else if A = '--verbose' then
+      Verbose := True
+    else if OutPath = '' then
+      OutPath := A
+    else
+      Die('unexpected argument: ' + A);
+    Inc(I);
+  end;
+  if OutPath = '' then
+    Usage;
+  if (Blocks < 2) or (Blocks > 100000) then
+    Die('--blocks out of range (2..100000)');
+  if not FileExists(RomLo) then
+    Die('boot EPROM (low) not found: ' + RomLo + ' - run ' +
+      'tools/fetch_roms.sh first (dumps are untracked by policy)');
+  if not FileExists(RomHi) then
+    Die('boot EPROM (high) not found: ' + RomHi + ' - run ' +
+      'tools/fetch_roms.sh first (dumps are untracked by policy)');
+  if not FileExists(Boot) then
+    Die('Coherent Vol 1 image not found: ' + Boot);
+
+  WriteLn('[1/3] booting Coherent (root fs on the boot floppy, ' +
+    'rootdev doctrine) ...');
+  S := TSession.Create(RomLo, RomHi, Boot, Verbose);
+  S.BootToShell;
+  LoginRoot(S);
+
+  WriteLn('[2/3] swapping in the blank diskette and building the ' +
+    'filesystem with Coherent mkfs ...');
+  S.InsertDiskette(Blocks);
+  S.TypeLine('/etc/mkfs ' + FD_DEVICE + ' ' + IntToStr(Blocks));
+  Echo := S.WaitFor('# ', 'mkfs completion prompt');
+  if Pos('Can''t find', Echo) > 0 then
+    Die('mkfs was not found - aborting');
+  S.TypeLine('/etc/mount ' + FD_DEVICE + ' ' + MOUNT_POINT);
+  S.WaitFor('# ', 'mount completion prompt');
+  { seed the filesystem: one real file copied on by Coherent itself }
+  S.TypeLine('cp ' + Src + ' ' + MOUNT_POINT + '/motd');
+  S.WaitFor('# ', 'cp completion prompt');
+  S.TypeLine('/etc/umount ' + FD_DEVICE);
+  S.WaitFor('# ', 'umount completion prompt');
+  S.TypeLine('sync');
+  S.WaitFor('# ', 'sync completion prompt');
+
+  WriteLn('[3/3] flushing the medium to ', OutPath, ' ...');
+  Fs := TFileStream.Create(OutPath, fmCreate);
+  try
+    if Length(S.Hdc.Floppy.Image) > 0 then
+      Fs.WriteBuffer(S.Hdc.Floppy.Image[0], Length(S.Hdc.Floppy.Image));
+  finally
+    Fs.Free;
+  end;
+  Size := Length(S.Hdc.Floppy.Image);
+  WriteLn('  wrote ', Size, ' bytes (', Size div 512,
+    ' blocks) - a Coherent-built filesystem');
+  if Size < Int64(Blocks) * 512 div 2 then
+    Die('suspiciously small image - the filesystem superblock ' +
+      'write may have failed');
+
+  if Verify then
+  begin
+    WriteLn('[verify] rebooting and mounting the new image ...');
+    V := TSession.Create(RomLo, RomHi, Boot, Verbose);
+    V.BootToShell;
+    LoginRoot(V);
+    Img := LoadFileBytes(OutPath);
+    SetLength(V.Hdc.Floppy.Image, Length(Img));
+    if Length(Img) > 0 then
+      Move(Img[0], V.Hdc.Floppy.Image[0], Length(Img));
+    V.Hdc.Floppy.Sectors := Length(Img) div 512;
+    if Verbose then
+      WriteLn('  diskette swapped: fresh image (', Length(Img) div 512,
+        ' blocks)');
+    V.TypeLine('/etc/mount ' + FD_DEVICE + ' ' + MOUNT_POINT);
+    V.WaitFor('# ', 'verify mount prompt');
+    V.TypeLine('ls ' + MOUNT_POINT);
+    Echo := V.WaitFor('# ', 'ls completion');
+    if Pos('motd', Echo) = 0 then
+      Die('VERIFY FAILED: the seeded file is not visible on the ' +
+        'mounted image');
+    V.TypeLine('/etc/umount ' + FD_DEVICE);
+    V.WaitFor('# ', 'verify umount prompt');
+    WriteLn('  verified: ', MOUNT_POINT, '/motd is present on the ' +
+      'mounted image');
+  end;
+  WriteLn('done: ', OutPath);
+end.
+ + IntToHex(E.Dma, 6);
+  end;
+end;
+
+procedure TSession.InsertDiskette(Blocks: LongInt);
+begin
+  { the emulator-age equivalent of popping the diskette out
+    mid-session: the kernel only touches the drive through PDMAC
+    command blocks, so the swap is invisible until the next command }
+  SetLength(Hdc.Floppy.Image, Blocks * 512);
+  if Blocks > 0 then
+    FillChar(Hdc.Floppy.Image[0], Blocks * 512, 0);
+  Hdc.Floppy.Sectors := Blocks;
+  if Verbose then
+    WriteLn('  diskette swapped: ', Blocks, ' blocks');
+end;
+
+{ getty -> root login -> '# ' prompt (the proven 5c chain), then a
+  live space-code check: the typed 'ls /etc' line must come back in
+  the console echo with the space intact. }
+procedure LoginRoot(S: TSession);
+var
+  Echo: string;
+begin
+  S.TypeLine('/etc/getty');
+  S.WaitFor('Coherent login: ', 'the login prompt');
+  S.TypeLine('root');
+  S.WaitFor('# ', 'the root shell prompt');
+  S.TypeLine('ls /etc');
+  Echo := S.WaitFor('# ', 'space-check prompt');
+  if Pos('ls /etc', Echo) = 0 then
+    Die('SPACE SCAN CODE NOT VERIFIED: the typed ls /etc did not ' +
+      'echo with a space (' + S.TailText(80) + '). The ktab space ' +
+      'entry lives in the uncommitted boot ROM; adjust the space ' +
+      'entry in tools/mkcoherent.pas and re-run.');
+  if S.Verbose then
+    WriteLn('  logged in as root; space scan code verified live');
+end;
+
+var
+  OutPath, RomLo, RomHi, Boot, Src, A, Echo: string;
+  Blocks, I: LongInt;
+  Verify, Verbose: Boolean;
+  S, V: TSession;
+  Img: TByteArr;
+  Fs: TFileStream;
+  Size: Int64;
+begin
+  OutPath := '';
+  Blocks := DEFAULT_BLOCKS;
+  Src := '/etc/motd';
+  RomLo := 'assets/roms/EPROM_C_900_boot-L_V_1.0.bin';
+  RomHi := 'assets/roms/EPROM_C_900_boot-H_V_1.0.bin';
+  Boot := 'assets/Coherent.0.7.3.Vol1.Hi.Res.bin';
+  Verify := False;
+  Verbose := False;
+  I := 1;
+  while I <= ParamCount do
+  begin
+    A := ParamStr(I);
+    if (A = '-h') or (A = '--help') then
+      Usage;
+    if A = '--blocks' then
+    begin
+      Inc(I);
+      Blocks := StrToIntDef(ParamStr(I), 0);
+    end
+    else if A = '--src' then
+    begin
+      Inc(I);
+      Src := ParamStr(I);
+    end
+    else if A = '--rom-lo' then
+    begin
+      Inc(I);
+      RomLo := ParamStr(I);
+    end
+    else if A = '--rom-hi' then
+    begin
+      Inc(I);
+      RomHi := ParamStr(I);
+    end
+    else if A = '--boot' then
+    begin
+      Inc(I);
+      Boot := ParamStr(I);
+    end
+    else if A = '--verify' then
+      Verify := True
+    else if A = '--verbose' then
+      Verbose := True
+    else if OutPath = '' then
+      OutPath := A
+    else
+      Die('unexpected argument: ' + A);
+    Inc(I);
+  end;
+  if OutPath = '' then
+    Usage;
+  if (Blocks < 2) or (Blocks > 100000) then
+    Die('--blocks out of range (2..100000)');
+  if not FileExists(RomLo) then
+    Die('boot EPROM (low) not found: ' + RomLo + ' - run ' +
+      'tools/fetch_roms.sh first (dumps are untracked by policy)');
+  if not FileExists(RomHi) then
+    Die('boot EPROM (high) not found: ' + RomHi + ' - run ' +
+      'tools/fetch_roms.sh first (dumps are untracked by policy)');
+  if not FileExists(Boot) then
+    Die('Coherent Vol 1 image not found: ' + Boot);
+
+  WriteLn('[1/3] booting Coherent (root fs on the boot floppy, ' +
+    'rootdev doctrine) ...');
+  S := TSession.Create(RomLo, RomHi, Boot, Verbose);
+  S.BootToShell;
+  LoginRoot(S);
+
+  WriteLn('[2/3] swapping in the blank diskette and building the ' +
+    'filesystem with Coherent mkfs ...');
+  S.InsertDiskette(Blocks);
+  S.TypeLine('/etc/mkfs ' + FD_DEVICE + ' ' + IntToStr(Blocks));
+  Echo := S.WaitFor('# ', 'mkfs completion prompt');
+  if Pos('Can''t find', Echo) > 0 then
+    Die('mkfs was not found - aborting');
+  S.TypeLine('/etc/mount ' + FD_DEVICE + ' ' + MOUNT_POINT);
+  S.WaitFor('# ', 'mount completion prompt');
+  { seed the filesystem: one real file copied on by Coherent itself }
+  S.TypeLine('cp ' + Src + ' ' + MOUNT_POINT + '/motd');
+  S.WaitFor('# ', 'cp completion prompt');
+  S.TypeLine('/etc/umount ' + FD_DEVICE);
+  S.WaitFor('# ', 'umount completion prompt');
+  S.TypeLine('sync');
+  S.WaitFor('# ', 'sync completion prompt');
+
+  WriteLn('[3/3] flushing the medium to ', OutPath, ' ...');
+  Fs := TFileStream.Create(OutPath, fmCreate);
+  try
+    if Length(S.Hdc.Floppy.Image) > 0 then
+      Fs.WriteBuffer(S.Hdc.Floppy.Image[0], Length(S.Hdc.Floppy.Image));
+  finally
+    Fs.Free;
+  end;
+  Size := Length(S.Hdc.Floppy.Image);
+  WriteLn('  wrote ', Size, ' bytes (', Size div 512,
+    ' blocks) - a Coherent-built filesystem');
+  if Size < Int64(Blocks) * 512 div 2 then
+    Die('suspiciously small image - the filesystem superblock ' +
+      'write may have failed');
+
+  if Verify then
+  begin
+    WriteLn('[verify] rebooting and mounting the new image ...');
+    V := TSession.Create(RomLo, RomHi, Boot, Verbose);
+    V.BootToShell;
+    LoginRoot(V);
+    Img := LoadFileBytes(OutPath);
+    SetLength(V.Hdc.Floppy.Image, Length(Img));
+    if Length(Img) > 0 then
+      Move(Img[0], V.Hdc.Floppy.Image[0], Length(Img));
+    V.Hdc.Floppy.Sectors := Length(Img) div 512;
+    if Verbose then
+      WriteLn('  diskette swapped: fresh image (', Length(Img) div 512,
+        ' blocks)');
+    V.TypeLine('/etc/mount ' + FD_DEVICE + ' ' + MOUNT_POINT);
+    V.WaitFor('# ', 'verify mount prompt');
+    V.TypeLine('ls ' + MOUNT_POINT);
+    Echo := V.WaitFor('# ', 'ls completion');
+    if Pos('motd', Echo) = 0 then
+      Die('VERIFY FAILED: the seeded file is not visible on the ' +
+        'mounted image');
+    V.TypeLine('/etc/umount ' + FD_DEVICE);
+    V.WaitFor('# ', 'verify umount prompt');
+    WriteLn('  verified: ', MOUNT_POINT, '/motd is present on the ' +
+      'mounted image');
+  end;
+  WriteLn('done: ', OutPath);
+end.
+ + IntToHex(Cpu.Pc, 6) +
+    ' steps=' + IntToStr(Total) + '; console tail: ' + TailText(200) +
+    '; last disk commands: ' + CmdLogText(12));
 end;
 
 procedure TSession.TypeLine(const S: string);
