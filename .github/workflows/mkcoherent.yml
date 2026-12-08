@@ -46,7 +46,7 @@ jobs:
           set -o pipefail
           ./bin/mkcoherent coherent-fd.img --verify --verbose 2>&1 | tee -a "$LOG"
       - name: Export image to the image-export branch
-        if: always()   { ship the built image even when --verify fails, for offline analysis }
+        if: always()   # ship the built image even when --verify fails, for offline analysis
         run: |
           set -o pipefail
           {
