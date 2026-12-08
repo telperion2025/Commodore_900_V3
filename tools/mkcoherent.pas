@@ -258,7 +258,15 @@ begin
       WriteLn('  [trace] step=', Total,
         ' hash=', IntToHex(RamHash(Cpu.Mem, $100000), 8),
         ' pc=', IntToHex(Cpu.Pc, 6));
-    if (Total > MIN_BOOT_STEPS) and Cpu.Halt then
+    { The first HALT at 0x300FC2 (~7.15M steps) is a TRANSIENT
+      mid-boot idle park: the kernel halts waiting for the timer VI,
+      wakes ~every 65534 steps and continues the boot. Lockstep RAM
+      hashes against the Python oracle match through 7.15M and diverge
+      only because the oracle keeps running to the cap. Mirror the
+      oracle exactly: park = pc stable > PARK_STABLE (never fires,
+      timer wakes cap it at 65534) or the BOOT_STEPS cap, verified
+      pc = the idle park. [C: differential hash run 2026-12-08] }
+    if (Same > PARK_STABLE) or (Total >= BOOT_STEPS) then
       if Cpu.Pc = KERNEL_PARK_PC then
       begin
         if Verbose then
