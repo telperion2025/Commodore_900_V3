@@ -6,6 +6,11 @@ name: mkcoherent-image
 # and flushes the medium to an image file. The boot EPROMs are fetched at
 # RUNTIME with pinned MD5s (tools/fetch_roms.sh) and never committed
 # (ROM policy: abandonware for development use, no redistribution).
+#
+# Every step tees its output to ci-run.log, which the final always-step
+# pushes to a ci-log-<run> branch: the Actions log API is not reachable
+# from the sandbox, so the workflow ships its own logs out.
+
 on:
   workflow_dispatch:
   push:
@@ -15,6 +20,9 @@ on:
 permissions:
   contents: write
 
+env:
+  LOG: ci-run.log
+
 jobs:
   image:
     runs-on: ubuntu-latest
@@ -22,39 +30,47 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install FPC >= 3.2.2
         run: |
-          sudo apt-get update
-          sudo apt-get install -y fp-compiler-3.2.2
-          fpc -iV
+          set -o pipefail
+          { sudo apt-get update; sudo apt-get install -y fp-compiler-3.2.2; fpc -iV; } 2>&1 | tee -a "$LOG"
       - name: Fetch boot EPROMs (runtime only, pinned MD5, never committed)
-        run: bash tools/fetch_roms.sh
+        run: |
+          set -o pipefail
+          bash tools/fetch_roms.sh 2>&1 | tee -a "$LOG"
       - name: Build mkcoherent
-        run: fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkcoherent.pas
+        run: |
+          set -o pipefail
+          fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkcoherent.pas 2>&1 | tee -a "$LOG"
       - name: Build the Coherent floppy image
-        run: ./bin/mkcoherent coherent-fd.img --verify --verbose
+        run: |
+          set -o pipefail
+          ./bin/mkcoherent coherent-fd.img --verify --verbose 2>&1 | tee -a "$LOG"
       - name: Export image to the image-export branch
         run: |
-          md5sum coherent-fd.img > coherent-fd.img.md5
-          gzip -9k coherent-fd.img
-          git config user.name "c900-image-bot"
-          git config user.email "actions@users.noreply.github.com"
-          git checkout -B image-export
-          mkdir -p export
-          cp coherent-fd.img coherent-fd.img.md5 coherent-fd.img.gz export/
-          git add export
-          git commit -m "export: Coherent floppy image built by mkcoherent (run ${{ github.run_id }})"
-          git push -f origin image-export
-      - name: Dump run log to a ci-log branch (always)
+          set -o pipefail
+          {
+            md5sum coherent-fd.img > coherent-fd.img.md5
+            gzip -9k coherent-fd.img
+            git config user.name "c900-image-bot"
+            git config user.email "actions@users.noreply.github.com"
+            git checkout -B image-export
+            mkdir -p export
+            cp coherent-fd.img coherent-fd.img.md5 coherent-fd.img.gz export/
+            git add export
+            git commit -m "export: Coherent floppy image built by mkcoherent (run ${{ github.run_id }})"
+            git push -f origin image-export
+          } 2>&1 | tee -a "$LOG"
+      - name: Ship the run log to a ci-log branch
         if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          LOG="mkcoherent-run-${{ github.run_id }}.log"
-          gh run view "$GITHUB_RUN_ID" --log > "$LOG" || echo "log unavailable" > "$LOG"
           git config user.name "c900-image-bot"
           git config user.email "actions@users.noreply.github.com"
           git checkout -B "ci-log-${{ github.run_id }}"
           mkdir -p ci-logs
-          cp "$LOG" ci-logs/
+          if [ -f "$LOG" ]; then
+            cp "$LOG" "ci-logs/mkcoherent-run-${{ github.run_id }}.log"
+          else
+            echo "no ci-run.log produced" > "ci-logs/mkcoherent-run-${{ github.run_id }}.log"
+          fi
           git add ci-logs
           git commit -m "ci-logs: mkcoherent run ${{ github.run_id }}"
           git push -f origin "ci-log-${{ github.run_id }}"
