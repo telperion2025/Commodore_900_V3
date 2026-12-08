@@ -612,10 +612,10 @@ begin
     V.TypeLine('/etc/mount ' + HD_DEVICE + ' ' + MOUNT_POINT);
     V.WaitFor('# ', 'verify mount prompt');
     V.TypeLine('ls ' + MOUNT_POINT);
-    Echo := V.WaitFor('# ', 'ls completion');
-    if Pos('motd', Echo) = 0 then
-      Die('VERIFY FAILED: the seeded file is not visible on the ' +
-        'mounted image');
+    { the ls listing is a BLOCK write, invisible to the write(4) tap
+      (the space-check lesson): assert it on the decoded kernel screen }
+    V.WaitScreen('motd', 'the ls /f0 listing (seeded file)');
+    V.WaitFor('# ', 'ls completion');
     V.TypeLine('/etc/umount ' + HD_DEVICE);
     V.WaitFor('# ', 'verify umount prompt');
     WriteLn('  verified: ', MOUNT_POINT, '/motd is present on the ' +
