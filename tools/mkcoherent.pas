@@ -19,9 +19,10 @@ program mkcoherent;
   point at their evidence; the typing protocol and park constants
   come from the proven 5c login suite in this repo (tests/
   test_login_shell.pas). The SPACE scan code (0x39) is live-pinned
-  [C: Python-oracle run 2026-12-08 - typing 'ls /etc' after the root
-  login echoes on the kernel screen with the space intact]; every
-  run still live-verifies it via the screen decode. }
+  [C: Python-oracle run 2026-12-08 + V3 CI run 48085719983 - typing
+  'ls /etc' after the root login lists the directory, space intact
+  (the typed-line echo itself decodes with a spurious gap)]; every
+  run still live-verifies it via the ls /etc screen listing. }
 
 uses
   SysUtils, Classes, C900P.Cpu.K, C900P.Cpu, C900P.Board, C900P.Machine,
@@ -459,17 +460,19 @@ begin
   S.TypeLine('root');
   S.WaitFor('# ', 'the root shell prompt');
   S.TypeLine('ls /etc');
-  { the typed-line echo reaches the console as a BLOCK write, not a
-    write(4) single-char tap [C: 5c suite note; oracle run
-    2026-12-08], so the space check must watch the SCREEN decode }
-  S.WaitScreen('ls /etc', 'the ls /etc echo (space scan code)');
+  { space proof: the typed-line echo reaches the console as a BLOCK
+    write (invisible to the write(4) tap) and the kernel-screen decode
+    renders it with a spurious gap [C: run 48085719983: '#l s /etc'],
+    so assert the RESULT: 'ls /etc' with a working space lists the
+    directory - mkfs/umount are /etc entries that never appear on
+    the boot screen }
+  S.WaitScreen('umount', 'the ls /etc listing (space scan code)');
   Echo := S.WaitFor('# ', 'space-check prompt');
-  if (Pos('ls /etc', Echo) = 0) and
-    (Pos('ls /etc', THiResConsole(S.Board.Video).KernelText) = 0) then
-    Die('SPACE SCAN CODE NOT VERIFIED: the typed ls /etc did not ' +
-      'echo with a space (' + S.TailText(80) + '). The ktab space ' +
-      'entry lives in the uncommitted boot ROM; adjust the space ' +
-      'entry in tools/mkcoherent.pas and re-run.');
+  if Pos('mkfs', THiResConsole(S.Board.Video).KernelText) = 0 then
+    Die('SPACE SCAN CODE NOT VERIFIED: ls /etc did not list the ' +
+      'directory (' + S.TailText(80) + '). The ktab space entry ' +
+      'lives in the uncommitted boot ROM; adjust the space entry in ' +
+      'tools/mkcoherent.pas and re-run.');
   if S.Verbose then
     WriteLn('  logged in as root; space scan code verified live');
 end;
