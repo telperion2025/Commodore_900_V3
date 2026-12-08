@@ -426,7 +426,7 @@ begin
   finally
     Fs.Free;
   end;
-  Size := FileGetSize(OutPath);
+  Size := Length(S.Hdc.Floppy.Image);
   WriteLn('  wrote ', Size, ' bytes (', Size div 512,
     ' blocks) - a Coherent-built filesystem');
   if Size < Int64(Blocks) * 512 div 2 then
