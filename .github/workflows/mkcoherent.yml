@@ -1,0 +1,42 @@
+name: mkcoherent-image
+
+# Builds a working Coherent floppy image with the emulator itself:
+# tools/mkcoherent.pas boots real Coherent 0.7.3 headlessly, formats a
+# blank diskette with Coherent's own /etc/mkfs (Release Notes section 4)
+# and flushes the medium to an image file. The boot EPROMs are fetched at
+# RUNTIME with pinned MD5s (tools/fetch_roms.sh) and never committed
+# (ROM policy: abandonware for development use, no redistribution).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['tools/mkcoherent.pas', '.github/workflows/mkcoherent.yml']
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install FPC >= 3.2.2
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fp-compiler-3.2.2
+          fpc -iV
+      - name: Fetch boot EPROMs (runtime only, pinned MD5, never committed)
+        run: bash tools/fetch_roms.sh
+      - name: Build mkcoherent
+        run: fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkcoherent.pas
+      - name: Build the Coherent floppy image
+        run: ./bin/mkcoherent coherent-fd.img --verify --verbose
+      - name: Export image to the image-export branch
+        run: |
+          md5sum coherent-fd.img > coherent-fd.img.md5
+          gzip -9k coherent-fd.img
+          git config user.name "c900-image-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git checkout -B image-export
+          mkdir -p export
+          cp coherent-fd.img coherent-fd.img.md5 coherent-fd.img.gz export/
+          git add export
+          git commit -m "export: Coherent floppy image built by mkcoherent (run ${{ github.run_id }})"
+          git push -f origin image-export
