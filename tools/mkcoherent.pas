@@ -129,6 +129,19 @@ begin
   end;
 end;
 
+procedure DumpFile(const Name: string; P: Pointer; N: LongWord);
+var
+  Fs: TFileStream;
+begin
+  Fs := TFileStream.Create(Name, fmCreate);
+  try
+    if N > 0 then
+      Fs.WriteBuffer(P^, N);
+  finally
+    Fs.Free;
+  end;
+end;
+
 function LoadFileBytes(const Path: string): TByteArr;
 var
   Fs: TFileStream;
@@ -241,6 +254,9 @@ begin
           Die('kernel font table not found in RAM (screen decode unavailable)');
         if Pos('# ', THiResConsole(Board.Video).KernelText) = 0 then
         begin
+          DumpFile('park-mem.bin', Cpu.Mem, MEM_SIZE);
+          DumpFile('park-vram.bin', THiResConsole(Board.Video).Vram,
+            HIRES_VRAM_SIZE);
           WriteLn('  [diag] console tap tail: ' + TailText(400));
           WriteLn('  [diag] kernel font base: ' +
             IntToHex(THiResConsole(Board.Video).KernelFontBase, 8));

@@ -60,6 +60,26 @@ jobs:
             git commit -m "export: Coherent floppy image built by mkcoherent (run ${{ github.run_id }})"
             git push -f origin image-export
           } 2>&1 | tee -a "$LOG"
+      - name: Export park diagnostics
+        if: always()
+        run: |
+          set -o pipefail
+          {
+            if [ -f park-mem.bin ]; then
+              gzip -9k park-mem.bin park-vram.bin
+              git config user.name "c900-image-bot"
+              git config user.email "actions@users.noreply.github.com"
+              git checkout -B diag-export
+              mkdir -p diag
+              cp park-mem.bin.gz park-vram.bin.gz diag/
+              git add diag
+              git commit -m "diag: park state dump (run ${{ github.run_id }})"
+              git push -f origin diag-export
+            else
+              echo "no park dumps produced"
+            fi
+          } 2>&1 | tee -a "$LOG"
+
       - name: Ship the run log to a ci-log branch
         if: always()
         run: |
