@@ -129,6 +129,17 @@ begin
   end;
 end;
 
+function RamHash(Mem: PByteArray; N: LongWord): LongWord;
+var
+  I: LongWord;
+  H: LongWord;
+begin
+  H := $811C9DC5;
+  for I := 0 to N - 1 do
+    H := (H xor Mem^[I]) * $01000193;
+  Result := H;
+end;
+
 procedure DumpFile(const Name: string; P: Pointer; N: LongWord);
 var
   Fs: TFileStream;
@@ -243,6 +254,10 @@ begin
       LastPc := Cpu.Pc;
       Same := 0;
     end;
+    if (Total mod 50000) = 0 then
+      WriteLn('  [trace] step=', Total,
+        ' hash=', IntToHex(RamHash(Cpu.Mem, $100000), 8),
+        ' pc=', IntToHex(Cpu.Pc, 6));
     if (Total > MIN_BOOT_STEPS) and Cpu.Halt then
       if Cpu.Pc = KERNEL_PARK_PC then
       begin
