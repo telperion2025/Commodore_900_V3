@@ -40,3 +40,18 @@ jobs:
           git add export
           git commit -m "export: Coherent floppy image built by mkcoherent (run ${{ github.run_id }})"
           git push -f origin image-export
+      - name: Dump run log to a ci-log branch (always)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          LOG="mkcoherent-run-${{ github.run_id }}.log"
+          gh run view "$GITHUB_RUN_ID" --log > "$LOG" || echo "log unavailable" > "$LOG"
+          git config user.name "c900-image-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git checkout -B "ci-log-${{ github.run_id }}"
+          mkdir -p ci-logs
+          cp "$LOG" ci-logs/
+          git add ci-logs
+          git commit -m "ci-logs: mkcoherent run ${{ github.run_id }}"
+          git push -f origin "ci-log-${{ github.run_id }}"
