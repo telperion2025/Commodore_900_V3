@@ -579,6 +579,12 @@ begin
   S.WaitFor('# ', 'umount completion prompt');
   S.TypeLine('sync');
   S.WaitFor('# ', 'sync completion prompt');
+  if Verbose then
+  begin
+    WriteLn('  [diag] build-phase screen decode (mount/cp output check):');
+    WriteLn(THiResConsole(S.Board.Video).KernelText);
+    WriteLn('  [diag] last disk commands: ' + S.CmdLogText(24));
+  end;
 
   WriteLn('[3/3] flushing the medium to ', OutPath, ' ...');
   Fs := TFileStream.Create(OutPath, fmCreate);
