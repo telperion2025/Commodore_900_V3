@@ -188,15 +188,14 @@ begin
       LastPc := Cpu.Pc;
       Same := 0;
     end;
-    if (Same > PARK_STABLE) and (Total > MIN_BOOT_STEPS) then
-    begin
-      if Cpu.Pc <> KERNEL_PARK_PC then
-        Die('boot parked at the wrong pc, hex ' + IntToHex(Cpu.Pc, 6) +
-          '; console tail: ' + TailText(120));
-      if Verbose then
-        WriteLn('  kernel parked at hex 300FC2 after ', Total, ' steps');
-      Exit;
-    end;
+    if (Total > MIN_BOOT_STEPS) and Cpu.Halt then
+      if Cpu.Pc = KERNEL_PARK_PC then
+      begin
+        if Verbose then
+          WriteLn('  kernel parked (halt at hex 300FC2) after ', Total,
+            ' steps');
+        Exit;
+      end;
   end;
   Die('boot did not reach the kernel idle park; halt=' +
     IntToStr(Ord(Cpu.Halt)) + ' pc=' + IntToHex(Cpu.Pc, 6) +
