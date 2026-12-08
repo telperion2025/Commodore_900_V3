@@ -497,7 +497,7 @@ var
 begin
   OutPath := '';
   Blocks := DEFAULT_BLOCKS;
-  Src := '/etc/motd';
+  Src := '/etc/passwd';  { Coherent 0.7.3 has no /etc/motd - cp printed 'can't find' }
   RomLo := 'assets/roms/EPROM_C_900_boot-L_V_1.0.bin';
   RomHi := 'assets/roms/EPROM_C_900_boot-H_V_1.0.bin';
   Boot := 'assets/Coherent.0.7.3.Vol1.Hi.Res.bin';
@@ -573,7 +573,7 @@ begin
   S.TypeLine('/etc/mount ' + HD_DEVICE + ' ' + MOUNT_POINT);
   S.WaitFor('# ', 'mount completion prompt');
   { seed the filesystem: one real file copied on by Coherent itself }
-  S.TypeLine('cp ' + Src + ' ' + MOUNT_POINT + '/motd');
+  S.TypeLine('cp ' + Src + ' ' + MOUNT_POINT + '/success');
   S.WaitFor('# ', 'cp completion prompt');
   S.TypeLine('/etc/umount ' + HD_DEVICE);
   S.WaitFor('# ', 'umount completion prompt');
@@ -620,11 +620,11 @@ begin
     V.TypeLine('ls ' + MOUNT_POINT);
     { the ls listing is a BLOCK write, invisible to the write(4) tap
       (the space-check lesson): assert it on the decoded kernel screen }
-    V.WaitScreen('motd', 'the ls /f0 listing (seeded file)');
+    V.WaitScreen('success', 'the ls /f0 listing (seeded file)');
     V.WaitFor('# ', 'ls completion');
     V.TypeLine('/etc/umount ' + HD_DEVICE);
     V.WaitFor('# ', 'verify umount prompt');
-    WriteLn('  verified: ', MOUNT_POINT, '/motd is present on the ' +
+    WriteLn('  verified: ', MOUNT_POINT, '/success is present on the ' +
       'mounted image');
   end;
   WriteLn('done: ', OutPath);
