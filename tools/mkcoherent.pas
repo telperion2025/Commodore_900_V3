@@ -1,12 +1,12 @@
 {$mode objfpc}{$H+}{$B+}
 program mkcoherent;
 
-{ Headless Coherent floppy-image factory - Pascal port of the Python
+{ Headless Coherent filesystem-image factory - Pascal port of the Python
   oracle repo's tools/mkcoherent.py (recipe: C900 Release Notes
   section 4). Boots the real Coherent 0.7.3 with the boot EPROMs,
-  logs in as root over the emulated console, swaps the PDMAC floppy
+  logs in as root over the emulated console, swaps the PDMAC hard-disk
   medium for a blank one mid-session, builds a filesystem with
-  Coherent's own /etc/mkfs (/dev/fd1, 2300 blocks, mount at /f0),
+  Coherent's own /etc/mkfs (/dev/hd0, 2300 blocks, mount at /f0),
   copies a seed file on, unmounts, syncs, and finally FLUSHES the
   in-memory medium back to the image file - the save path the PDMAC
   never had (its writes lived only in RAM).
@@ -37,7 +37,9 @@ const
   CONSUME_STEPS  = 600000;       { cap waiting for one key to be read [C] }
   PROMPT_TIMEOUT = 8000000;     { cap waiting for a prompt/echo [C] }
   DEFAULT_BLOCKS = 2300;         { C900 720K floppy (Rel. Notes s4) }
-  FD_DEVICE   = '/dev/fd1';
+  HD_DEVICE   = '/dev/hd0';   { build target: the hard-disk channel - the
+                              { root fs lives on the floppy and must stay
+                              { intact (rootdev doctrine) [C: CI 48087279463] }
   MOUNT_POINT = '/f0';
 
 type
@@ -60,7 +62,7 @@ type
     function RamContains(const Sub: string): Boolean;
     function EchoSince(Mark: LongInt): string;
     function TailText(N: LongInt): string;
-    procedure InsertDiskette(Blocks: LongInt);
+    procedure InsertHardDisk(Blocks: LongInt);
     function CmdLogText(N: LongInt): string;
   end;
 
@@ -435,17 +437,23 @@ begin
   end;
 end;
 
-procedure TSession.InsertDiskette(Blocks: LongInt);
+procedure TSession.InsertHardDisk(Blocks: LongInt);
 begin
-  { the emulator-age equivalent of popping the diskette out
-    mid-session: the kernel only touches the drive through PDMAC
-    command blocks, so the swap is invisible until the next command }
-  SetLength(Hdc.Floppy.Image, Blocks * 512);
+  { blank the HARD-DISK channel mid-session. The kernel roots on the
+    FLOPPY (rootdev doctrine, docs/07 of the oracle): the original fd1
+    recipe blanked the floppy - the RUNNING ROOT FILESYSTEM - and the
+    first uncached page-in after that fed zero pages into the shell,
+    which died in a storm of sh 'Argument too long' errors (zero-filled
+    words longer than STRSIZE) [C: CI run 48087279463]. The hd channel
+    only carries the boot image as a boot convenience and the kernel
+    never mounts it, so it is safe to blank; /dev/hd0 is proven
+    mountable in-session (server-config milestone, docs/07 15.2). }
+  SetLength(Hdc.Hd.Image, Blocks * 512);
   if Blocks > 0 then
-    FillChar(Hdc.Floppy.Image[0], Blocks * 512, 0);
-  Hdc.Floppy.Sectors := Blocks;
+    FillChar(Hdc.Hd.Image[0], Blocks * 512, 0);
+  Hdc.Hd.Sectors := Blocks;
   if Verbose then
-    WriteLn('  diskette swapped: ', Blocks, ' blocks');
+    WriteLn('  hard-disk medium swapped: ', Blocks, ' blocks');
 end;
 
 { getty -> root login -> '# ' prompt (the proven 5c chain), then a
@@ -555,19 +563,19 @@ begin
   S.BootToShell;
   LoginRoot(S);
 
-  WriteLn('[2/3] swapping in the blank diskette and building the ' +
+  WriteLn('[2/3] swapping in the blank hard-disk medium and building the ' +
     'filesystem with Coherent mkfs ...');
-  S.InsertDiskette(Blocks);
-  S.TypeLine('/etc/mkfs ' + FD_DEVICE + ' ' + IntToStr(Blocks));
+  S.InsertHardDisk(Blocks);
+  S.TypeLine('/etc/mkfs ' + HD_DEVICE + ' ' + IntToStr(Blocks));
   Echo := S.WaitFor('# ', 'mkfs completion prompt');
   if Pos('Can''t find', Echo) > 0 then
     Die('mkfs was not found - aborting');
-  S.TypeLine('/etc/mount ' + FD_DEVICE + ' ' + MOUNT_POINT);
+  S.TypeLine('/etc/mount ' + HD_DEVICE + ' ' + MOUNT_POINT);
   S.WaitFor('# ', 'mount completion prompt');
   { seed the filesystem: one real file copied on by Coherent itself }
   S.TypeLine('cp ' + Src + ' ' + MOUNT_POINT + '/motd');
   S.WaitFor('# ', 'cp completion prompt');
-  S.TypeLine('/etc/umount ' + FD_DEVICE);
+  S.TypeLine('/etc/umount ' + HD_DEVICE);
   S.WaitFor('# ', 'umount completion prompt');
   S.TypeLine('sync');
   S.WaitFor('# ', 'sync completion prompt');
@@ -575,12 +583,12 @@ begin
   WriteLn('[3/3] flushing the medium to ', OutPath, ' ...');
   Fs := TFileStream.Create(OutPath, fmCreate);
   try
-    if Length(S.Hdc.Floppy.Image) > 0 then
-      Fs.WriteBuffer(S.Hdc.Floppy.Image[0], Length(S.Hdc.Floppy.Image));
+    if Length(S.Hdc.Hd.Image) > 0 then
+      Fs.WriteBuffer(S.Hdc.Hd.Image[0], Length(S.Hdc.Hd.Image));
   finally
     Fs.Free;
   end;
-  Size := Length(S.Hdc.Floppy.Image);
+  Size := Length(S.Hdc.Hd.Image);
   WriteLn('  wrote ', Size, ' bytes (', Size div 512,
     ' blocks) - a Coherent-built filesystem');
   if Size < Int64(Blocks) * 512 div 2 then
@@ -594,21 +602,21 @@ begin
     V.BootToShell;
     LoginRoot(V);
     Img := LoadFileBytes(OutPath);
-    SetLength(V.Hdc.Floppy.Image, Length(Img));
+    SetLength(V.Hdc.Hd.Image, Length(Img));
     if Length(Img) > 0 then
-      Move(Img[0], V.Hdc.Floppy.Image[0], Length(Img));
-    V.Hdc.Floppy.Sectors := Length(Img) div 512;
+      Move(Img[0], V.Hdc.Hd.Image[0], Length(Img));
+    V.Hdc.Hd.Sectors := Length(Img) div 512;
     if Verbose then
-      WriteLn('  diskette swapped: fresh image (', Length(Img) div 512,
+      WriteLn('  hard-disk medium swapped: fresh image (', Length(Img) div 512,
         ' blocks)');
-    V.TypeLine('/etc/mount ' + FD_DEVICE + ' ' + MOUNT_POINT);
+    V.TypeLine('/etc/mount ' + HD_DEVICE + ' ' + MOUNT_POINT);
     V.WaitFor('# ', 'verify mount prompt');
     V.TypeLine('ls ' + MOUNT_POINT);
     Echo := V.WaitFor('# ', 'ls completion');
     if Pos('motd', Echo) = 0 then
       Die('VERIFY FAILED: the seeded file is not visible on the ' +
         'mounted image');
-    V.TypeLine('/etc/umount ' + FD_DEVICE);
+    V.TypeLine('/etc/umount ' + HD_DEVICE);
     V.WaitFor('# ', 'verify umount prompt');
     WriteLn('  verified: ', MOUNT_POINT, '/motd is present on the ' +
       'mounted image');
