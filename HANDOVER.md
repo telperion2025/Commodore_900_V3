@@ -75,3 +75,73 @@ paging — the shipped Coherent 0.7.3 does not. **Opt out anytime:**
 - Two hi-res implementations now exist (`C900P.Video.Hires` class-based,
   `C900P.HiRes` record-based) — keep them in sync or retire one.
 - Perf gate is absolute and host-dependent (see §3).
+
+## 7. mkcoherent: a Coherent-built disk image (2026-12-08)
+
+`tools/mkcoherent.pas` (driven by `.github/workflows/mkcoherent.yml`) boots real
+Coherent 0.7.3 headlessly, logs in as root (5c keyboard latch protocol, park at
+`pc=0x300FC2` after ~7.2M steps), types the Release Notes section 4 recipe against
+a blank hard-disk medium swapped in at runtime, flushes the medium to
+`coherent-fd.img`, and verifies with a second machine that mounts the image and
+lists the seeded file.
+
+Recipe typed at the root shell (all work done by Coherent itself):
+
+    /etc/mkfs /dev/hd0 2300
+    /etc/mount /dev/hd0 /f0
+    cp /etc/passwd /f0/success
+    /etc/umount /dev/hd0
+    sync
+
+Final result (run 48096370580): `done: coherent-fd.img`, md5
+`9d24fdb87222e1708e99cddaf5edd417`, 2300 blocks (1,177,600 bytes). Offline fs
+dissection confirms a genuine Coherent fs: root dir contains `.` `..` and
+`success`; `success` is inode 3, mode 0x81a4, 232 bytes, content = Coherent's
+`/etc/passwd` (`root::0:1:System Administrator:/...`).
+
+### Lessons (each cost one CI run)
+
+1. **Rootdev doctrine**: the C900 boot ROM gives the kernel its root filesystem
+   on the FLOPPY. Never blank a running machine's floppy medium; the first
+   uncached page-in feeds zeros into the shell (`Argument too long` from
+   `bin/sh lex.c`). The build target is the hard disk, `/dev/hd0`, which is
+   never the root fs. Mounting hd0 after the medium swap works normally
+   (command log shows `hd op=0A lba=1` = fresh superblock read; no stale-cache
+   problem in practice).
+2. **The write(4) console tap sees only char-at-a-time tty output.** `ls`
+   listings and the command echo render via block writes, invisible to the
+   tap; assert on the decoded kernel screen (`THiResConsole.KernelText`).
+   The screen echoes typed commands with spurious gaps (`#l s /etc`), so
+   assert the listing, never the echo.
+3. **Errors some commands print are also easy to miss**: dump the build-phase
+   screen decode after the recipe (kept under `--verbose`) when debugging.
+4. **`/etc/motd` does not exist in Coherent 0.7.3** even though the Release
+   Notes recipe mentions it; `cp` printed `can't find` and the fs stayed
+   valid but empty. Seed with a file that exists, and pick a destination name
+   (`success`) that cannot false-positive against the command echo.
+5. **ktab scan codes** (boot ROM logical 0x76a9, even bytes from boot-H):
+   space = 0x39 (verified live in-emulator), `*` = 0x37 (NOT 0x36, which is
+   0xff).
+6. **FPC nests `{ }` comments**: never place `{` inside a `{ }` comment.
+7. **Push discipline**: `push_files` corrupts binary payloads (UTF-8
+   transit); text is fine but transcription-fragile. Always fetch the remote
+   text, do anchored string replaces (assert each anchor), push, re-fetch and
+   compare exactly.
+
+### CI verification loop (no FPC in the dev sandbox)
+
+Push to `main` (paths: `tools/mkcoherent.pas`, the workflow) triggers
+`mkcoherent-image`: install fpc 3.2.2, fetch boot EPROMs at runtime
+(`tools/fetch_roms.sh`, pinned MD5, never committed), build, run the tool with
+`--verify --verbose`. Every step tees to `ci-run.log`; the final always-step
+pushes it to a `ci-log-<run>` branch (read with get_file_contents, ref
+`refs/heads/ci-log-<run>`), the image to `image-export`, park dumps to
+`diag-export`. A run takes about 2 minutes; the emulator runs ~9.5M steps/s so
+a full boot is ~18 s of the budget.
+
+### ROM policy
+
+The C900 boot EPROMs are treated as abandonware for development use. They are
+never committed (`assets/roms/` gitignored) and fetched at runtime from
+`bsdphk/PyReveng3` `examples/CBM900/` with pinned MD5s `3b012295...` (L) and
+`372820db...` (H), 16384 bytes each. Do not redistribute them.
