@@ -49,6 +49,7 @@ type
     Verbose: Boolean;
     constructor Create(const ARomLo, ARomHi, ABoot: string;
       AVerbose: Boolean);
+    procedure TapStep;
     procedure Run(N: LongWord);
     procedure BootToShell;
     procedure TypeLine(const S: string);
