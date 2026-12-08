@@ -37,9 +37,9 @@ const
   CONSUME_STEPS  = 600000;       { cap waiting for one key to be read [C] }
   PROMPT_TIMEOUT = 8000000;     { cap waiting for a prompt/echo [C] }
   DEFAULT_BLOCKS = 2300;         { C900 720K floppy (Rel. Notes s4) }
-  HD_DEVICE   = '/dev/hd0';   { build target: the hard-disk channel - the
-                              { root fs lives on the floppy and must stay
-                              { intact (rootdev doctrine) [C: CI 48087279463] }
+  HD_DEVICE   = '/dev/hd0';   { build target: the hard-disk channel:
+                              the root fs lives on the floppy and must
+                              stay intact (rootdev doctrine) [C: CI 48087279463] }
   MOUNT_POINT = '/f0';
 
 type
