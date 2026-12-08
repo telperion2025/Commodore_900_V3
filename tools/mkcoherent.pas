@@ -55,6 +55,7 @@ type
     procedure TypeLine(const S: string);
     function WaitFor(const Needle, What: string): string;
     function WaitScreen(const Needle, What: string): string;
+    function RamContains(const Sub: string): Boolean;
     function EchoSince(Mark: LongInt): string;
     function TailText(N: LongInt): string;
     procedure InsertDiskette(Blocks: LongInt);
@@ -163,6 +164,31 @@ begin
     Die('PDMAC card not attached');
 end;
 
+function TSession.RamContains(const Sub: string): Boolean;
+var
+  J, K, M: LongWord;
+  Ok: Boolean;
+begin
+  { the 5c suite locates the getty prompt literal in physical RAM;
+    use it to tell a decode failure from a getty failure }
+  Result := False;
+  M := Length(Sub);
+  if M = 0 then
+    Exit;
+  for J := 0 to MEM_SIZE - M do
+  begin
+    Ok := True;
+    for K := 1 to M do
+      if Cpu.Mem^[J + K - 1] <> Ord(Sub[K]) then
+      begin
+        Ok := False;
+        Break;
+      end;
+    if Ok then
+      Exit(True);
+  end;
+end;
+
 procedure TSession.TapStep;
 begin
   { tap user-mode write(4) before the step that delivers the trap:
@@ -213,6 +239,9 @@ begin
         if THiResConsole(Board.Video).LoadKernelFont(Cpu.Mem, $A3AE6) =
           $FFFFFFFF then
           Die('kernel font table not found in RAM (screen decode unavailable)');
+        if Pos('# ', THiResConsole(Board.Video).KernelText) = 0 then
+          Die('parked, but the screen does not show the root shell prompt; ' +
+            'screen: [' + THiResConsole(Board.Video).KernelText + ']');
         Exit;
       end;
   end;
@@ -330,8 +359,9 @@ begin
     if Pos(Needle, Txt) > 0 then
       Exit(Txt);
   end;
-  Die('timeout (screen) waiting for ' + What + '; screen tail: ' +
-    Txt + '; write(4) tail: ' + TailText(160));
+  Die('timeout (screen) waiting for ' + What + '; needle in RAM: ' +
+    BoolToStr(RamContains(Needle), True) + '; screen: [' + Txt +
+    ']; write(4) tail: ' + TailText(160));
 end;
 
 function TSession.CmdLogText(N: LongInt): string;
