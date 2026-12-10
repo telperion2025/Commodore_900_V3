@@ -43,7 +43,7 @@ jobs:
           mkdir -p bin lib
           fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkcoherent.pas 2>&1 | tee -a "$LOG"
           fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkwumpdisk.pas 2>&1 | tee -a "$LOG"
-      - name: Dissect the system disks (campaign: what does cc need?)
+      - name: 'Dissect the system disks (campaign: what does cc need?)'
         run: |
           set -o pipefail
           {
