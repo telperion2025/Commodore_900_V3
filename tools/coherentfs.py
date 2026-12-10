@@ -26,8 +26,11 @@ class CoherentFs:
         self.sb = self.read_block(1)
         # inode table geometry: first free block after the inode table.
         # Coherent keeps the inode count in the superblock; dissect to be safe.
-        self.isize = self._u16(self.sb, 0)          # s_isize guess: blocks of inodes
-        self.fsize = self._u16(self.sb, 2)          # s_fsize
+        # superblock layout [C: built.img + Vol1 dissection]:
+        # u16@0 = isize (first data block; inode table = blocks 2..isize-1),
+        # u32@4 = fsize (total blocks), u32@8 = nfree, u32@12.. = free list
+        self.isize = self._u16(self.sb, 0)
+        self.fsize = self._u32(self.sb, 4)
         # scan inode table for used inodes to derive the real extent
 
     # ---- primitives ----
@@ -143,35 +146,25 @@ class CoherentFs:
         """Blocks not referenced by the inode table or metadata.
         Conservative: walk every inode's blocks."""
         used = set([0, 1])
-        ino = 1
-        while True:
-            blk = self.inode_block(ino)
-            if blk >= self.nblocks:
-                break
+        for ino in range(1, (self.isize - 2) * self.INO_PER_BLK + 1):
             mode = self.inode_mode(ino)
             if mode:
-                used.add(blk)
+                used.add(self.inode_block(ino))
                 for b in self.inode_blocks(ino):
                     if b:
                         used.add(b)
                 ip = self.inode_indirect_ptr(ino)
                 if ip:
                     used.add(ip)
-            ino += 1
-            if ino > 8 * (self.nblocks - 2):  # safety
-                break
         return sorted(b for b in range(2, self.nblocks) if b not in used)
 
     def free_inodes(self, limit=64):
         out = []
-        ino = 1
-        while len(out) < limit:
-            blk = self.inode_block(ino)
-            if blk >= self.nblocks:
-                break
+        for ino in range(1, (self.isize - 2) * self.INO_PER_BLK + 1):
             if self.inode_mode(ino) == 0:
                 out.append(ino)
-            ino += 1
+                if len(out) >= limit:
+                    break
         return out
 
     def alloc_blocks(self, n):
