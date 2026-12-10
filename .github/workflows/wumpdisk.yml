@@ -19,6 +19,7 @@ on:
     branches: [main]
     paths: ['tools/mkwumpdisk.pas', 'tools/inject_wump.py',
             'tools/coherentfs.py', 'tools/wumpdisk-src/**',
+            'tools/ship_checkpoint.py',
             '.github/workflows/wumpdisk.yml']
 
 permissions:
@@ -38,9 +39,17 @@ jobs:
           set -o pipefail
           { sudo apt-get update; sudo apt-get install -y fp-compiler-3.2.2; fpc -iV; } 2>&1 | tee -a "$LOG"
       - name: Fetch boot EPROMs (runtime only, pinned MD5, never committed)
+        timeout-minutes: 10
         run: |
           set -o pipefail
           bash tools/fetch_roms.sh 2>&1 | tee -a "$LOG"
+      - name: 'Checkpoint 1 (post-ROM-fetch)'
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUNID: ${{ github.run_id }}
+        run: python3 tools/ship_checkpoint.py || true
       - name: Build the factories
         run: |
           set -o pipefail
@@ -57,20 +66,50 @@ jobs:
             echo "=== Vol2 tree ==="
             python3 tools/coherentfs.py assets/Coherent.0.7.3.Vol2.bin
           } 2>&1 | tee -a "$LOG" || echo "dissect failed (non-fatal, continuing)"
+      - name: 'Checkpoint 2 (post-dissect)'
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUNID: ${{ github.run_id }}
+        run: python3 tools/ship_checkpoint.py || true
       - name: Build the base Coherent filesystem image
+        timeout-minutes: 30
         run: |
           set -o pipefail
           ./bin/mkcoherent coherent-fd.img --verify --verbose 2>&1 | tee -a "$LOG"
+      - name: 'Checkpoint 3 (post-base-image)'
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUNID: ${{ github.run_id }}
+        run: python3 tools/ship_checkpoint.py || true
       - name: Inject the wump sources (offline fs surgery)
         run: |
           set -o pipefail
           python3 tools/inject_wump.py coherent-fd.img wump-src.img \
             tools/wumpdisk-src/wump.c tools/wumpdisk-src/pathnames.h \
             tools/wumpdisk-src/wump.info 2>&1 | tee -a "$LOG"
+      - name: 'Checkpoint 4 (post-inject)'
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUNID: ${{ github.run_id }}
+        run: python3 tools/ship_checkpoint.py || true
       - name: Compile and play wump inside the emulator (self-hosting + runtime gates)
+        timeout-minutes: 60
         run: |
           set -o pipefail
           ./bin/mkwumpdisk wump-src.img wump-hd.img --verify --verbose 2>&1 | tee -a "$LOG"
+      - name: 'Checkpoint 5 (post-compile-play)'
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUNID: ${{ github.run_id }}
+        run: python3 tools/ship_checkpoint.py || true
       - name: Export the games disk
         if: always()
         run: |
