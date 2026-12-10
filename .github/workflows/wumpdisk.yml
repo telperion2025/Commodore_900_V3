@@ -55,7 +55,7 @@ jobs:
             python3 tools/coherentfs.py assets/Coherent.0.7.3.Vol1.Low.Res.bin
             echo "=== Vol2 tree ==="
             python3 tools/coherentfs.py assets/Coherent.0.7.3.Vol2.bin
-          } 2>&1 | tee -a "$LOG"
+          } 2>&1 | tee -a "$LOG" || echo "dissect failed (non-fatal, continuing)"
       - name: Build the base Coherent filesystem image
         run: |
           set -o pipefail
