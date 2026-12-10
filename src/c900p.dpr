@@ -216,8 +216,6 @@ var
   Hdc: THardDiskController;
   Vid: TObject;
   FontBase: LongWord;
-  VidLast: LongInt;
-  VidText: string;
   Mode: string;
   Ch: Char;
   Code: Integer;
@@ -244,8 +242,6 @@ begin
   SwapIdx := 0;
   Vid := B.Video;
   FontBase := $FFFFFFFF;
-  VidLast := 0;
-  VidText := '';
   if ((Mode = 'kbd') and (Kbd = nil)) or ((Mode = 'scc') and (Scc = nil)) then
   begin
     WriteLn('c900p: input device missing for --input ', Mode);
@@ -272,9 +268,18 @@ begin
         if Length(Swaps) > 0 then
         begin
           Hdc.Floppy.Load(Swaps[SwapIdx]);
-          WriteLn;
-          WriteLn('c900p: floppy medium <- ', Swaps[SwapIdx]);
-          Flush(Output);
+          if Vid <> nil then
+          begin
+            GotoXY(1, WindMax.Y + 1);
+            Write('c900p: floppy <- ', Swaps[SwapIdx]);
+            ClrEol;
+          end
+          else
+          begin
+            WriteLn;
+            WriteLn('c900p: floppy medium <- ', Swaps[SwapIdx]);
+            Flush(Output);
+          end;
           SwapIdx := (SwapIdx + 1) mod Length(Swaps);
         end;
       end
