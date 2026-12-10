@@ -88,18 +88,51 @@ jobs:
             git commit -m "export: wump games disk (run ${{ github.run_id }})"
             git push -f origin wump-export
           } 2>&1 | tee -a "$LOG"
-      - name: Ship the run log to a ci-log branch
+      - name: Ship the run log to a ci-log branch (API route, robust to early failures)
         if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUNID: ${{ github.run_id }}
         run: |
-          git config user.name "c900-image-bot"
-          git config user.email "actions@users.noreply.github.com"
-          git checkout -B "ci-log-${{ github.run_id }}"
-          mkdir -p ci-logs
-          if [ -f "$LOG" ]; then
-            cp "$LOG" "ci-logs/wumpdisk-run-${{ github.run_id }}.log"
-          else
-            echo "no ci-run.log produced" > "ci-logs/wumpdisk-run-${{ github.run_id }}.log"
-          fi
-          git add ci-logs
-          git commit -m "ci-logs: wumpdisk run ${{ github.run_id }}"
-          git push -f origin "ci-log-${{ github.run_id }}"
+          # Upload the log through the REST API so it ships even if a step
+          # failed before git was usable (today's 16-second failures shipped
+          # no log at all through the old git-push route).
+          python3 - <<'PYEOF'
+          import base64, os, sys, urllib.request, json
+          repo = os.environ['REPO']; run = os.environ['RUNID']
+          tok = os.environ['GH_TOKEN']
+          api = f"https://api.github.com/repos/{repo}"
+          def call(req):
+              req.add_header("Authorization", f"Bearer {tok}")
+              req.add_header("Accept", "application/vnd.github+json")
+              req.add_header("User-Agent", "c900-log-ship")
+              try:
+                  with urllib.request.urlopen(req) as r:
+                      return json.loads(r.read() or b"{}")
+              except urllib.error.HTTPError as e:
+                  print("HTTP", e.code, e.read().decode()[:300]); sys.exit(1)
+          if os.path.exists("ci-run.log"):
+              data = open("ci-run.log", "rb").read()
+          else:
+              data = b"no ci-run.log produced (failure before first tee)"
+          branch = f"ci-log-{run}"
+          head = call(urllib.request.Request(f"{api}/git/ref/heads/main"))["object"]["sha"]
+          try:
+              call(urllib.request.Request(f"{api}/git/refs", data=json.dumps({
+                  "ref": f"refs/heads/{branch}", "sha": head}).encode(), method="POST"))
+          except SystemExit:
+              sys.exit(1)
+          blob = call(urllib.request.Request(f"{api}/git/blobs", data=json.dumps({
+              "content": base64.b64encode(data).decode(), "encoding": "base64"}).encode(), method="POST"))
+          tree = call(urllib.request.Request(f"{api}/git/trees", data=json.dumps({
+              "base_tree": call(urllib.request.Request(f"{api}/git/trees/{head}"))["sha"],
+              "tree": [{"path": f"ci-logs/wumpdisk-run-{run}.log", "mode": "100644",
+                        "type": "blob", "sha": blob["sha"]}]}).encode(), method="POST"))
+          commit = call(urllib.request.Request(f"{api}/git/commits", data=json.dumps({
+              "message": f"ci-logs: wumpdisk run {run} (API route)",
+              "tree": tree["sha"], "parents": [head]}).encode(), method="POST"))
+          call(urllib.request.Request(f"{api}/git/refs/heads/{branch}",
+              data=json.dumps({"sha": commit["sha"], "force": True}).encode(), method="PATCH"))
+          print("log shipped to", branch, len(data), "bytes")
+          PYEOF
