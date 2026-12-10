@@ -225,6 +225,7 @@ var
   Vid: TObject;
   FontBase: LongWord;
   Mode: string;
+  Phase: string;
   Ch: Char;
   Code: Integer;
   J: LongWord;
@@ -264,8 +265,10 @@ begin
   end;
   LastLen := 0;
   Quit := False;
+  try
   while not Quit do
   begin
+    Phase := 'keys';
     while KeyPressed do
     begin
       Ch := ReadKey;
@@ -304,10 +307,12 @@ begin
     end;
     if Quit then
       Break;
+    Phase := 'steps';
     RunSteps(Chunk);
     if Vid <> nil then
     begin
       { monitor display: full-screen repaint of the video console }
+      Phase := 'video';
       T := '';
       if Vid is THiResConsole then
       begin
@@ -321,6 +326,7 @@ begin
       end
       else if Vid is TLoresConsole then
         T := TLoresConsole(Vid).TextJoined;
+      Phase := 'paint';
       PaintScreen(T);
     end
     else if B.SccConsole <> nil then
@@ -333,6 +339,13 @@ begin
         Flush(Output);
         LastLen := Length(T);
       end;
+    end;
+  end;
+  except
+    on E: Exception do
+    begin
+      WriteLn(ErrOutput, 'c900p: crash in phase ', Phase, ': ', E.Message);
+      raise;
     end;
   end;
   if Vid <> nil then
