@@ -43,7 +43,7 @@ var
   RamKb: Integer;
   Steps, Chunk: LongWord;
   CpuClockMhz: Double;
-  DoConsole, DoTrace, DoInteractive: Boolean;
+  DoConsole, DoTrace, DoInteractive, DoScreen: Boolean;
   InputMode: string;
   Swaps: array of string;
   SwapIdx: Integer;
@@ -56,7 +56,8 @@ begin
   WriteLn('usage: c900p [--config server|hires|lores] [--rom PATH]');
   WriteLn('           [--rom-lo PATH --rom-hi PATH] [--hd PATH] [--fd PATH]');
   WriteLn('           [--ram-kb N] [--steps N] [--console] [--trace]');
-  WriteLn('           [--cpu-clock MHZ]');
+  WriteLn('           [--cpu-clock MHZ] [--screen]');
+  WriteLn('  --screen     batch mode: print the decoded video screen at the end');
   WriteLn('       c900p --interactive [same machine opts] [--chunk N]');
   WriteLn('           [--input auto|scc|kbd] [--swap PATH]...');
   WriteLn('  --swap         extra floppy images; Ctrl-F in interactive mode');
@@ -339,6 +340,7 @@ begin
     DoConsole := HasFlag('--console');
     DoTrace := HasFlag('--trace');
     DoInteractive := HasFlag('--interactive');
+    DoScreen := HasFlag('--screen');
     InputMode := NextVal('--input');
     if InputMode = '' then
       InputMode := 'auto';
@@ -416,6 +418,20 @@ begin
     RunSteps(Steps);
     if DoConsole and (B.SccConsole <> nil) then
       Write(TSccConsole(B.SccConsole).Text);
+    if DoScreen and (B.Video <> nil) then
+    begin
+      WriteLn('--- video screen ---');
+      if B.Video is THiResConsole then
+      begin
+        if THiResConsole(B.Video).LoadKernelFont(C.Mem, $A3AE6) <> $FFFFFFFF then
+          Write(THiResConsole(B.Video).KernelTextJoined)
+        else
+          Write(THiResConsole(B.Video).TextJoined);
+      end
+      else if B.Video is TLoresConsole then
+        Write(TLoresConsole(B.Video).TextJoined);
+      WriteLn('--- end screen ---');
+    end;
     WriteLn('final PC $', IntToHex(C.Pc, 6));
   end;
   C.Free;
