@@ -609,6 +609,39 @@ begin
   end;
 end;
 
+procedure WaitScreenBudget(S: TSession; const Needle, What: string;
+  Budget: Int64);
+var
+  N: Int64;
+begin
+  { like WaitScreen but with a real budget: build's prompt strings
+    live on the SCREEN (block writes, not the write(4) tap) and the
+    floppy reads legitimately take billions of steps }
+  N := 0;
+  while N < Budget do
+  begin
+    S.Run(1000000);
+    Inc(N, 1000000);
+    if Pos(Needle, THiResConsole(S.Board.Video).KernelText) > 0 then
+      Exit;
+  end;
+  DumpScreen(S, 'FAIL-' + What);
+  Die('timeout waiting for ' + What + ' (budget ' +
+    IntToStr(Budget) + ' steps)');
+end;
+
+procedure BootToPrompt(S: TSession; const Needle, What: string);
+begin
+  { the built hd system boots from hd (floppy absent: ROM hd-fallback,
+    oracle 5a/5b) and its rc AUTO-RESUMES build - the first screen is
+    build's "Insert volume 2" prompt, not the root shell '#' }
+  S.Run(20000000);
+  if THiResConsole(S.Board.Video).LoadKernelFont(S.Cpu.Mem, $A3AE6) =
+    $FFFFFFFF then
+    Die('kernel font table not found in RAM (hd boot)');
+  WaitScreenBudget(S, Needle, What, 100000000);
+end;
+
 var
   SrcPath, OutPath, RomLo, RomHi, Vol1, Vol2, Vol3: string;
   S: TSession;
@@ -653,59 +686,54 @@ begin
   S := TSession.Create(RomLo, RomHi, 'blank-hd.img', Vol1, VerboseFlag);
   S.BootToShell;
   LoginRoot(S);
-  DumpScreen(S, 'A-post-login');
 
-  WriteLn('  typing build ...');
+  { needles pinned by probe run 48601851296 }
   S.TypeLine('build');
-  RunQuiet(S, 200000000, 'A-build-warn');
-  { the warning asks for RETURN; typed keys buffer until read }
+  S.WaitScreen('destroy all data', 'the build warning');
   S.TypeLine('');
-  RunQuiet(S, 1500000000, 'A-bad-blocks');
-  S.TypeLine('');
-  RunQuiet(S, 1500000000, 'A-writing');
-  S.TypeLine('');
-  RunQuiet(S, 1000000000, 'A-reset-message');
+  WaitScreenBudget(S, 'Hit the reset key',
+    'the bad-block check and mkfs', 2000000000);
   FlushHd(S, 'build-hd.img');
-  WriteLn('[1] SESSION A done (build phase on the floppy-root system)');
+  WriteLn('[1] SESSION A done (hd written by the real build)');
 
   WriteLn('[2] SESSION B - reboot from the built hard disk (rootdev=hd)');
   S.Free;
   S := TSession.Create(RomLo, RomHi, 'build-hd.img', '', VerboseFlag);
-  S.BootToShell;
-  DumpScreen(S, 'B-boot-from-hd');
-
-  S.TypeLine('build');
-  RunQuiet(S, 150000000, 'B-build-resume');
+  BootToPrompt(S, 'Insert volume 2', 'the hd boot and build resume');
 
   WriteLn('  feeding Vol2 ...');
   SwapFloppy(S, Vol2);
   S.TypeLine('');
-  RunQuiet(S, 3000000000, 'B-vol2-read');
+  WaitScreenBudget(S, 'Insert volume 3', 'the Vol2 read', 3000000000);
 
   WriteLn('  feeding Vol3 ...');
   SwapFloppy(S, Vol3);
   S.TypeLine('');
-  RunQuiet(S, 3000000000, 'B-vol3-read');
-  S.TypeLine('');
-  RunQuiet(S, 500000000, 'B-build-done');
+  S.WaitFor('# ', 'the Vol3 read and build completion', 3000000000);
   DumpScreen(S, 'B-final');
 
   WriteLn('[3] compile and play wump on the dev system');
+  S.TypeLine('ls /dev');
+  S.WaitFor('# ', 'the ls /dev listing');
+  DumpScreen(S, 'C-ls-dev');
+
   SwapFloppy(S, SrcPath);
   S.TypeLine('/etc/mount /dev/fd1 /f0');
-  RunQuiet(S, 200000000, 'C-mount');
+  S.WaitFor('# ', 'the mount of the sources floppy', 100000000);
+  DumpScreen(S, 'C-mount');
   S.TypeLine('cd /f0');
-  RunQuiet(S, 100000000, 'C-cd');
+  S.WaitFor('# ', 'cd /f0');
   S.TypeLine('cc wump.c');
-  RunQuiet(S, 2000000000, 'C-cc');
+  S.WaitFor('# ', 'the Coherent cc compile of wump.c', CC_TIMEOUT);
+  DumpScreen(S, 'C-cc');
   S.TypeLine('mv l.out wump');
-  RunQuiet(S, 300000000, 'C-mv');
+  S.WaitFor('# ', 'mv l.out wump');
   S.TypeLine('./wump');
-  RunQuiet(S, 500000000, 'C-wump-start');
+  S.WaitFor('Instructions', 'the wump banner', GAME_TIMEOUT);
   S.TypeLine('n');
-  RunQuiet(S, 500000000, 'C-wump-room');
+  S.WaitFor('You are in room', 'the cave entry', GAME_TIMEOUT);
   S.TypeLine('q');
-  RunQuiet(S, 500000000, 'C-wump-quit');
+  S.WaitFor('# ', 'return to the shell after quitting wump', GAME_TIMEOUT);
   FlushHd(S, OutPath);
   WriteLn('done: ', OutPath);
 end.
