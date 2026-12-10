@@ -13,21 +13,14 @@ program mkwumpdisk;
   games disk.
 
   usage: mkwumpdisk SRC_IMAGE OUT_IMAGE [--verify] [--verbose]
-                    [--rom-lo PATH] [--rom-hi PATH] [--boot PATH]
+                    [--rom-lo PATH] [--rom-hi PATH] [--boot PATH] }
+
+{ House conventions: [C]/[S]/[TBD] evidence marks; the typing
+  protocol and the live space scan-code check below come from the
+  proven 5c login suite in this repo (kept verbatim from
+  mkcoherent.pas). }
 
 
-  House conventions: [C]/[S]/[TBD] evidence marks; the typing
-  protocol and the live space scan-code check come from the 5c
-  login suite (kept verbatim from mkcoherent.pas).
-
-  House conventions: empirically pinned constants carry [C] tags and
-  point at their evidence; the typing protocol and park constants
-  come from the proven 5c login suite in this repo (tests/
-  test_login_shell.pas). The SPACE scan code (0x39) is live-pinned
-  [C: Python-oracle run 2026-12-08 + V3 CI run 48085719983 - typing
-  'ls /etc' after the root login lists the directory, space intact
-  (the typed-line echo itself decodes with a spurious gap)]; every
-  run still live-verifies it via the ls /etc screen listing. }
 
 uses
   SysUtils, Classes, C900P.Cpu.K, C900P.Cpu, C900P.Board, C900P.Machine,
@@ -485,7 +478,21 @@ begin
   { space proof: the typed-line echo reaches the console as a BLOCK
     write (invisible to the write(4) tap) and the kernel-screen decode
     renders it with a spurious gap [C: run 48085719983: '#l s /etc'],
-    so assert the RESULT: 'ls /etc'var
+    so assert the RESULT: 'ls /etc' with a working space lists the
+    directory - mkfs/umount are /etc entries that never appear on
+    the boot screen }
+  S.WaitScreen('umount', 'the ls /etc listing (space scan code)');
+  Echo := S.WaitFor('# ', 'space-check prompt');
+  if Pos('mkfs', THiResConsole(S.Board.Video).KernelText) = 0 then
+    Die('SPACE SCAN CODE NOT VERIFIED: ls /etc did not list the ' +
+      'directory (' + S.TailText(80) + '). The ktab space entry ' +
+      'lives in the uncommitted boot ROM; adjust the space entry in ' +
+      'tools/mkcoherent.pas and re-run.');
+  if S.Verbose then
+    WriteLn('  logged in as root; space scan code verified live');
+end;
+
+var
   SrcPath, OutPath, RomLo, RomHi, Boot, A, Echo: string;
   I: LongInt;
   Verify, Verbose: Boolean;
