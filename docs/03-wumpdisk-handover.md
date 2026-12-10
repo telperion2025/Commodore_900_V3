@@ -22,7 +22,7 @@ Local reference material: `/home/user/knowledge/c900-emulator/` (`KNOWLEDGE.md`,
 
 ### 2.1 wump port (Commodore_900_software) — COMPLETE, host gate GREEN
 
-`ports/bsdgames-pool/wump/coherent/`: `wump.c` (K&R conversion), `pathnames.h` (`_PATH_WUMPINFO \"/usr/games/wump.info\"`), `Makefile.coherent` (`cc -O wump.c; mv l.out wump` — Coherent cc has **no `-o`**), `README.md` (full change table).
+`ports/bsdgames-pool/wump/coherent/`: `wump.c` (K&R conversion), `pathnames.h` (`_PATH_WUMPINFO "/usr/games/wump.info"`), `Makefile.coherent` (`cc -O wump.c; mv l.out wump` — Coherent cc has **no `-o`**), `README.md` (full change table).
 
 Conversion recipe (the template for the other 18 games):
 
@@ -59,7 +59,7 @@ All pinned by CI dissection (runs 48596832402, 48597685202, 48598722314; logs on
 
 Do the authentic thing instead of offline-copying the toolchain:
 
-1. **Stage A (mksysdisk):** boot Vol1 (root fs on floppy, rootdev doctrine), swap in a blank **hard-disk** medium, type `build`, answer its prompts; at the \"reboot from hard disk\" step reboot with an empty/floppy-less config (hd boot already modeled — ROM falls back to the hd boot block, 5a/5b pins); at the \"mount next disk\" prompts **swap the floppy medium** Vol2 → Vol3 (legitimate pause points — the kernel isn't paging from the floppy then). Result: a full bootable Coherent dev system on hd0 with working cc. Flush as `coherent-sys.img`. This image is reusable for all 19 games.
+1. **Stage A (mksysdisk):** boot Vol1 (root fs on floppy, rootdev doctrine), swap in a blank **hard-disk** medium, type `build`, answer its prompts; at the "reboot from hard disk" step reboot with an empty/floppy-less config (hd boot already modeled — ROM falls back to the hd boot block, 5a/5b pins); at the "mount next disk" prompts **swap the floppy medium** Vol2 → Vol3 (legitimate pause points — the kernel isn't paging from the floppy then). Result: a full bootable Coherent dev system on hd0 with working cc. Flush as `coherent-sys.img`. This image is reusable for all 19 games.
 2. **Stage B (mkwumpdisk v2):** boot with the sys image as hd0 (rootdev inverts: root is now the hard disk; the floppy channel is FREE). Prepare the wump sources floppy offline (mkcoherent-built fs + injected sources), attach as fd0, `mount /dev/fd0 /f0`, `cd /f0`, `cc -O wump.c`, `mv l.out wump`, play the game (scripted), `cp` into the sys image's `/usr/games`, flush.
 
 Open risks to check first (cheap CI probes): does `build` write a valid hd boot block; the exact prompt strings and their timing (screen-decode waits, not write(4)); whether `build` is a script (722 B — dump it with `coherentfs.py --cat /bin/build` first!) and what it really invokes.
