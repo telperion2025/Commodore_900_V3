@@ -29,6 +29,24 @@ M6: the 7b full-machine gate is ported (ROM/disk-gated skip) and the
 >=6.5M steps/s sustained performance gate is wired onto the
 kernel-boot gate; `run_all` also reports a synthetic perf smoke.
 
+## Running locally
+
+Build with FPC >= 3.2.2 (`./build.sh release` -> `bin/c900p`), fetch the
+boot EPROMs once (`bash tools/fetch_roms.sh`, untracked, MD5-pinned), then:
+
+- Batch (same CLI as the Python oracle's `c900/cli.py`):
+  `./bin/c900p --config lores --fd assets/Coherent.0.7.3.Vol1.Low.Res.bin --steps 20000000 --console`
+- Interactive fast run (live keyboard, console streams, Ctrl-D quits):
+  `./bin/c900p --interactive --config server --fd assets/Coherent.0.7.3.Vol1.Low.Res.bin`
+- With the clean-room synthetic ROM instead of the EPROMs:
+  `./bin/c900p --interactive --rom <synth.img> --config server --fd assets/Coherent.0.7.3.Vol1.Low.Res.bin`
+  (build the image in `Commodore_900_synthrom`: `python3 tools/assemble.py src/rom/boot.asm -o synth.img`).
+
+`--hd`/`--fd`/`--rom-lo`/`--rom-hi` default to the committed assets when
+present; `--rom` takes the interleaved 32 KB boot image directly. Note the
+default MMU mode is strict (~7.0M steps/s); `C900P_FAST_XLATE=1` selects the
+memoised fast path (~9.5M).
+
 House conventions (carried over): spec before code; [C]/[S]/[TBD] evidence
 marks; never guess hardware — unimplemented behaviour raises a visible
 error; no ROM dumps committed (`assets/roms/` is gitignored; fetch per
