@@ -40,3 +40,16 @@ That shortcut is optional: run with `C900P_STRICT_XLATE=1` (or set
 `TCore.MemoXlate := False`) to route every access through
 `TZ8010.Translate` with full REF/CHG latching, at some speed cost
 (sandbox boot gate: ~9.5M vs ~7.0M steps/s).
+
+## Running locally
+
+Build with FPC >= 3.2.2 (`./build.sh release` -> `bin/c900p`), fetch the
+boot EPROMs once (`bash tools/fetch_roms.sh`, untracked), then:
+
+- Batch (same CLI as the Python oracle's `c900/cli.py`):
+  `./bin/c900p --config lores --fd assets/Coherent.0.7.3.Vol1.Low.Res.bin --steps 20000000 --console`
+- Interactive fast run (live keyboard, console streams, Ctrl-D quits):
+  `./bin/c900p --interactive --config lores --fd assets/Coherent.0.7.3.Vol1.Low.Res.bin`
+
+`--hd`/`--fd`/`--rom-lo`/`--rom-hi` default to the committed assets when
+present. `--rom` takes the interleaved 32 KB boot image directly.

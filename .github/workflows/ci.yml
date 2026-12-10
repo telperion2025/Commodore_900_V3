@@ -17,12 +17,9 @@ jobs:
           ./build.sh release
           ./build.sh debug
           ./bin/c900p
-      # M0 gate: binary builds in release and debug. The conformance
-      # suite is RED BY DESIGN until M1 wires its assertions (gate:
-      # 129 checks green at the identical Python count), so the test
-      # step is allowed to fail until then and is enforced green from M1.
+      # M0 gate: binary builds in release and debug. Suites are enforced
+      # green (Python-oracle parity: same checks at the identical count).
       - name: Run suites
-        continue-on-error: true
         run: ./build.sh test
       - name: Phase B differential replay (golden corpus)
         run: ./build.sh difftest
