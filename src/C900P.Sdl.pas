@@ -113,6 +113,7 @@ var
   X, Y, B: Integer;
   Bit: Byte;
   Dst: PByte;
+  Src: PByte;
 begin
   if (Vram = nil) or (Buf = nil) then
     Exit;
@@ -120,7 +121,8 @@ begin
   for Y := 0 to H - 1 do
     for X := 0 to W - 1 do
     begin
-      Bit := (Vram^[Y * PitchBytes + X div 8] shr (7 - (X mod 8))) and 1;
+      Src := Vram + Y * PitchBytes + X div 8;
+      Bit := (Src^ shr (7 - (X mod 8))) and 1;
       if Bit <> 0 then
         Dst^ := 255
       else
