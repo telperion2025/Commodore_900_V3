@@ -45,9 +45,11 @@ jobs:
           md5sum assets/roms/*.bin
       - name: Build
         run: ./build.sh release
-      - name: Run suites on the synthetic ROM (report)
+      - name: Run suites on the synthetic ROM (report, debug build for line info)
         continue-on-error: true
-        run: ./build.sh test 2>&1 | tee suites.log
+        run: |
+          ./build.sh debug
+          ./bin/run_all 2>&1 | tee suites.log
       - name: Build the floppy-image factory
         run: |
           mkdir -p lib/tools
