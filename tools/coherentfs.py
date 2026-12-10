@@ -136,14 +136,30 @@ class CoherentFs:
             entries.append((name.decode('latin1'), i))
         return entries
 
-    def dump_tree(self, path='/', ino=2, depth=0):
+    # The real system disks carry tens of thousands of blocks and the
+    # geometry pins come from the FACTORY-BUILT image, not from these:
+    # a hostile or unusual dirent graph must not wedge the dissect step
+    # (a hung dissect burned a full 120-min CI job, run for 06ac7a8).
+    MAX_DEPTH = 12
+    MAX_FILES = 4096
+
+    def dump_tree(self, path='/', ino=2, depth=0, seen=None):
+        if seen is None:
+            seen = set()
         print('  '*depth + f'{path} (ino {ino}, mode {self.inode_mode(ino):04x}, size {self.inode_size(ino)})')
         if self.inode_mode(ino) & 0xF000 != 0x4000:  # not a dir
             return
+        if ino in seen or depth >= self.MAX_DEPTH:
+            print('  '*(depth+1) + f'[cycle/depth guard: not descending further]')
+            return
+        seen.add(ino)
         for name, i in self.listdir(ino):
             if name in ('.', '..'):
                 continue
-            self.dump_tree(path + name + '/', i, depth+1)
+            if len(seen) >= self.MAX_FILES:
+                print('  '*(depth+1) + '[entry cap reached: truncating tree]')
+                return
+            self.dump_tree(path + name + '/', i, depth+1, seen)
 
     # ---- allocation (writer) ----
     def free_blocks(self):
@@ -244,7 +260,7 @@ if __name__ == '__main__':
     data = open(path, 'rb').read()
     print('md5', hashlib.md5(data).hexdigest(), 'blocks', len(data)//512)
     fs = CoherentFs(bytearray(data))
-    print('superblock u16@0 =', fs.isize, ' u16@2 =', fs.fsize)
+    print('superblock isize u16@0 =', fs.isize, ' fsize u32@4 =', fs.fsize)
     fs.dump_tree()
     print('free blocks:', len(fs.free_blocks()))
     print('free inodes:', fs.free_inodes()[:10])
