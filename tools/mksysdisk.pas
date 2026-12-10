@@ -181,7 +181,7 @@ end;
 
 { ---------------------------------------------------------- TSession }
 
-constructor TSession.Create(const ARomLo, ARomHi, ABoot: string;
+constructor TSession.Create(const ARomLo, ARomHi, AHdPath, AFloppyPath: string;
   AVerbose: Boolean);
 begin
   inherited Create;
@@ -516,14 +516,6 @@ begin
   if S.Verbose then
     WriteLn('  logged in as root; space scan code verified live');
 end;
-
-var
-  SrcPath, OutPath, RomLo, RomHi, Boot, A, Echo: string;
-  I: LongInt;
-  Verify, Verbose: Boolean;
-  S, V: TSession;
-  Fs: TFileStream;
-  Size: Int64;
 
 procedure SwapInImage(S: TSession; const Path: string);
 var
