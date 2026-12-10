@@ -1,4 +1,6 @@
-# Commodore_900_P — the Free Pascal port of the Commodore 900 emulator
+# Commodore_900_V3 — the canonical Free Pascal port of the Commodore 900 emulator
+
+(Commodore_900_P is archived as of 2026-12-10; V3 is the active emulator repo.)
 
 A behaviour-identical [Free Pascal](https://www.freepascal.org/) port of the
 from-scratch Commodore 900 emulator
@@ -34,9 +36,8 @@ marks; never guess hardware — unimplemented behaviour raises a visible
 error; no ROM dumps committed (`assets/roms/` is gitignored; fetch per
 the spec's §2 when running the real-ROM gates).
 
-Performance note: the fetch/data translation memos speed up the hot path
-but skip the MMU's `A_REF`/`A_CHG` latching in `Desc.Attr` on cache hits.
-That shortcut is optional: run with `C900P_STRICT_XLATE=1` (or set
-`TCore.MemoXlate := False`) to route every access through
-`TZ8010.Translate` with full REF/CHG latching, at some speed cost
-(sandbox boot gate: ~9.5M vs ~7.0M steps/s).
+Performance note: **strict MMU translation is the default** — every access
+routes through `TZ8010.Translate` with full REF/CHG latching (~7.0M steps/s
+on the sandbox boot gate). The fetch/data translation memos that skip the
+latching on cache hits are opt-in only: `C900P_FAST_XLATE=1` (or
+`TCore.MemoXlate := True`) buys ~9.5M steps/s.
