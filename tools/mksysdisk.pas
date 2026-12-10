@@ -605,6 +605,31 @@ begin
   end;
 end;
 
+function PrintTail(S: TSession; N: LongInt): string;
+var
+  I, Start: LongInt;
+  B: Byte;
+begin
+  { printable-filtered console tap: the raw write(4) stream carries
+    binary junk (font data, cursor control); filter to readable text }
+  Result := '';
+  if Length(S.Console) = 0 then
+    Exit('[empty]');
+  if N > Length(S.Console) then
+    N := Length(S.Console);
+  Start := Length(S.Console) - N;
+  for I := Start to Length(S.Console) - 1 do
+  begin
+    B := S.Console[I];
+    if (B >= 32) and (B < 127) then
+      Result := Result + Chr(B)
+    else if B = 10 then
+      Result := Result + '|'
+    else
+      Result := Result + '.';
+  end;
+end;
+
 procedure WaitScreenBudget(S: TSession; const Needle, What: string;
   Budget: Int64);
 var
@@ -717,11 +742,17 @@ begin
   S.TypeLine('/etc/mount /dev/fd1 /f0');
   S.WaitFor('# ', 'the mount of the sources floppy', 100000000);
   DumpScreen(S, 'C-mount');
+  WriteLn('  [C-mount console]: ', PrintTail(S, 2000));
+  S.TypeLine('ls /f0');
+  S.WaitFor('# ', 'the ls /f0 listing');
+  S.WaitScreen('wump.c', 'the mounted wump sources');
+  WriteLn('  [C-ls console]: ', PrintTail(S, 600));
   S.TypeLine('cd /f0');
   S.WaitFor('# ', 'cd /f0');
   S.TypeLine('cc wump.c');
   S.WaitFor('# ', 'the Coherent cc compile of wump.c', CC_TIMEOUT);
   DumpScreen(S, 'C-cc');
+  WriteLn('  [C-cc console]: ', PrintTail(S, 2500));
   S.TypeLine('mv l.out wump');
   S.WaitFor('# ', 'mv l.out wump');
   S.TypeLine('./wump');
