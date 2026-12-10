@@ -145,6 +145,7 @@ type
     NspSeg: Word;
     NspOff: Word;
     Halt: Boolean;
+    Trace: Boolean;
     TrapReq: Integer;
     TrapTag: Word;
     TrapOpWord: Word;
