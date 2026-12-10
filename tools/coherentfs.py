@@ -15,6 +15,8 @@ directory lists '. .. success'; success = inode 3, mode 0x81a4, size 232,
 content identical to Coherent /etc/passwd.
 """
 BLK = 512
+SB_FSIZE = 2   # superblock offset of s_fsize (canonical long)
+SB_NFREE = 6   # superblock offset of s_nfree (u16 LE)
 
 class CoherentFs:
     def __init__(self, data: bytearray):
@@ -30,11 +32,20 @@ class CoherentFs:
         self.sb = self.read_block(1)
         # inode table geometry: first free block after the inode table.
         # Coherent keeps the inode count in the superblock; dissect to be safe.
-        # superblock layout [C: built.img + Vol1 dissection]:
-        # u16@0 = isize (first data block; inode table = blocks 2..isize-1),
-        # u32@4 = fsize (total blocks), u32@8 = nfree, u32@12.. = free list
+        # superblock layout [C: Vol1.Low.Res bytes 00 02..: 19 00 | 00 00 fc 08
+        # | 2a 00 | 00 00 3b 06 ...]:
+        #   u16 LE @0  s_isize  (first data block; inodes in blocks 2..isize-1)
+        #   long  @2   s_fsize  (total blocks), PDP-11 canonical order:
+        #              high word first, each word little-endian (0x000008fc
+        #              = 2300 on Vol1, matching mkfs's 2300-block recipe)
+        #   u16 LE @6  s_nfree  (entries in the in-core free list)
+        #   long  @8.. s_free[] (canonical longs)
+        # The pre-2026-12-11 reader took fsize as u32 LE @4, which mixes
+        # fsize's low word with s_nfree (Vol1 read as 2754812), and the
+        # injector's write there zeroed s_nfree.
         self.isize = self._u16(self.sb, 0)
-        self.fsize = self._u32(self.sb, 4)
+        self.fsize = self._canon32(self.sb, SB_FSIZE)
+        self.nfree = self._u16(self.sb, SB_NFREE)
         # scan inode table for used inodes to derive the real extent
 
     # ---- primitives ----
@@ -53,6 +64,18 @@ class CoherentFs:
     @staticmethod
     def _u32(b, off):
         return b[off] | (b[off+1] << 8) | (b[off+2] << 16) | (b[off+3] << 24)
+
+    @staticmethod
+    def _canon32(b, off):
+        """PDP-11 canonical long: high word first, words little-endian."""
+        return ((b[off] | (b[off+1] << 8)) << 16) | b[off+2] | (b[off+3] << 8)
+
+    @staticmethod
+    def _put_canon32(b, off, v):
+        b[off] = (v >> 16) & 0xFF
+        b[off+1] = (v >> 24) & 0xFF
+        b[off+2] = v & 0xFF
+        b[off+3] = (v >> 8) & 0xFF
 
     @staticmethod
     def _put32(b, off, v):
@@ -260,7 +283,8 @@ if __name__ == '__main__':
     data = open(path, 'rb').read()
     print('md5', hashlib.md5(data).hexdigest(), 'blocks', len(data)//512)
     fs = CoherentFs(bytearray(data))
-    print('superblock isize u16@0 =', fs.isize, ' fsize u32@4 =', fs.fsize)
+    print('superblock isize u16@0 =', fs.isize, ' fsize canon@2 =', fs.fsize,
+          ' nfree u16@6 =', fs.nfree)
 
     def lookup(p):
         cur = 2

@@ -25,6 +25,8 @@ jobs:
       # green (Python-oracle parity: same checks at the identical count).
       - name: Fetch boot EPROMs (pinned MD5, runtime only, never committed)
         run: bash tools/fetch_roms.sh
+      - name: Coherent filesystem tools (offline, real disks)
+        run: python3 tests/py/test_coherentfs.py
       - name: Run suites
         run: ./build.sh test
       - name: Phase B differential replay (golden corpus)

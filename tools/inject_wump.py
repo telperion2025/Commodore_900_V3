@@ -5,8 +5,9 @@ Part of the C900 software campaign games-disk factory: prepares the
 source disk that tools/mkwumpdisk.pas then compiles in-emulator.
 
 Strategy (see coherentfs.py for the format pins):
-  - data blocks are APPENDED past the end of the image and s_fsize is
-    bumped to cover them.  The kernel allocates blocks only from its
+  - data blocks are APPENDED past the end of the image and s_fsize (the
+    canonical long at superblock byte 2) is bumped to cover them; no other
+    superblock byte changes (checked, and pinned by tests/py).  The kernel allocates blocks only from its
     superblock freelist, which we never touch, so the kernel can never
     hand our blocks out; and any read bound-check sees a legal bno.
   - inodes are taken from the TAIL of the inode table (kernel ialloc
@@ -20,7 +21,7 @@ usage: inject_wump.py BASE_IMAGE OUT_IMAGE FILE [FILE ...]
 import os
 import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from coherentfs import CoherentFs, BLK
+from coherentfs import CoherentFs, BLK, SB_FSIZE
 
 def main():
     if len(sys.argv) < 4:
@@ -86,8 +87,14 @@ def main():
         fs.add_dirent(2, name, ino)
         print(f'  dirent: /{name} -> inode {ino}')
 
-    # bump s_fsize (u32 LE @4) to cover the appended blocks
-    fs._put32(data, 512 + 4, len(data)//BLK)
+    # bump s_fsize (canonical long @2) to cover the appended blocks; touch
+    # NOTHING else in the superblock (s_nfree @6 and the free list must
+    # survive, or the kernel's first block allocation on this disk fails)
+    sb_before = bytes(data[BLK:2*BLK])
+    fs._put_canon32(data, BLK + SB_FSIZE, len(data)//BLK)
+    changed = [i for i in range(BLK) if data[BLK + i] != sb_before[i]]
+    if any(i not in range(SB_FSIZE, SB_FSIZE + 4) for i in changed):
+        raise SystemExit(f'ABORT: superblock bytes outside s_fsize changed: {changed}')
     print(f'appended to {len(data)//BLK} blocks (was {fs.nblocks}); '
           f'new fsize={len(data)//BLK}')
 
@@ -105,6 +112,10 @@ def main():
         ok = ok and match and dirs.get(name) == ino
         print(f'verify /{name}: listed={dirs.get(name)} ino={ino} '
               f'content_match={match} ({len(got)}/{len(expect)} bytes)')
+    if fs2.fsize != len(data)//BLK or fs2.nfree != fs.nfree:
+        print(f'superblock: fsize {fs2.fsize} (want {len(data)//BLK}), '
+              f'nfree {fs2.nfree} (want {fs.nfree})')
+        ok = False
     if not ok:
         raise SystemExit('VALIDATION FAILED')
     print('VALIDATED:', out_path)
