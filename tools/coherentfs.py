@@ -20,7 +20,11 @@ class CoherentFs:
     def __init__(self, data: bytearray):
         self.data = bytearray(data)
         if len(self.data) % BLK:
-            raise ValueError(f"image size {len(self.data)} not block-aligned")
+            # Stock C900 images can carry a non-aligned tail (Vol1.Low.Res:
+            # 1184656 bytes = 2313 blocks + 400 leftover bytes). Read-side
+            # tools (dissection) truncate the tail; writers only ever see
+            # factory-built aligned images.
+            self.data = self.data[:len(self.data) - (len(self.data) % BLK)]
         self.nblocks = len(self.data) // BLK
         # superblock at lba 1
         self.sb = self.read_block(1)
