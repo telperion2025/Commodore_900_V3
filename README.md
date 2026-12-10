@@ -2,8 +2,9 @@
 
 The fast line of the Free Pascal port of the from-scratch Commodore 900
 emulator ([telperion2025/Commodore_900](https://github.com/telperion2025/Commodore_900),
-Python reference/oracle; [telperion2025/Commodore_900_P](https://github.com/telperion2025/Commodore_900_P),
-the strict-semantics sibling). Same behaviour, ~9.5M Z8001 steps/s vs the
+Python reference/oracle). This is the **canonical** emulator repo;
+[Commodore_900_P](https://github.com/telperion2025/Commodore_900_P) is archived
+(2026-12-10). Same behaviour, ~9.5M Z8001 steps/s vs the
 Python oracle's ~130k — the machine is comfortably interactive. It boots
 the real boot ROM, chain-loads Coherent 0.7.3 to a multi-user root shell,
 and carries the campaign's factories (mkcoherent, mksysdisk, mkwumpdisk).
