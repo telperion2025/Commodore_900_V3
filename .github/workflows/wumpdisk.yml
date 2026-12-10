@@ -83,6 +83,8 @@ jobs:
             fi
             if [ -f assets/Coherent.0.7.3.Vol3.bin ]; then
               md5sum assets/Coherent.0.7.3.Vol3.bin
+              # pinned from the first successful fetch (run 48598722314)
+              echo "27f66963b11a255d6e75d8947a71fc10  assets/Coherent.0.7.3.Vol3.bin" | md5sum -c - || echo "VOL3 MD5 MISMATCH (investigate)"
               stat -c %s assets/Coherent.0.7.3.Vol3.bin
               python3 tools/coherentfs.py assets/Coherent.0.7.3.Vol3.bin
             fi
