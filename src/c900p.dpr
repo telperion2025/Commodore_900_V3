@@ -41,6 +41,7 @@ var
   Steps, Chunk: LongWord;
   CpuClockMhz: Double;
   DoConsole, DoTrace, DoInteractive: Boolean;
+  InputMode: string;
   C: TCore;
   B: TBoard;
   I: LongWord;
@@ -52,7 +53,9 @@ begin
   WriteLn('           [--ram-kb N] [--steps N] [--console] [--trace]');
   WriteLn('           [--cpu-clock MHZ]');
   WriteLn('       c900p --interactive [same machine opts] [--chunk N]');
-  WriteLn('  --interactive  live keyboard (Ctrl-D quits), console streams');
+  WriteLn('           [--input auto|scc|kbd]');
+  WriteLn('  --interactive  live input (Ctrl-D quits), console streams');
+  WriteLn('  --input        auto = scc on server config, kbd on lores/hires');
   Halt(2);
 end;
 
@@ -169,6 +172,8 @@ end;
 procedure RunInteractive;
 var
   Kbd: TZ8036CIO;
+  Scc: TSccConsole;
+  Mode: string;
   Ch: Char;
   Code: Integer;
   J: LongWord;
@@ -176,13 +181,26 @@ var
   LastLen: LongInt;
   Quit: Boolean;
 begin
-  Kbd := TZ8036CIO(B.Keyboard);
-  if Kbd = nil then
+  { Input routing: on the server config there is no video console, so the
+    Coherent getty listens on the serial line (main SCC chB, tty50) - feed
+    it raw bytes.  On lores/hires the console keyboard is the CIO1 channel -
+    feed scan codes.  --input overrides. }
+  Mode := InputMode;
+  if Mode = 'auto' then
   begin
-    WriteLn('c900p: no keyboard device on this config');
+    if Config = 'server' then
+      Mode := 'scc'
+    else
+      Mode := 'kbd';
+  end;
+  Kbd := TZ8036CIO(B.Keyboard);
+  Scc := TSccConsole(B.SccConsole);
+  if ((Mode = 'kbd') and (Kbd = nil)) or ((Mode = 'scc') and (Scc = nil)) then
+  begin
+    WriteLn('c900p: input device missing for --input ', Mode);
     Halt(2);
   end;
-  WriteLn('c900p: interactive mode - Ctrl-D quits');
+  WriteLn('c900p: interactive mode (--input ', Mode, ') - Ctrl-D quits');
   Flush(Output);
   LastLen := 0;
   Quit := False;
@@ -193,6 +211,8 @@ begin
       Ch := ReadKey;
       if Ch = #4 then
         Quit := True
+      else if Mode = 'scc' then
+        Scc.Send(Ch)
       else
       begin
         if (Ch >= 'A') and (Ch <= 'Z') then
@@ -237,6 +257,7 @@ begin
   DoConsole := False;
   DoTrace := False;
   DoInteractive := False;
+  InputMode := 'auto';
   if ParamCount > 0 then
   begin
     if (ParamStr(1) = '-h') or (ParamStr(1) = '--help') then
@@ -258,10 +279,18 @@ begin
     DoConsole := HasFlag('--console');
     DoTrace := HasFlag('--trace');
     DoInteractive := HasFlag('--interactive');
+    InputMode := NextVal('--input');
+    if InputMode = '' then
+      InputMode := 'auto';
   end;
   if not ((Config = 'server') or (Config = 'hires') or (Config = 'lores')) then
   begin
     WriteLn('error: --config must be server, hires or lores');
+    Usage;
+  end;
+  if not ((InputMode = 'auto') or (InputMode = 'scc') or (InputMode = 'kbd')) then
+  begin
+    WriteLn('error: --input must be auto, scc or kbd');
     Usage;
   end;
   if Hd = '' then
