@@ -8,6 +8,8 @@ name: wumpdisk
 #    flushes the finished games disk.
 # ROM policy and log shipping are the same as mkcoherent.yml (the
 # Actions log API is unreachable from the dev sandbox).
+# NOTE: step names must never contain an unquoted 'colon+space' or
+# GitHub rejects the whole workflow (run for 9e8c7c8: No jobs were run).
 
 on:
   workflow_dispatch:
