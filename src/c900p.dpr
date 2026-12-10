@@ -47,6 +47,7 @@ var
   InputMode: string;
   Swaps: array of string;
   SwapIdx: Integer;
+  TermCols, TermRows: Integer;
   C: TCore;
   B: TBoard;
   I: LongWord;
@@ -153,7 +154,7 @@ var
   Line: string;
   MaxX: Integer;
 begin
-  MaxX := WindMax.X + 1;
+  MaxX := TermCols;
   if MaxX < 1 then
     MaxX := 80;
   Lines := TStringList.Create;
@@ -161,6 +162,8 @@ begin
     Lines.Text := T;
     for R := 0 to Lines.Count - 1 do
     begin
+      if R >= TermRows then
+        Break;
       Line := Lines[R];
       while (Line <> '') and (Line[Length(Line)] = ' ') do
         Delete(Line, Length(Line), 1);
@@ -270,7 +273,7 @@ begin
           Hdc.Floppy.Load(Swaps[SwapIdx]);
           if Vid <> nil then
           begin
-            GotoXY(1, WindMax.Y + 1);
+            GotoXY(1, TermRows);
             Write('c900p: floppy <- ', Swaps[SwapIdx]);
             ClrEol;
           end
@@ -354,6 +357,8 @@ begin
   DoTrace := False;
   DoInteractive := False;
   InputMode := 'auto';
+  TermCols := 80;
+  TermRows := 24;
   if ParamCount > 0 then
   begin
     if (ParamStr(1) = '-h') or (ParamStr(1) = '--help') then
@@ -376,6 +381,8 @@ begin
     DoTrace := HasFlag('--trace');
     DoInteractive := HasFlag('--interactive');
     DoScreen := HasFlag('--screen');
+    TermCols := StrToIntDef(NextVal('--termcols'), 80);
+    TermRows := StrToIntDef(NextVal('--termrows'), 24);
     InputMode := NextVal('--input');
     if InputMode = '' then
       InputMode := 'auto';
