@@ -21,8 +21,8 @@ const
   SDL_RENDERER_ACCELERATED = $00000002;
   SDL_TEXTUREACCESS_STREAMING = 1;
   SDL_PIXELFORMAT_RGB24 = $17401803;
-  SDL_QUIT = $100;
-  SDL_KEYDOWN = $300;
+  SDL_EVENT_QUIT = $100;
+  SDL_EVENT_KEYDOWN = $300;
   SDLK_RETURN = $0D;
   SDLK_ESCAPE = $1B;
   SDLK_SPACE = $20;
@@ -154,12 +154,12 @@ begin
   DoQuit := False;
   while SDL_PollEvent(Ev) <> 0 do
   begin
-    if Ev.kind = SDL_QUIT then
+    if Ev.kind = SDL_EVENT_QUIT then
     begin
       DoQuit := True;
       Result := True;
     end
-    else if (Ev.kind = SDL_KEYDOWN) then
+    else if (Ev.kind = SDL_EVENT_KEYDOWN) then
     begin
       Sym := Ev.key.keysym.sym;
       if Sym = SDLK_ESCAPE then
