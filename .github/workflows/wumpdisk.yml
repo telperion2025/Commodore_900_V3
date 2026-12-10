@@ -10,6 +10,8 @@ name: wumpdisk
 # Actions log API is unreachable from the dev sandbox).
 # NOTE: step names must never contain an unquoted 'colon+space' or
 # GitHub rejects the whole workflow (run for 9e8c7c8: No jobs were run).
+# Log visibility: wumpdisk-log.yml sidecar ships any completed run's
+# step logs to ci-log-<run> via the REST API.
 
 on:
   workflow_dispatch:
