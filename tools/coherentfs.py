@@ -261,6 +261,41 @@ if __name__ == '__main__':
     print('md5', hashlib.md5(data).hexdigest(), 'blocks', len(data)//512)
     fs = CoherentFs(bytearray(data))
     print('superblock isize u16@0 =', fs.isize, ' fsize u32@4 =', fs.fsize)
+
+    def lookup(p):
+        cur = 2
+        for part in [x for x in p.strip('/').split('/') if x]:
+            for name, i in fs.listdir(cur):
+                if name == part:
+                    cur = i
+                    break
+            else:
+                raise SystemExit(f'no such path: {p}')
+        return cur
+
+    if len(sys.argv) > 3 and sys.argv[2] == '--cat':
+        # dump a file's raw content (printable with escapes)
+        raw = fs.read_file(lookup(sys.argv[3]))
+        print(f'--- {sys.argv[3]} ({len(raw)} bytes) ---')
+        print(repr(raw))
+        sys.exit(0)
+    if len(sys.argv) > 3 and sys.argv[2] == '--strings':
+        # printable strings of a binary, filtered to path-like tokens
+        raw = fs.read_file(lookup(sys.argv[3]))
+        print(f'--- strings {sys.argv[3]} ({len(raw)} bytes) ---')
+        cur = b''
+        for b in raw:
+            if 32 <= b < 127:
+                cur += bytes([b])
+            else:
+                if len(cur) >= 4:
+                    s = cur.decode('latin1')
+                    if ('/' in s or 'lib' in s or 'include' in s
+                            or s.endswith(('.a', '.h', '.o', '.out', '.s', '.i'))):
+                        print(s)
+                cur = b''
+        sys.exit(0)
+
     fs.dump_tree()
     print('free blocks:', len(fs.free_blocks()))
     print('free inodes:', fs.free_inodes()[:10])

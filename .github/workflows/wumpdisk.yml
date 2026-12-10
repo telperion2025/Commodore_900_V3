@@ -65,6 +65,14 @@ jobs:
             python3 tools/coherentfs.py assets/Coherent.0.7.3.Vol1.Low.Res.bin
             echo "=== Vol2 tree ==="
             python3 tools/coherentfs.py assets/Coherent.0.7.3.Vol2.bin
+            echo "=== /bin/cc (the 54-byte driver) ==="
+            python3 tools/coherentfs.py assets/Coherent.0.7.3.Vol2.bin --cat /bin/cc
+            echo "=== ccx path-like strings ==="
+            python3 tools/coherentfs.py assets/Coherent.0.7.3.Vol2.bin --strings /bin/ccx
+            echo "=== ld path-like strings ==="
+            python3 tools/coherentfs.py assets/Coherent.0.7.3.Vol2.bin --strings /bin/ld
+            echo "=== as path-like strings ==="
+            python3 tools/coherentfs.py assets/Coherent.0.7.3.Vol2.bin --strings /bin/as
           } 2>&1 | tee -a "$LOG" || echo "dissect failed (non-fatal, continuing)"
       - name: 'Checkpoint 2 (post-dissect)'
         if: always()
