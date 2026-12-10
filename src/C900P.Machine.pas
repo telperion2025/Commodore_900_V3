@@ -101,7 +101,19 @@ begin
   begin
     Hires := THiResConsole.Create;
     if Length(Img) > 0 then
-      Hires.LoadChargen(Img);
+      try
+        Hires.LoadChargen(Img);
+      except
+        on EMachineError do
+        begin
+          { the boot image carries no Commodore chargen at 0x45FE (e.g.
+            the clean-room synthetic ROM). The card itself needs none:
+            the templates only feed the ROM-console text decoder, which
+            is then unavailable; the kernel-font decoder is unaffected. }
+          FillChar(Hires.TemplateValid, SizeOf(Hires.TemplateValid), 0);
+          SetLength(Hires.Rev, 0);
+        end;
+      end;
     B.AttachMemory(HIRES_VRAM_BASE, HIRES_VRAM_BASE + HIRES_VRAM_SIZE,
       Hires.Vram, HIRES_VRAM_SIZE);
     B.Video := Hires;
