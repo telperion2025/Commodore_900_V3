@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['tools/mkwumpdisk.pas', 'tools/inject_wump.py',
+    paths: ['tools/mkwumpdisk.pas', 'tools/mksysdisk.pas', 'tools/inject_wump.py',
             'tools/coherentfs.py', 'tools/wumpdisk-src/**',
             'tools/ship_checkpoint.py',
             '.github/workflows/wumpdisk.yml']
@@ -56,6 +56,7 @@ jobs:
           mkdir -p bin lib
           fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkcoherent.pas 2>&1 | tee -a "$LOG"
           fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkwumpdisk.pas 2>&1 | tee -a "$LOG"
+          fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mksysdisk.pas 2>&1 | tee -a "$LOG"
       - name: 'Dissect the system disks (campaign: what does cc need?)'
         timeout-minutes: 5
         run: |
@@ -121,11 +122,11 @@ jobs:
           REPO: ${{ github.repository }}
           RUNID: ${{ github.run_id }}
         run: python3 tools/ship_checkpoint.py || true
-      - name: Compile and play wump inside the emulator (self-hosting + runtime gates)
-        timeout-minutes: 60
+      - name: Real Coherent build procedure + compile + play wump in-emulator
+        timeout-minutes: 90
         run: |
           set -o pipefail
-          ./bin/mkwumpdisk wump-src.img wump-hd.img --verify --verbose 2>&1 | tee -a "$LOG"
+          ./bin/mksysdisk wump-src.img wump-sysdisk.img --verbose 2>&1 | tee -a "$LOG"
       - name: 'Checkpoint 5 (post-compile-play)'
         if: always()
         env:
@@ -138,17 +139,20 @@ jobs:
         run: |
           set -o pipefail
           {
-            if [ ! -f wump-hd.img ]; then
-              echo "no wump-hd.img produced"
-              exit 0
+            for f in wump-sysdisk.img build-hd.img blank-hd.img; do
+              if [ -f "$f" ]; then
+                md5sum "$f" > "$f.md5"
+                gzip -9k "$f" || true
+              fi
+            done
+            if [ ! -f wump-sysdisk.img ]; then
+              echo "no wump-sysdisk.img produced (shipping probe partials)"
             fi
-            md5sum wump-hd.img > wump-hd.img.md5
-            gzip -9k wump-hd.img
             git config user.name "c900-image-bot"
             git config user.email "actions@users.noreply.github.com"
             git checkout -B wump-export
             mkdir -p export
-            cp wump-hd.img wump-hd.img.md5 wump-hd.img.gz export/
+            ls *.img *.img.md5 *.img.gz 2>/dev/null | xargs -r cp -t export/
             git add export
             git commit -m "export: wump games disk (run ${{ github.run_id }})"
             git push -f origin wump-export
