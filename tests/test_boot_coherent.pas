@@ -49,8 +49,11 @@ begin
   Check('image size 1184768', Length(Buf) = IMAGE_SIZE, IntToStr(Length(Buf)));
   Check('image MD5 6448f98c... (FNV-1a-64 content pin)',
     Fnv64Buf(Buf) = IMAGE_FNV, IntToHex(Fnv64Buf(Buf), 16));
-  SigOk := (Length(Buf) >= 1028) and (Buf[1024] = $00) and
-    (Buf[1025] = $80) and (Buf[1026] = $00) and (Buf[1027] = $00);
+  { {$B+} evaluates every operand: guard before indexing }
+  SigOk := False;
+  if Length(Buf) >= 1028 then
+    SigOk := (Buf[1024] = $00) and
+      (Buf[1025] = $80) and (Buf[1026] = $00) and (Buf[1027] = $00);
   Check('boot signature 00 80 at LBA 2', SigOk, '');
   SetLength(Buf, 0);
 end;
@@ -104,13 +107,17 @@ begin
        (Log[I].Lba = 25) then
       ChainOk := True;
   Check('ROM chain-loaded via hd READs', ChainOk, '');
-  SdpOk := (Length(Log) >= 2) and (Log[Length(Log) - 2].Ctrl = 'hd') and
-    (Log[Length(Log) - 2].Opcode = $0C) and (Log[Length(Log) - 2].Lba = 0) and
-    (Log[Length(Log) - 2].N = 1) and (Log[Length(Log) - 2].Dma = KERNEL_HD_DMA);
+  SdpOk := False;
+  if Length(Log) >= 2 then
+    SdpOk := (Log[Length(Log) - 2].Ctrl = 'hd') and
+      (Log[Length(Log) - 2].Opcode = $0C) and (Log[Length(Log) - 2].Lba = 0) and
+      (Log[Length(Log) - 2].N = 1) and (Log[Length(Log) - 2].Dma = KERNEL_HD_DMA);
   Check('kernel hd SetDriveParams (opcode 0x0C)', SdpOk, '');
-  FdOk := (Length(Log) >= 1) and (Log[Length(Log) - 1].Ctrl = 'fd') and
-    (Log[Length(Log) - 1].Opcode = $08) and (Log[Length(Log) - 1].Lba = 1) and
-    (Log[Length(Log) - 1].N = 1) and (Log[Length(Log) - 1].Dma = KERNEL_FD_DMA);
+  FdOk := False;
+  if Length(Log) >= 1 then
+    FdOk := (Log[Length(Log) - 1].Ctrl = 'fd') and
+      (Log[Length(Log) - 1].Opcode = $08) and (Log[Length(Log) - 1].Lba = 1) and
+      (Log[Length(Log) - 1].N = 1) and (Log[Length(Log) - 1].Dma = KERNEL_FD_DMA);
   Check('kernel fd READ lba 1 to DMA 0x99600', FdOk, '');
   Check('kernel idle park: HALT at pc 0x300fc2',
     C.Halt and (C.Pc = KERNEL_PARK_PC),

@@ -400,18 +400,23 @@ begin
         Break;
     end;
     Log := Hdc.CommandLog;
-    FirstOk := (Length(Log) >= 1) and (Log[0].Ctrl = 'fd') and
-      (Log[0].Opcode = $08) and (Log[0].Lba = 2) and (Log[0].N = 1) and
-      (Log[0].Dma = $080400);
+    { {$B+} evaluates every operand: guard before indexing }
+    FirstOk := False;
+    if Length(Log) >= 1 then
+      FirstOk := (Log[0].Ctrl = 'fd') and
+        (Log[0].Opcode = $08) and (Log[0].Lba = 2) and (Log[0].N = 1) and
+        (Log[0].Dma = $080400);
     Check('floppy READ lba 2 attempted first', FirstOk, '');
     Has0C := False;
     for I := 0 to High(Log) do
       if (Log[I].Ctrl = 'hd') and (Log[I].Opcode = $0C) then
         Has0C := True;
     Check('hard-disk 0x0C command issued', Has0C, '');
-    ReadOk := (HdRead <> $FFFFFFFF) and (Log[HdRead].Ctrl = 'hd') and
-      (Log[HdRead].Opcode = $08) and (Log[HdRead].Lba = 2) and
-      (Log[HdRead].N = 1) and (Log[HdRead].Dma = $080400);
+    ReadOk := False;
+    if HdRead < LongWord(Length(Log)) then
+      ReadOk := (Log[HdRead].Ctrl = 'hd') and
+        (Log[HdRead].Opcode = $08) and (Log[HdRead].Lba = 2) and
+        (Log[HdRead].N = 1) and (Log[HdRead].Dma = $080400);
     Check('hard-disk boot READ lba 2 issued', ReadOk, '');
     DoneOk := C.Mem^[CB_DEFAULT + $0C] = ST_DONE;
     Check('boot READ completes 0x80', DoneOk, Hex8(C.Mem^[CB_DEFAULT + $0C]));
