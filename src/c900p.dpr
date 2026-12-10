@@ -143,6 +143,38 @@ begin
   end;
 end;
 
+{ Repaint the whole video screen like a monitor (crt cursor addressing).
+  Lines are right-trimmed and clipped to the terminal width; ClrEol clears
+  the remainder of each row. }
+procedure PaintScreen(const T: string);
+var
+  Lines: TStringList;
+  R: Integer;
+  Line: string;
+  MaxX: Integer;
+begin
+  MaxX := WindMax.X + 1;
+  if MaxX < 1 then
+    MaxX := 80;
+  Lines := TStringList.Create;
+  try
+    Lines.Text := T;
+    for R := 0 to Lines.Count - 1 do
+    begin
+      Line := Lines[R];
+      while (Line <> '') and (Line[Length(Line)] = ' ') do
+        Delete(Line, Length(Line), 1);
+      if Length(Line) > MaxX then
+        SetLength(Line, MaxX);
+      GotoXY(1, R + 1);
+      Write(Line);
+      ClrEol;
+    end;
+  finally
+    Lines.Free;
+  end;
+end;
+
 { Run N board steps; with --trace, report a PC parked for 1M steps
   (CLI-side loop detection; the Python cpu.trace equivalent). }
 procedure RunSteps(N: LongWord);
@@ -219,8 +251,13 @@ begin
     WriteLn('c900p: input device missing for --input ', Mode);
     Halt(2);
   end;
-  WriteLn('c900p: interactive mode (--input ', Mode, ') - Ctrl-D quits');
-  Flush(Output);
+  if Vid <> nil then
+    ClrScr
+  else
+  begin
+    WriteLn('c900p: interactive mode (--input ', Mode, ') - Ctrl-D quits');
+    Flush(Output);
+  end;
   LastLen := 0;
   Quit := False;
   while not Quit do
@@ -255,20 +292,9 @@ begin
     if Quit then
       Break;
     RunSteps(Chunk);
-    if B.SccConsole <> nil then
-    begin
-      T := TSccConsole(B.SccConsole).Text;
-      if Length(T) > LastLen then
-      begin
-        Write(Copy(T, LastLen + 1, Length(T) - LastLen));
-        Flush(Output);
-        LastLen := Length(T);
-      end;
-    end;
-    { stream the video console too when a card is present (build's
-      "Insert volume N" prompts and the kernel console live there) }
     if Vid <> nil then
     begin
+      { monitor display: full-screen repaint of the video console }
       T := '';
       if Vid is THiResConsole then
       begin
@@ -282,22 +308,26 @@ begin
       end
       else if Vid is TLoresConsole then
         T := TLoresConsole(Vid).TextJoined;
-      if (T <> '') and (T <> VidText) then
+      PaintScreen(T);
+    end
+    else if B.SccConsole <> nil then
+    begin
+      { no video card (server config): stream the serial console }
+      T := TSccConsole(B.SccConsole).Text;
+      if Length(T) > LastLen then
       begin
-        if Length(T) > VidLast then
-          Write(Copy(T, VidLast + 1, Length(T) - VidLast))
-        else
-        begin
-          WriteLn;
-          Write(T);
-        end;
+        Write(Copy(T, LastLen + 1, Length(T) - LastLen));
         Flush(Output);
-        VidLast := Length(T);
-        VidText := T;
+        LastLen := Length(T);
       end;
     end;
   end;
-  WriteLn;
+  if Vid <> nil then
+  begin
+    ClrScr;
+    GotoXY(1, 1);
+  end;
+  WriteLn('final PC $', IntToHex(C.Pc, 6));
 end;
 
 var
