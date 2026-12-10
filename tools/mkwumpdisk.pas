@@ -361,7 +361,7 @@ end;
 
 function TSession.WaitFor(const Needle, What: string; Budget: Int64): string;
 var
-  Mark, LastLen, Len, L, I: LongInt;
+  Mark, LastLen, Len, L, I, J, Start: LongInt;
   N: Int64;
   Ok: Boolean;
 begin
@@ -369,9 +369,17 @@ begin
     Budget := PROMPT_TIMEOUT;
   Mark := Length(Console);
   L := Length(Needle);
-  LastLen := Mark;
+  LastLen := -1;
   N := 0;
   Ok := False;
+  { Window match over the recent console tail instead of the exact
+    tail: the shell prompt may predate this call (it can arrive during
+    TypeLine's settle steps) and cursor-control bytes may follow it
+    (observed after the 'cd' builtin [C: CI run 48567728068]). Unique
+    needles (the game text) keep the gate strong; the '# ' waits are
+    pacing only - typed keys buffer in the keyboard until the shell
+    reads them. Checked on the first iteration and whenever the
+    console grows. }
   while (N < Budget) and (not Ok) do
   begin
     TapStep;
@@ -379,15 +387,26 @@ begin
     if (N mod 50000000) = 0 then
       WriteLn('  [wait] ', What, ' ... ', N, ' steps');
     Len := Length(Console);
-    if Len <> LastLen then
+    if (Len <> LastLen) or (N = 1) then
     begin
       LastLen := Len;
-      if Len - Mark >= L then
+      if Len >= L then
       begin
-        Ok := True;
-        for I := 0 to L - 1 do
-          if Console[Len - L + I] <> Ord(Needle[I + 1]) then
-            Ok := False;
+        Start := Len - 200;
+        if Start < 0 then
+          Start := 0;
+        for I := Start to Len - L do
+        begin
+          Ok := True;
+          for J := 0 to L - 1 do
+            if Console[I + J] <> Ord(Needle[J + 1]) then
+            begin
+              Ok := False;
+              Break;
+            end;
+          if Ok then
+            Break;
+        end;
       end;
     end;
   end;
