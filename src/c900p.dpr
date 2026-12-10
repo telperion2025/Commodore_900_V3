@@ -184,6 +184,7 @@ var
   Vid: TObject;
   FontLoaded: Boolean;
   VidLast: LongInt;
+  VidText: string;
   Mode: string;
   Ch: Char;
   Code: Integer;
@@ -211,6 +212,7 @@ begin
   Vid := B.Video;
   FontLoaded := False;
   VidLast := 0;
+  VidText := '';
   if ((Mode = 'kbd') and (Kbd = nil)) or ((Mode = 'scc') and (Scc = nil)) then
   begin
     WriteLn('c900p: input device missing for --input ', Mode);
@@ -279,11 +281,18 @@ begin
       end
       else if Vid is TLoresConsole then
         T := TLoresConsole(Vid).TextJoined;
-      if (T <> '') and (Length(T) > VidLast) then
+      if (T <> '') and (T <> VidText) then
       begin
-        Write(Copy(T, VidLast + 1, Length(T) - VidLast));
+        if Length(T) > VidLast then
+          Write(Copy(T, VidLast + 1, Length(T) - VidLast))
+        else
+        begin
+          WriteLn;
+          Write(T);
+        end;
         Flush(Output);
         VidLast := Length(T);
+        VidText := T;
       end;
     end;
   end;
