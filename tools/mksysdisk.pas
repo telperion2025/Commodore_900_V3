@@ -747,6 +747,16 @@ begin
   S.WaitFor('# ', 'the ls /f0 listing');
   S.WaitScreen('wump.c', 'the mounted wump sources');
   WriteLn('  [C-ls console]: ', PrintTail(S, 600));
+  { integrity gate: the injected wump.c must read back whole - coherentfs
+    writer limits and inject_wump's indirect-block append are the prime
+    suspects if cc later fails without l.out }
+  S.TypeLine('wc /f0/wump.c');
+  S.WaitFor('# ', 'the wc of the injected wump.c');
+  DumpScreen(S, 'C-wc');
+  WriteLn('  [C-wc console]: ', PrintTail(S, 400));
+  S.TypeLine('tail /f0/wump.c');
+  S.WaitFor('# ', 'the tail of the injected wump.c');
+  DumpScreen(S, 'C-tail');
   S.TypeLine('cd /f0');
   S.WaitFor('# ', 'cd /f0');
   S.TypeLine('cc wump.c');

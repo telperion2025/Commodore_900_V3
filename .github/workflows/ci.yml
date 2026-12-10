@@ -19,6 +19,8 @@ jobs:
           ./bin/c900p
       # M0 gate: binary builds in release and debug. Suites are enforced
       # green (Python-oracle parity: same checks at the identical count).
+      - name: Fetch boot EPROMs (pinned MD5, runtime only, never committed)
+        run: bash tools/fetch_roms.sh
       - name: Run suites
         run: ./build.sh test
       - name: Phase B differential replay (golden corpus)
