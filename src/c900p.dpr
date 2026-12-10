@@ -144,9 +144,9 @@ begin
   end;
 end;
 
-{ Repaint the whole video screen like a monitor (crt cursor addressing).
-  Lines are right-trimmed and clipped to the terminal width; ClrEol clears
-  the remainder of each row. }
+{ Repaint the video screen like a monitor, using raw ANSI escapes (crt's
+  own window vars are unreliable on some platforms - avoid ClrScr/GotoXY).
+  Lines are right-trimmed and clipped to TermCols; ESC[K clears each row. }
 procedure PaintScreen(const T: string);
 var
   Lines: TStringList;
@@ -169,13 +169,18 @@ begin
         Delete(Line, Length(Line), 1);
       if Length(Line) > MaxX then
         SetLength(Line, MaxX);
-      GotoXY(1, R + 1);
-      Write(Line);
-      ClrEol;
+      Write(#27'[' , IntToStr(R + 1), ';1H', Line, #27'[K');
     end;
+    Flush(Output);
   finally
     Lines.Free;
   end;
+end;
+
+procedure ClearScreen;
+begin
+  Write(#27'[2J', #27'[H');
+  Flush(Output);
 end;
 
 { Run N board steps; with --trace, report a PC parked for 1M steps
@@ -251,7 +256,7 @@ begin
     Halt(2);
   end;
   if Vid <> nil then
-    ClrScr
+    ClearScreen
   else
   begin
     WriteLn('c900p: interactive mode (--input ', Mode, ') - Ctrl-D quits');
@@ -273,9 +278,9 @@ begin
           Hdc.Floppy.Load(Swaps[SwapIdx]);
           if Vid <> nil then
           begin
-            GotoXY(1, TermRows);
-            Write('c900p: floppy <- ', Swaps[SwapIdx]);
-            ClrEol;
+            Write(#27'[', IntToStr(TermRows), ';1H', 'c900p: floppy <- ',
+              Swaps[SwapIdx], #27'[K');
+            Flush(Output);
           end
           else
           begin
@@ -331,10 +336,7 @@ begin
     end;
   end;
   if Vid <> nil then
-  begin
-    ClrScr;
-    GotoXY(1, 1);
-  end;
+    ClearScreen;
   WriteLn('final PC $', IntToHex(C.Pc, 6));
 end;
 
