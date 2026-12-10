@@ -31,7 +31,11 @@ uses
   C900P.Scc in 'C900P.Scc.pas',
   C900P.Hdc in 'C900P.Hdc.pas',
   C900P.Video.Hires in 'C900P.Video.Hires.pas',
-  C900P.Video.Lores in 'C900P.Video.Lores.pas';
+  C900P.Video.Lores in 'C900P.Video.Lores.pas'
+  {$IFDEF HAS_SDL}
+  , C900P.Sdl in 'C900P.Sdl.pas'
+  {$ENDIF}
+  ;
 
 const
   DefaultHd    = 'assets/Coherent.0.7.3.Vol1.Hi.Res.bin';
@@ -231,6 +235,54 @@ var
   T: string;
   LastLen: LongInt;
   Quit: Boolean;
+  {$IFDEF HAS_SDL}
+  SdlWin: TSdlWindow;
+  UseSdl: Boolean;
+  KeyCh: Char;
+  KeySwap, KeyQuit: Boolean;
+  {$ENDIF}
+
+  procedure InjectChar(KCh: Char);
+  begin
+    if Mode = 'scc' then
+      Scc.Send(KCh)
+    else
+    begin
+      if (KCh >= 'A') and (KCh <= 'Z') then
+        KCh := Chr(Ord(KCh) + 32);
+      Code := ScanCode(KCh);
+      if Code >= 0 then
+        Kbd.Press(Char(Code));
+    end;
+  end;
+
+  procedure SwapFloppyKey;
+  begin
+    if (Hdc = nil) or (Length(Swaps) = 0) then
+      Exit;
+    Hdc.Floppy.Load(Swaps[SwapIdx]);
+    {$IFDEF HAS_SDL}
+    if UseSdl then
+    begin
+      SwapIdx := (SwapIdx + 1) mod Length(Swaps);
+      Exit;
+    end;
+    {$ENDIF}
+    if Vid <> nil then
+    begin
+      Write(#27'[', IntToStr(TermRows), ';1H', 'c900p: floppy <- ',
+        Swaps[SwapIdx], #27'[K');
+      Flush(Output);
+    end
+    else
+    begin
+      WriteLn;
+      WriteLn('c900p: floppy medium <- ', Swaps[SwapIdx]);
+      Flush(Output);
+    end;
+    SwapIdx := (SwapIdx + 1) mod Length(Swaps);
+  end;
+
 begin
   { Input routing: on the server config there is no video console, so the
     Coherent getty listens on the serial line (main SCC chB, tty50) - feed
@@ -255,8 +307,19 @@ begin
     WriteLn('c900p: input device missing for --input ', Mode);
     Halt(2);
   end;
+  {$IFDEF HAS_SDL}
+  UseSdl := (Vid <> nil) and (Vid is THiResConsole);
+  SdlWin := nil;
+  if UseSdl then
+    SdlWin := TSdlWindow.Create(1024, 800, 'Commodore 900 - hi-res monitor');
+  {$ENDIF}
   if Vid <> nil then
-    ClearScreen
+  begin
+    {$IFDEF HAS_SDL}
+    if not UseSdl then
+    {$ENDIF}
+      ClearScreen;
+  end
   else
   begin
     WriteLn('c900p: interactive mode (--input ', Mode, ') - Ctrl-D quits');
@@ -266,48 +329,47 @@ begin
   Quit := False;
   while not Quit do
   begin
+<<<<<<< HEAD
+=======
+    Phase := 'keys';
+    {$IFDEF HAS_SDL}
+    if UseSdl then
+    begin
+      while SdlWin.Poll(KeyCh, KeySwap, KeyQuit) do
+      begin
+        if KeyQuit then
+          Quit := True
+        else if KeySwap then
+          SwapFloppyKey
+        else if KeyCh <> #0 then
+          InjectChar(KeyCh);
+      end;
+    end
+    else
+    {$ENDIF}
+>>>>>>> 5df44db (SDL2 hi-res monitor window for --interactive (opt-in: USE_SDL=1 ./build.sh, -dHAS_SDL, links libSDL2; default build unchanged, ANSI terminal display) - Esc quits, F1 swaps floppy, 1bpp framebuffer shown as monochrome RGB24)
     while KeyPressed do
     begin
       Ch := ReadKey;
       if Ch = #4 then
         Quit := True
-      else if (Ch = #6) and (Hdc <> nil) then
-      begin
-        if Length(Swaps) > 0 then
-        begin
-          Hdc.Floppy.Load(Swaps[SwapIdx]);
-          if Vid <> nil then
-          begin
-            Write(#27'[', IntToStr(TermRows), ';1H', 'c900p: floppy <- ',
-              Swaps[SwapIdx], #27'[K');
-            Flush(Output);
-          end
-          else
-          begin
-            WriteLn;
-            WriteLn('c900p: floppy medium <- ', Swaps[SwapIdx]);
-            Flush(Output);
-          end;
-          SwapIdx := (SwapIdx + 1) mod Length(Swaps);
-        end;
-      end
-      else if Mode = 'scc' then
-        Scc.Send(Ch)
+      else if Ch = #6 then
+        SwapFloppyKey
       else
-      begin
-        if (Ch >= 'A') and (Ch <= 'Z') then
-          Ch := Chr(Ord(Ch) + 32);
-        Code := ScanCode(Ch);
-        if Code >= 0 then
-          Kbd.Press(Char(Code));
-      end;
+        InjectChar(Ch);
     end;
     if Quit then
       Break;
     RunSteps(Chunk);
     if Vid <> nil then
     begin
+<<<<<<< HEAD
       { monitor display: full-screen repaint of the video console }
+=======
+      { monitor display: hi-res shows the 1bpp framebuffer in an SDL
+        window (HAS_SDL), otherwise repaint the decoded text screen }
+      Phase := 'video';
+>>>>>>> 5df44db (SDL2 hi-res monitor window for --interactive (opt-in: USE_SDL=1 ./build.sh, -dHAS_SDL, links libSDL2; default build unchanged, ANSI terminal display) - Esc quits, F1 swaps floppy, 1bpp framebuffer shown as monochrome RGB24)
       T := '';
       if Vid is THiResConsole then
       begin
@@ -321,7 +383,17 @@ begin
       end
       else if Vid is TLoresConsole then
         T := TLoresConsole(Vid).TextJoined;
+<<<<<<< HEAD
       PaintScreen(T);
+=======
+      Phase := 'paint';
+      {$IFDEF HAS_SDL}
+      if UseSdl then
+        SdlWin.Present1bpp(THiResConsole(Vid).Vram, SCANLINE)
+      else
+      {$ENDIF}
+        PaintScreen(T);
+>>>>>>> 5df44db (SDL2 hi-res monitor window for --interactive (opt-in: USE_SDL=1 ./build.sh, -dHAS_SDL, links libSDL2; default build unchanged, ANSI terminal display) - Esc quits, F1 swaps floppy, 1bpp framebuffer shown as monochrome RGB24)
     end
     else if B.SccConsole <> nil then
     begin
@@ -335,10 +407,25 @@ begin
       end;
     end;
   end;
+<<<<<<< HEAD
+=======
+  except
+    on E: Exception do
+    begin
+      WriteLn(ErrOutput, 'c900p: crash in phase ', Phase, ': ', E.Message);
+      raise;
+    end;
+  end;
+  {$IFDEF HAS_SDL}
+  if SdlWin <> nil then
+    SdlWin.Free;
+  {$ENDIF}
+>>>>>>> 5df44db (SDL2 hi-res monitor window for --interactive (opt-in: USE_SDL=1 ./build.sh, -dHAS_SDL, links libSDL2; default build unchanged, ANSI terminal display) - Esc quits, F1 swaps floppy, 1bpp framebuffer shown as monochrome RGB24)
   if Vid <> nil then
     ClearScreen;
   WriteLn('final PC $', IntToHex(C.Pc, 6));
 end;
+
 
 var
   Img: array of Byte;

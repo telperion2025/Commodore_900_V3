@@ -46,6 +46,9 @@ boot EPROMs once (`bash tools/fetch_roms.sh`, untracked, MD5-pinned), then:
   `--swap PATH` (repeatable) arms extra floppy images; in interactive mode
   Ctrl-F cycles the floppy medium through them (for Coherent `build`'s
   "Insert volume N" prompts on a built hard-disk system).  Ctrl-D quits.
+  On hires the screen is a full repaint of the decoded console; with
+  `USE_SDL=1 ./build.sh release` (needs `brew install sdl2`) hires instead
+  opens a real 1024x800 monochrome window (Esc quits, F1 swaps floppy).
 - With the clean-room synthetic ROM instead of the EPROMs:
   `./bin/c900p --interactive --rom <synth.img> --config server --fd assets/Coherent.0.7.3.Vol1.Low.Res.bin`
   (build the image in `Commodore_900_synthrom`: `python3 tools/assemble.py src/rom/boot.asm -o synth.img`).
