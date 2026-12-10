@@ -161,9 +161,9 @@ type
     FcPhys: LongWord;
     DataMemo: array[0..DATA_MEMO_SIZE - 1] of TDataMemoEntry;
     { translation memos (fetch + data) skip the MMU's A_REF/A_CHG latching
-      on hits; default True = fast. Set False (or env C900P_STRICT_XLATE=1)
-      for strict-oracle behaviour where every access latches through
-      TZ8010.Translate }
+      on hits. Default False = strict-oracle behaviour: every access
+      latches through TZ8010.Translate (fidelity first). Set True (or env
+      C900P_FAST_XLATE=1) for the memoised fast path. }
     MemoXlate: Boolean;
     Phys: TPhysicalMemory;
     FIoReadB: TIoReadB;
@@ -289,7 +289,7 @@ begin
   FcEpoch := 0;
   FcHi := $FFFFFFFF;
   FcPhys := 0;
-  MemoXlate := GetEnvironmentVariable('C900P_STRICT_XLATE') <> '1';
+  MemoXlate := GetEnvironmentVariable('C900P_FAST_XLATE') = '1';
   FillChar(DataMemo, SizeOf(DataMemo), 0);
   DataMemo[0].Hi := $FFFFFFFF; { any single entry suffices to poison; do all }
   for I := 0 to DATA_MEMO_SIZE - 1 do
