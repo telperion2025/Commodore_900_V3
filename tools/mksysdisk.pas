@@ -27,6 +27,7 @@ uses
   C900P.Cio, C900P.Scc, C900P.Hdc, C900P.Video.Hires;
 
 const
+  WUMP_HOST_SRC = 'tools/wumpdisk-src/wump.c'; { the file inject_wump.py copies }
   KERNEL_PARK_PC = $300FC2;      { kernel idle HALT (logical) [C] }
   PARK_STABLE    = 300000;       { pc samples unchanged -> parked [C] }
   MIN_BOOT_STEPS = 3000000;      { ignore parks before this [C] }
@@ -667,6 +668,8 @@ var
   SrcPath, OutPath, RomLo, RomHi, Vol1, Vol2, Vol3: string;
   S: TSession;
   Blocks: LongInt;
+  WumpBytes: Int64;
+  Fh: TFileStream;
 
 begin
   SrcPath := '';
@@ -754,6 +757,19 @@ begin
   S.WaitFor('# ', 'the wc of the injected wump.c');
   DumpScreen(S, 'C-wc');
   WriteLn('  [C-wc console]: ', PrintTail(S, 400));
+  { enforce it: Coherent's wc must report the host file's exact byte
+    count (inject_wump.py copies the bytes verbatim); WaitScreen dies
+    on timeout, so a short or garbled read fails the run here, before
+    cc, instead of surfacing later as a missing l.out }
+  Fh := TFileStream.Create(WUMP_HOST_SRC, fmOpenRead or fmShareDenyNone);
+  try
+    WumpBytes := Fh.Size;
+  finally
+    Fh.Free;
+  end;
+  S.WaitScreen(IntToStr(WumpBytes), 'wc reporting the full ' +
+    IntToStr(WumpBytes) + '-byte wump.c (injection integrity)');
+  WriteLn('  [C-wc] injected wump.c reads back at ', WumpBytes, ' bytes: OK');
   S.TypeLine('tail /f0/wump.c');
   S.WaitFor('# ', 'the tail of the injected wump.c');
   DumpScreen(S, 'C-tail');

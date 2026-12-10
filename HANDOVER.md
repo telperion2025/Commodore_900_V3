@@ -133,10 +133,12 @@ dissection confirms a genuine Coherent fs: root dir contains `.` `..` and
 Push to `main` (paths: `tools/mkcoherent.pas`, the workflow) triggers
 `mkcoherent-image`: install fpc 3.2.2, fetch boot EPROMs at runtime
 (`tools/fetch_roms.sh`, pinned MD5, never committed), build, run the tool with
-`--verify --verbose`. Every step tees to `ci-run.log`; the final always-step
-pushes it to a `ci-log-<run>` branch (read with get_file_contents, ref
-`refs/heads/ci-log-<run>`), the image to `image-export`, park dumps to
-`diag-export`. A run takes about 2 minutes; the emulator runs ~9.5M steps/s so
+`--verify --verbose`. Every step tees to `ci-run.log`; the log, the image and
+(on a failed boot) park dumps are uploaded as the run artifact
+`mkcoherent-<run>` (14-day retention; the workflow is read-only and pushes no
+branches). Park memory dumps have the 32 KB boot-ROM window zeroed before
+upload, and the step refuses to continue unless it reads back as zeros. A run
+takes about 2 minutes; the emulator runs ~7M steps/s (strict MMU) so
 a full boot is ~18 s of the budget.
 
 ### ROM policy
