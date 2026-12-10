@@ -183,7 +183,7 @@ var
   Scc: TSccConsole;
   Hdc: THardDiskController;
   Vid: TObject;
-  FontLoaded: Boolean;
+  FontBase: LongWord;
   VidLast: LongInt;
   VidText: string;
   Mode: string;
@@ -211,7 +211,7 @@ begin
   Hdc := THardDiskController(B.Hdc);
   SwapIdx := 0;
   Vid := B.Video;
-  FontLoaded := False;
+  FontBase := $FFFFFFFF;
   VidLast := 0;
   VidText := '';
   if ((Mode = 'kbd') and (Kbd = nil)) or ((Mode = 'scc') and (Scc = nil)) then
@@ -272,10 +272,10 @@ begin
       T := '';
       if Vid is THiResConsole then
       begin
-        if not FontLoaded then
-          FontLoaded := THiResConsole(Vid).LoadKernelFont(C.Mem, $A3AE6) <>
-            $FFFFFFFF;
-        if FontLoaded then
+        { re-scan every chunk: an early scan can latch a wrong base, and
+          the kernel font only appears once the kernel is in RAM }
+        FontBase := THiResConsole(Vid).LoadKernelFont(C.Mem, $A3AE6);
+        if FontBase <> $FFFFFFFF then
           T := THiResConsole(Vid).KernelTextJoined
         else
           T := THiResConsole(Vid).TextJoined;
