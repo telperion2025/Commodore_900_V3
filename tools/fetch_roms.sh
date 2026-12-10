@@ -27,7 +27,8 @@ fetch() {
     curl -fsSL "$BASE/$name" -o "$out.tmp"
   fi
   local got_size got_md5
-  got_size="$(stat -c%s "$out.tmp" 2>/dev/null || stat -c%s "$out")"
+  # wc -c < is portable (BSD + GNU stat differ: macOS has no stat -c)
+  if [ -f "$out.tmp" ]; then got_size="$(wc -c < "$out.tmp")"; else got_size="$(wc -c < "$out")"; fi
   got_md5="$(md5sum "$out.tmp" 2>/dev/null || md5sum "$out")"
   got_md5="${got_md5%% *}"
   if [ "$got_size" != "$SIZE" ] || [ "$got_md5" != "$md5" ]; then
