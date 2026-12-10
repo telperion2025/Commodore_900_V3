@@ -50,9 +50,9 @@ esac
 
 # Optional SDL2 window for the hi-res monitor display in --interactive
 # (hires config).  Off by default - no hard SDL dependency; without it the
-# ANSI terminal display is used.  macOS: brew install sdl2.
+# ANSI terminal display is used.  macOS: brew install sdl2, or MacPorts: sudo port install libsdl2 (libs land in /opt/local/lib).
 if [ "${USE_SDL:-0}" = "1" ]; then
-  FLAGS="$FLAGS -dHAS_SDL -k-lSDL2 -k-L/opt/homebrew/lib -k-L/usr/local/lib"
+  FLAGS="$FLAGS -dHAS_SDL -k-lSDL2 -k-L/opt/homebrew/lib -k-L/opt/local/lib -k-L/usr/local/lib"
 fi
 
 fpc $FLAGS src/c900p.dpr
