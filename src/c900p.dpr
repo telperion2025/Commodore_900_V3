@@ -28,7 +28,8 @@ uses
   C900P.Board in 'C900P.Board.pas',
   C900P.Machine in 'C900P.Machine.pas',
   C900P.Cio in 'C900P.Cio.pas',
-  C900P.Scc in 'C900P.Scc.pas';
+  C900P.Scc in 'C900P.Scc.pas',
+  C900P.Hdc in 'C900P.Hdc.pas';
 
 const
   DefaultHd    = 'assets/Coherent.0.7.3.Vol1.Hi.Res.bin';
@@ -42,6 +43,8 @@ var
   CpuClockMhz: Double;
   DoConsole, DoTrace, DoInteractive: Boolean;
   InputMode: string;
+  Swaps: array of string;
+  SwapIdx: Integer;
   C: TCore;
   B: TBoard;
   I: LongWord;
@@ -53,7 +56,9 @@ begin
   WriteLn('           [--ram-kb N] [--steps N] [--console] [--trace]');
   WriteLn('           [--cpu-clock MHZ]');
   WriteLn('       c900p --interactive [same machine opts] [--chunk N]');
-  WriteLn('           [--input auto|scc|kbd]');
+  WriteLn('           [--input auto|scc|kbd] [--swap PATH]...');
+  WriteLn('  --swap         extra floppy images; Ctrl-F in interactive mode');
+  WriteLn('                 cycles the floppy medium through them');
   WriteLn('  --interactive  live input (Ctrl-D quits), console streams');
   WriteLn('  --input        auto = scc on server config, kbd on lores/hires');
   Halt(2);
@@ -173,6 +178,7 @@ procedure RunInteractive;
 var
   Kbd: TZ8036CIO;
   Scc: TSccConsole;
+  Hdc: THardDiskController;
   Mode: string;
   Ch: Char;
   Code: Integer;
@@ -195,6 +201,8 @@ begin
   end;
   Kbd := TZ8036CIO(B.Keyboard);
   Scc := TSccConsole(B.SccConsole);
+  Hdc := THardDiskController(B.Hdc);
+  SwapIdx := 0;
   if ((Mode = 'kbd') and (Kbd = nil)) or ((Mode = 'scc') and (Scc = nil)) then
   begin
     WriteLn('c900p: input device missing for --input ', Mode);
@@ -211,6 +219,17 @@ begin
       Ch := ReadKey;
       if Ch = #4 then
         Quit := True
+      else if (Ch = #6) and (Hdc <> nil) then
+      begin
+        if Length(Swaps) > 0 then
+        begin
+          Hdc.Floppy.Load(Swaps[SwapIdx]);
+          WriteLn;
+          WriteLn('c900p: floppy medium <- ', Swaps[SwapIdx]);
+          Flush(Output);
+          SwapIdx := (SwapIdx + 1) mod Length(Swaps);
+        end;
+      end
       else if Mode = 'scc' then
         Scc.Send(Ch)
       else
@@ -282,6 +301,19 @@ begin
     InputMode := NextVal('--input');
     if InputMode = '' then
       InputMode := 'auto';
+    for I := 1 to ParamCount do
+    begin
+      if (ParamStr(I) = '--swap') and (I < ParamCount) then
+      begin
+        SetLength(Swaps, Length(Swaps) + 1);
+        Swaps[High(Swaps)] := ParamStr(I + 1);
+      end
+      else if Copy(ParamStr(I), 1, 7) = '--swap=' then
+      begin
+        SetLength(Swaps, Length(Swaps) + 1);
+        Swaps[High(Swaps)] := Copy(ParamStr(I), 8, MaxInt);
+      end;
+    end;
   end;
   if not ((Config = 'server') or (Config = 'hires') or (Config = 'lores')) then
   begin

@@ -43,6 +43,9 @@ boot EPROMs once (`bash tools/fetch_roms.sh`, untracked, MD5-pinned), then:
   On `server` input goes to the serial line (SCC chB, where the `Coherent
   login:` getty listens); on lores/hires it goes to the console keyboard as
   scan codes.  Override with `--input scc|kbd`.
+  `--swap PATH` (repeatable) arms extra floppy images; in interactive mode
+  Ctrl-F cycles the floppy medium through them (for Coherent `build`'s
+  "Insert volume N" prompts on a built hard-disk system).  Ctrl-D quits.
 - With the clean-room synthetic ROM instead of the EPROMs:
   `./bin/c900p --interactive --rom <synth.img> --config server --fd assets/Coherent.0.7.3.Vol1.Low.Res.bin`
   (build the image in `Commodore_900_synthrom`: `python3 tools/assemble.py src/rom/boot.asm -o synth.img`).
