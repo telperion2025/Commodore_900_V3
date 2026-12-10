@@ -1,0 +1,253 @@
+#!/usr/bin/env python3
+"""Coherent 0.7.3 filesystem reader/writer (offline image surgery).
+
+Format pins from the mkcoherent campaign (validated reader recipe,
+mkcoherent-campaign.md section 6.3, plus the built-image oracle):
+  - 512-byte blocks; superblock at lba 1
+  - inode table at block 2; 64-byte inodes, 1-BASED numbering, root = 2
+  - inode: mode u16@0, size u16@10, direct block numbers 16-bit LE in
+    3-byte-stride slots starting at byte 13 (slot 10 = indirect pointer),
+    indirect entries u32 LE at offset 2 stride 4
+  - directory entries: 16 bytes (u16 inode LE + 14-byte name)
+
+Validated against the factory-built image (md5 9d24fdb8...): root
+directory lists '. .. success'; success = inode 3, mode 0x81a4, size 232,
+content identical to Coherent /etc/passwd.
+"""
+BLK = 512
+
+class CoherentFs:
+    def __init__(self, data: bytearray):
+        self.data = bytearray(data)
+        if len(self.data) % BLK:
+            raise ValueError(f"image size {len(self.data)} not block-aligned")
+        self.nblocks = len(self.data) // BLK
+        # superblock at lba 1
+        self.sb = self.read_block(1)
+        # inode table geometry: first free block after the inode table.
+        # Coherent keeps the inode count in the superblock; dissect to be safe.
+        self.isize = self._u16(self.sb, 0)          # s_isize guess: blocks of inodes
+        self.fsize = self._u16(self.sb, 2)          # s_fsize
+        # scan inode table for used inodes to derive the real extent
+
+    # ---- primitives ----
+    def read_block(self, n):
+        return self.data[n*BLK:(n+1)*BLK]
+
+    @staticmethod
+    def _u16(b, off):
+        return b[off] | (b[off+1] << 8)
+
+    @staticmethod
+    def _put16(b, off, v):
+        b[off] = v & 0xFF
+        b[off+1] = (v >> 8) & 0xFF
+
+    @staticmethod
+    def _u32(b, off):
+        return b[off] | (b[off+1] << 8) | (b[off+2] << 16) | (b[off+3] << 24)
+
+    @staticmethod
+    def _put32(b, off, v):
+        b[off] = v & 0xFF
+        b[off+1] = (v >> 8) & 0xFF
+        b[off+2] = (v >> 16) & 0xFF
+        b[off+3] = (v >> 24) & 0xFF
+
+    # ---- inodes ----
+    # Inode i (1-based) lives at block 2 + (i-1)//8, offset ((i-1) % 8) * 64.
+    INO_PER_BLK = 8
+
+    def inode_block(self, ino):
+        return 2 + (ino - 1) // self.INO_PER_BLK
+
+    def inode_off(self, ino):
+        return ((ino - 1) % self.INO_PER_BLK) * 64
+
+    def inode_raw(self, ino):
+        blk = self.read_block(self.inode_block(ino))
+        return memoryview(blk)[self.inode_off(ino):self.inode_off(ino)+64]
+
+    def inode_mode(self, ino):
+        return self._u16(self.data, (self.inode_block(ino)*BLK) + self.inode_off(ino))
+
+    def inode_size(self, ino):
+        return self._u16(self.data, (self.inode_block(ino)*BLK) + self.inode_off(ino) + 10)
+
+    # direct block slots: 16-bit LE, 3-byte stride, starting byte 13 of inode
+    def inode_direct(self, ino):
+        base = self.inode_block(ino)*BLK + self.inode_off(ino) + 13
+        return [self._u16(self.data, base + k*3) for k in range(10)]
+
+    def inode_indirect_ptr(self, ino):
+        base = self.inode_block(ino)*BLK + self.inode_off(ino) + 13
+        return self._u16(self.data, base + 10*3)
+
+    def inode_blocks(self, ino):
+        """Yield all data block numbers (direct then indirect)."""
+        n = (self.inode_size(ino) + BLK - 1) // BLK
+        for b in self.inode_direct(ino):
+            if n <= 0:
+                return
+            if b == 0:
+                # sparse hole -> zero block
+                yield None
+            else:
+                yield b
+            n -= 1
+        ip = self.inode_indirect_ptr(ino)
+        if ip and n > 0:
+            ib = self.read_block(ip)
+            off = 2
+            while n > 0 and off + 4 <= BLK:
+                v = self._u32(ib, off)
+                yield v if v else None
+                off += 4
+                n -= 1
+
+    def read_file(self, ino):
+        out = bytearray()
+        for b in self.inode_blocks(ino):
+            if b is None:
+                out += bytes(BLK)
+            else:
+                out += self.read_block(b)
+        return out[:self.inode_size(ino)]
+
+    # ---- directories ----
+    def listdir(self, ino):
+        entries = []
+        raw = self.read_file(ino)
+        for off in range(0, len(raw), 16):
+            e = raw[off:off+16]
+            if len(e) < 16:
+                break
+            i = self._u16(e, 0)
+            if i == 0:
+                continue
+            name = bytes(e[2:16]).split(b'\0')[0]
+            entries.append((name.decode('latin1'), i))
+        return entries
+
+    def dump_tree(self, path='/', ino=2, depth=0):
+        print('  '*depth + f'{path} (ino {ino}, mode {self.inode_mode(ino):04x}, size {self.inode_size(ino)})')
+        if self.inode_mode(ino) & 0xF000 != 0x4000:  # not a dir
+            return
+        for name, i in self.listdir(ino):
+            if name in ('.', '..'):
+                continue
+            self.dump_tree(path + name + '/', i, depth+1)
+
+    # ---- allocation (writer) ----
+    def free_blocks(self):
+        """Blocks not referenced by the inode table or metadata.
+        Conservative: walk every inode's blocks."""
+        used = set([0, 1])
+        ino = 1
+        while True:
+            blk = self.inode_block(ino)
+            if blk >= self.nblocks:
+                break
+            mode = self.inode_mode(ino)
+            if mode:
+                used.add(blk)
+                for b in self.inode_blocks(ino):
+                    if b:
+                        used.add(b)
+                ip = self.inode_indirect_ptr(ino)
+                if ip:
+                    used.add(ip)
+            ino += 1
+            if ino > 8 * (self.nblocks - 2):  # safety
+                break
+        return sorted(b for b in range(2, self.nblocks) if b not in used)
+
+    def free_inodes(self, limit=64):
+        out = []
+        ino = 1
+        while len(out) < limit:
+            blk = self.inode_block(ino)
+            if blk >= self.nblocks:
+                break
+            if self.inode_mode(ino) == 0:
+                out.append(ino)
+            ino += 1
+        return out
+
+    def alloc_blocks(self, n):
+        free = self.free_blocks()
+        if len(free) < n:
+            raise ValueError(f"need {n} blocks, only {len(free)} free")
+        return free[:n]
+
+    def alloc_inode(self):
+        fi = self.free_inodes(1)
+        if not fi:
+            raise ValueError("no free inodes")
+        return fi[0]
+
+    def write_file(self, ino, content: bytes):
+        """Write content into an inode: alloc direct blocks, set size."""
+        # free any existing blocks first? Only support fresh inodes.
+        if self.inode_mode(ino) != 0:
+            raise ValueError(f"inode {ino} not free (mode != 0)")
+        n = (len(content) + BLK - 1) // BLK
+        if n > 10:
+            raise ValueError("writer supports <= 10 direct blocks (5120 bytes)")
+        blocks = self.alloc_blocks(n)
+        base = self.inode_block(ino)*BLK + self.inode_off(ino)
+        self._put16(self.data, base + 0, 0x81A4)   # regular file mode (as /etc/passwd copy)
+        self._put16(self.data, base + 10, len(content))
+        for k, b in enumerate(blocks):
+            self._put16(self.data, base + 13 + k*3, b)
+        self._put16(self.data, base + 13 + 10*3, 0)  # no indirect
+        for k, b in enumerate(blocks):
+            chunk = content[k*BLK:(k+1)*BLK]
+            chunk = chunk + bytes(BLK - len(chunk))
+            self.data[b*BLK:(b+1)*BLK] = chunk
+
+    def add_dirent(self, dir_ino, name, child_ino):
+        """Append a 16-byte entry to a directory (extends within capacity)."""
+        if len(name) > 14:
+            raise ValueError("name too long (max 14)")
+        raw = bytearray(self.read_file(dir_ino))
+        # find a free slot (inode 0) or append
+        slot = None
+        for off in range(0, len(raw), 16):
+            if self._u16(raw, off) == 0:
+                slot = off
+                break
+        if slot is None:
+            if len(raw) % BLK == 0:
+                raise ValueError("directory full (extend not implemented)")
+            raw += bytes(16)
+            slot = len(raw) - 16
+        self._put16(raw, slot, child_ino)
+        raw[slot+2:slot+2+len(name)] = name.encode('ascii')
+        raw[slot+2+len(name):slot+16] = bytes(14 - len(name))
+        self._write_back_file(dir_ino, bytes(raw))
+
+    def _write_back_file(self, ino, content):
+        """Rewrite content of a file whose block count doesn't change."""
+        old = list(self.inode_blocks(ino))
+        if (len(content) + BLK - 1)//BLK > len(old):
+            raise ValueError("directory grew past allocated blocks")
+        for k, b in enumerate(old):
+            if b is None:
+                continue
+            chunk = content[k*BLK:(k+1)*BLK]
+            chunk = chunk + bytes(BLK - len(chunk))
+            self.data[b*BLK:(b+1)*BLK] = chunk
+        base = self.inode_block(ino)*BLK + self.inode_off(ino)
+        self._put16(self.data, base + 10, len(content))
+
+if __name__ == '__main__':
+    import sys, hashlib
+    path = sys.argv[1]
+    data = open(path, 'rb').read()
+    print('md5', hashlib.md5(data).hexdigest(), 'blocks', len(data)//512)
+    fs = CoherentFs(bytearray(data))
+    print('superblock u16@0 =', fs.isize, ' u16@2 =', fs.fsize)
+    fs.dump_tree()
+    print('free blocks:', len(fs.free_blocks()))
+    print('free inodes:', fs.free_inodes()[:10])

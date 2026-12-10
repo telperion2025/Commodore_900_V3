@@ -17,3 +17,16 @@ House tooling for the port. Emulator binary stays RTL-only (spec 01
   boot + mount + `ls`. The workflow ships the image (md5 + gz) to the
   `image-export` branch and the run log to a `ci-log-<run>` branch. See
   HANDOVER section 7 for the design and the debugging history.
+- `mkwumpdisk.pas` + `inject_wump.py` + `coherentfs.py` + `wumpdisk-src/`
+  (workflow `.github/workflows/wumpdisk.yml`) - **2026-12-10, C900 software
+  campaign PHASE 1**: games-disk factory. `mkcoherent.pas` builds the base
+  filesystem image; `inject_wump.py` (offline Coherent-fs surgery, format
+  pins in `coherentfs.py`: appended blocks past s_fsize, tail-of-table
+  inodes, root-dir dirent growth) injects the vendored wump sources;
+  `mkwumpdisk.pas` boots Coherent, mounts the games disk, compiles wump.c
+  with Coherent's OWN cc (the self-hosting gate), renames l.out, plays the
+  game with scripted keyboard input (the runtime gate: instructions prompt,
+  room stats, quit), and flushes the finished games disk; `--verify`
+  reboots a second machine and replays the game from the flushed disk.
+  The workflow ships the disk (md5 + gz) to the `wump-export` branch and
+  the log to a `ci-log-<run>` branch.

@@ -1,0 +1,94 @@
+name: wumpdisk
+
+# Games-disk factory for the C900 software campaign (wump, PHASE 1):
+# 1. tools/mkcoherent.pas builds a blank Coherent filesystem image,
+# 2. tools/inject_wump.py injects the wump sources into it offline,
+# 3. tools/mkwumpdisk.pas boots Coherent, mounts it, compiles wump.c
+#    with Coherent's OWN cc, plays the game with scripted input, and
+#    flushes the finished games disk.
+# ROM policy and log shipping are the same as mkcoherent.yml (the
+# Actions log API is unreachable from the dev sandbox).
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['tools/mkwumpdisk.pas', 'tools/inject_wump.py',
+            'tools/coherentfs.py', 'tools/wumpdisk-src/**',
+            '.github/workflows/wumpdisk.yml']
+
+permissions:
+  contents: write
+
+env:
+  LOG: ci-run.log
+
+jobs:
+  gamesdisk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install FPC >= 3.2.2
+        run: |
+          set -o pipefail
+          { sudo apt-get update; sudo apt-get install -y fp-compiler-3.2.2; fpc -iV; } 2>&1 | tee -a "$LOG"
+      - name: Fetch boot EPROMs (runtime only, pinned MD5, never committed)
+        run: |
+          set -o pipefail
+          bash tools/fetch_roms.sh 2>&1 | tee -a "$LOG"
+      - name: Build the factories
+        run: |
+          set -o pipefail
+          mkdir -p bin lib
+          fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkcoherent.pas 2>&1 | tee -a "$LOG"
+          fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkwumpdisk.pas 2>&1 | tee -a "$LOG"
+      - name: Build the base Coherent filesystem image
+        run: |
+          set -o pipefail
+          ./bin/mkcoherent coherent-fd.img --verify --verbose 2>&1 | tee -a "$LOG"
+      - name: Inject the wump sources (offline fs surgery)
+        run: |
+          set -o pipefail
+          python3 tools/inject_wump.py coherent-fd.img wump-src.img \
+            tools/wumpdisk-src/wump.c tools/wumpdisk-src/pathnames.h \
+            tools/wumpdisk-src/wump.info 2>&1 | tee -a "$LOG"
+      - name: Compile and play wump inside the emulator (self-hosting + runtime gates)
+        run: |
+          set -o pipefail
+          ./bin/mkwumpdisk wump-src.img wump-hd.img --verify --verbose 2>&1 | tee -a "$LOG"
+      - name: Export the games disk
+        if: always()
+        run: |
+          set -o pipefail
+          {
+            if [ ! -f wump-hd.img ]; then
+              echo "no wump-hd.img produced"
+              exit 0
+            fi
+            md5sum wump-hd.img > wump-hd.img.md5
+            gzip -9k wump-hd.img
+            git config user.name "c900-image-bot"
+            git config user.email "actions@users.noreply.github.com"
+            git checkout -B wump-export
+            mkdir -p export
+            cp wump-hd.img wump-hd.img.md5 wump-hd.img.gz export/
+            git add export
+            git commit -m "export: wump games disk (run ${{ github.run_id }})"
+            git push -f origin wump-export
+          } 2>&1 | tee -a "$LOG"
+      - name: Ship the run log to a ci-log branch
+        if: always()
+        run: |
+          git config user.name "c900-image-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git checkout -B "ci-log-${{ github.run_id }}"
+          mkdir -p ci-logs
+          if [ -f "$LOG" ]; then
+            cp "$LOG" "ci-logs/wumpdisk-run-${{ github.run_id }}.log"
+          else
+            echo "no ci-run.log produced" > "ci-logs/wumpdisk-run-${{ github.run_id }}.log"
+          fi
+          git add ci-logs
+          git commit -m "ci-logs: wumpdisk run ${{ github.run_id }}"
+          git push -f origin "ci-log-${{ github.run_id }}"
