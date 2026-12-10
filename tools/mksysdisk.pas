@@ -534,12 +534,12 @@ begin
 end;
 
 procedure SwapFloppy(S: TSession; const Path: string);
-var
-  Img: TByteArr;
 begin
   { the floppy channel is only swappable while it is NOT the root fs
     (session B) or at build's explicit mount-next-disk prompts, when
-    build itself is between reads }
+    build itself is between reads. Delegate to TDrive.Load: the Vol
+    images are raw dumps NOT 512-aligned (1184624 bytes = 9255x128),
+    Load truncates Sectors the same way the initial Vol1 mount did. }
   if Path = '' then
   begin
     SetLength(S.Hdc.Floppy.Image, 0);
@@ -548,16 +548,12 @@ begin
       WriteLn('  floppy medium REMOVED');
     Exit;
   end;
-  Img := LoadFileBytes(Path);
-  if (Length(Img) mod 512) <> 0 then
-    Die('floppy image ' + Path + ' is not block-aligned');
-  SetLength(S.Hdc.Floppy.Image, Length(Img));
-  if Length(Img) > 0 then
-    Move(Img[0], S.Hdc.Floppy.Image[0], Length(Img));
-  S.Hdc.Floppy.Sectors := Length(Img) div 512;
+  S.Hdc.Floppy.Load(Path);
+  if not S.Hdc.Floppy.Present then
+    Die('floppy image ' + Path + ' failed to load');
   if S.Verbose then
     WriteLn('  floppy medium swapped: ', Path, ' (',
-      Length(Img) div 512, ' blocks)');
+      S.Hdc.Floppy.Sectors, ' blocks)');
 end;
 
 procedure DumpScreen(S: TSession; const Tag: string);
