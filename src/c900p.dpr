@@ -29,7 +29,9 @@ uses
   C900P.Machine in 'C900P.Machine.pas',
   C900P.Cio in 'C900P.Cio.pas',
   C900P.Scc in 'C900P.Scc.pas',
-  C900P.Hdc in 'C900P.Hdc.pas';
+  C900P.Hdc in 'C900P.Hdc.pas',
+  C900P.Video.Hires in 'C900P.Video.Hires.pas',
+  C900P.Video.Lores in 'C900P.Video.Lores.pas';
 
 const
   DefaultHd    = 'assets/Coherent.0.7.3.Vol1.Hi.Res.bin';
@@ -179,6 +181,9 @@ var
   Kbd: TZ8036CIO;
   Scc: TSccConsole;
   Hdc: THardDiskController;
+  Vid: TObject;
+  FontLoaded: Boolean;
+  VidLast: LongInt;
   Mode: string;
   Ch: Char;
   Code: Integer;
@@ -203,6 +208,9 @@ begin
   Scc := TSccConsole(B.SccConsole);
   Hdc := THardDiskController(B.Hdc);
   SwapIdx := 0;
+  Vid := B.Video;
+  FontLoaded := False;
+  VidLast := 0;
   if ((Mode = 'kbd') and (Kbd = nil)) or ((Mode = 'scc') and (Scc = nil)) then
   begin
     WriteLn('c900p: input device missing for --input ', Mode);
@@ -252,6 +260,30 @@ begin
         Write(Copy(T, LastLen + 1, Length(T) - LastLen));
         Flush(Output);
         LastLen := Length(T);
+      end;
+    end;
+    { stream the video console too when a card is present (build's
+      "Insert volume N" prompts and the kernel console live there) }
+    if Vid <> nil then
+    begin
+      T := '';
+      if Vid is THiResConsole then
+      begin
+        if not FontLoaded then
+          FontLoaded := THiResConsole(Vid).LoadKernelFont(C.Mem, $A3AE6) <>
+            $FFFFFFFF;
+        if FontLoaded then
+          T := THiResConsole(Vid).KernelTextJoined
+        else
+          T := THiResConsole(Vid).TextJoined;
+      end
+      else if Vid is TLoresConsole then
+        T := TLoresConsole(Vid).TextJoined;
+      if (T <> '') and (Length(T) > VidLast) then
+      begin
+        Write(Copy(T, VidLast + 1, Length(T) - VidLast));
+        Flush(Output);
+        VidLast := Length(T);
       end;
     end;
   end;
