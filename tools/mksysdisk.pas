@@ -54,6 +54,7 @@ type
     Kbd: TZ8036CIO;
     Hdc: THardDiskController;
     Verbose: Boolean;
+    LineMark: LongInt;  { console length when the last TypeLine began }
     constructor Create(const ARomLo, ARomHi, AHdPath, AFloppyPath: string;
       AVerbose: Boolean);
     procedure TapStep;
@@ -317,7 +318,10 @@ var
   Ch: Char;
 begin
   { one shell line the way the kernel kb driver takes it; the final
-    key is Enter (#13 -> scan 0x1C) }
+    key is Enter (#13 -> scan 0x1C). Everything the console tap holds
+    before this point belongs to EARLIER commands: WaitFor only matches
+    from LineMark on, so a stale prompt can never pace this line. }
+  LineMark := Length(Console);
   for I := 1 to Length(S) + 1 do
   begin
     if I <= Length(S) then
@@ -376,17 +380,23 @@ begin
     Budget := PROMPT_TIMEOUT;
   Mark := Length(Console);
   L := Length(Needle);
+  if LineMark > Mark then
+    LineMark := Mark;
   LastLen := -1;
   N := 0;
   Ok := False;
-  { Window match over the recent console tail instead of the exact
-    tail: the shell prompt may predate this call (it can arrive during
-    TypeLine's settle steps) and cursor-control bytes may follow it
-    (observed after the 'cd' builtin [C: CI run 48567728068]). Unique
-    needles (the game text) keep the gate strong; the '# ' waits are
-    pacing only - typed keys buffer in the keyboard until the shell
-    reads them. Checked on the first iteration and whenever the
-    console grows. }
+  { Window match over the console written SINCE THE LAST TypeLine
+    began (LineMark), not the exact tail: the shell prompt may predate
+    this call (it can arrive during TypeLine's settle steps) and
+    cursor-control bytes may follow it (observed after the 'cd' builtin
+    [C: CI run 48567728068]). The window must NOT reach back before
+    LineMark: the previous command's '# ' is still there, and matching
+    it typed the next line while the last one was still running - keys
+    typed during output were echoed into it and lost, so 'mount' and
+    'ls /f0' never ran and the wump build stalled [C: CI run
+    48667331650]. Typed-ahead keys do NOT reliably buffer; every '# '
+    wait is a real fresh-prompt gate. Checked on the first iteration
+    and whenever the console grows. }
   while (N < Budget) and (not Ok) do
   begin
     TapStep;
@@ -400,8 +410,8 @@ begin
       if Len >= L then
       begin
         Start := Len - 200;
-        if Start < 0 then
-          Start := 0;
+        if Start < LineMark then
+          Start := LineMark;
         for I := Start to Len - L do
         begin
           Ok := True;
@@ -781,6 +791,15 @@ begin
   WriteLn('  [C-cc console]: ', PrintTail(S, 2500));
   S.TypeLine('mv l.out wump');
   S.WaitFor('# ', 'mv l.out wump');
+  { fail here, with cc's own message on the screen, instead of timing
+    out on the game banner: without l.out, mv reports 'mv: l.out no
+    such file or directory' [C: local run with Vol2 standing in for
+    Vol3 - cc: cannot execute /lib/cpp] }
+  if Pos('mv: l.out', THiResConsole(S.Board.Video).KernelText) > 0 then
+  begin
+    DumpScreen(S, 'FAIL-cc');
+    Die('cc wump.c produced no l.out (see the cc output above)');
+  end;
   S.TypeLine('./wump');
   S.WaitFor('Instructions', 'the wump banner', GAME_TIMEOUT);
   S.TypeLine('n');
