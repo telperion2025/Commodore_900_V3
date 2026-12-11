@@ -37,11 +37,12 @@ int botkeys();
 #define RPH    768
 #define FPS    12
 #define NSTRIP 100              /* 8-row strips on the screen */
-#define MAXSP  48
-#define MAXEN  20
+#define MAXSP  96
+#define STALW  8          /* frames a stalactite shakes before it drops */
+#define MAXEN  32
 #define MAXRP  16
 #define NSLOT  (4 + MAXEN)
-#define HOLD   5                /* frames a key press keeps acting */
+#define HOLD   3                /* frames a key press keeps acting */
 
 #define ST_WALK 0
 #define ST_ROPE 1
@@ -75,6 +76,16 @@ int nspawn;
 struct ent {
 	int e_t, e_x, e_y, e_vx, e_vy, e_k, e_sp, e_by;
 } ents[MAXEN];
+
+/* where a stalactite is drawn: it jitters while it shakes loose */
+int
+stalx(e)
+struct ent *e;
+{
+	if (e->e_t == E_STAL && e->e_vy < 0)
+		return e->e_x + ((e->e_vy & 1) ? 3 : -3);
+	return e->e_x;
+}
 int nent;
 
 int rm_c, rm_r;                 /* current room column / row */
@@ -112,7 +123,9 @@ char msg[48];
 int msg_t;
 
 char dirty[NSTRIP];
-char bbuf[GK_PITCH * 32];       /* compose buffer: one 32-row band */
+short bbufw[GK_PITCH * 16];     /* compose buffer: one 32-row band, */
+char *bbuf = (char *)bbufw;     /* word aligned for fast copies */
+short tilew[NTILE * 64];        /* the tiles again, word aligned */
 
 int sl_y0[NSLOT], sl_y1[NSLOT];
 long sl_key[NSLOT];
@@ -425,7 +438,8 @@ int y0, n;
 {
 	int r, py, tr, ty, c, k, ri, i, ox;
 	int toff[RW];
-	char *row, *src;
+	char *row;
+	short *dw, *sw;
 	long gy, d;
 	struct ent *e;
 
@@ -437,16 +451,14 @@ int y0, n;
 		if ((py >> 5) != tr) {
 			tr = py >> 5;
 			for (c = 0; c < RW; c++)
-				toff[c] = tilebm(cmap[ri][tr][c], c, tr) * 128;
+				toff[c] = tilebm(cmap[ri][tr][c], c, tr) * 64;
 		}
-		ty = (py & 31) * 4;
+		ty = (py & 31) * 2;
+		dw = (short *)row;
 		for (c = 0; c < RW; c++) {
-			src = g_tile + toff[c] + ty;
-			k = c * 4;
-			row[k] = src[0];
-			row[k + 1] = src[1];
-			row[k + 2] = src[2];
-			row[k + 3] = src[3];
+			sw = tilew + toff[c] + ty;
+			*dw++ = *sw++;
+			*dw++ = *sw;
 		}
 		/* flood water */
 		gy = (long)py + vw_y;
@@ -480,7 +492,7 @@ int y0, n;
 		switch (e->e_t) {
 		case E_BAT:
 			blit(bbuf, y0, n, e->e_x - vw_x, scry(e->e_y),
-			    ((frame >> 1) & 1) ? SRBATA : SRBATB);
+			    ((frame >> 2) & 1) ? SRBATA : SRBATB);
 			break;
 		case E_CRIK:
 			blit(bbuf, y0, n, e->e_x - vw_x, scry(e->e_y),
@@ -488,18 +500,18 @@ int y0, n;
 			    (e->e_vy ? SLCRIKB : SLCRIKA));
 			break;
 		case E_STAL:
-			blit(bbuf, y0, n, e->e_x - vw_x, scry(e->e_y), SRSTAL);
+			blit(bbuf, y0, n, stalx(e) - vw_x, scry(e->e_y), SRSTAL);
 			break;
 		case E_STEAM:
 			if (steamon(e))
 				for (k = 1; k <= 3; k++)
 					blit(bbuf, y0, n, e->e_x - vw_x,
 					    scry(e->e_y - 32 * k),
-					    ((frame + k) & 1) ? SRSTMA : SRSTMB);
+					    (((frame >> 1) + k) & 1) ? SRSTMA : SRSTMB);
 			break;
 		case E_CREW:
 			blit(bbuf, y0, n, e->e_x - vw_x, scry(e->e_y),
-			    ((frame >> 2) & 1) ? SRCREWA : SRCREWB);
+			    ((frame >> 3) & 1) ? SRCREWA : SRCREWB);
 			break;
 		case E_ORE:
 			blit(bbuf, y0, n, e->e_x - vw_x, scry(e->e_y), SRORE);
@@ -986,6 +998,9 @@ char *why;
 	if (p_st == ST_DEAD || p_inv > 0)
 		return;
 #ifdef GKHOST
+	fprintf(stderr, "DIED: %s at %d,%d\n", why, p_x, p_y);
+#endif
+#ifdef GKHOST
 	if (getenv("GKGOD"))
 		return;
 #endif
@@ -1058,7 +1073,9 @@ hammer()
 	hy = p_y - 16;
 	if (tileat(hx, hy) != '%')
 		hx = p_x + p_face * 30;
-	if (tileat(hx, hy) == '%') {
+	if (k_d > 0)
+		hy = -1;                /* S held: dig down, not sideways */
+	if (hy >= 0 && tileat(hx, hy) == '%') {
 		settile(hx, hy, ' ');
 		mark(scry(hy - TS), scry(hy + TS));
 		score += 10;
@@ -1294,9 +1311,18 @@ crumtick()
 {
 	if (cr_x < 0)
 		return;
+	/* a ledge only gives way under someone who stops on it */
+	if (p_st != ST_WALK || !onfloor(p_x, p_y) || p_x / TS != cr_x / TS ||
+	    p_y / TS != cr_y / TS) {
+		cr_x = -1;
+		return;
+	}
 	if (--cr_t > 0)
 		return;
 	if (tileat(cr_x, cr_y) == '=') {
+#ifdef GKHOST
+		fprintf(stderr, "crumble at %d,%d frame %ld (p %d,%d)\n", cr_x, cr_y, frame, p_x, p_y);
+#endif
 		settile(cr_x, cr_y, ' ');
 		mark(scry(cr_y - (cr_y % TS)), scry(cr_y - (cr_y % TS) + TS));
 	}
@@ -1363,8 +1389,12 @@ things()
 			break;
 		case E_STAL:
 			if (e->e_vy == 0) {
-				if (p_x > e->e_x - 24 && p_x < e->e_x + 56 &&
+				/* she is near: it shakes loose, then drops */
+				if (p_x > e->e_x - 40 && p_x < e->e_x + 72 &&
 				    p_y > e->e_y && p_y < e->e_y + 320)
+					e->e_vy = -STALW;
+			} else if (e->e_vy < 0) {
+				if (++e->e_vy == 0)
 					e->e_vy = 2;
 			} else {
 				e->e_vy += 3;
@@ -1485,7 +1515,7 @@ trackall()
 			track(4 + i, 0, 0, 0L);
 			break;
 		case E_BAT:
-			track(4 + i, sy, sy + 32, (long)e->e_x * 4 + ((frame >> 1) & 1));
+			track(4 + i, sy, sy + 32, (long)e->e_x * 4 + ((frame >> 2) & 1));
 			break;
 		case E_CRIK:
 			track(4 + i, sy, sy + 32, (long)e->e_x * 8 +
@@ -1493,13 +1523,13 @@ trackall()
 			break;
 		case E_STEAM:
 			track(4 + i, sy - 96, sy, steamon(e) ? 1L +
-			    ((frame & 1) ? 2L : 0L) : 0L);
+			    (((frame >> 1) & 1) ? 2L : 0L) : 0L);
 			break;
 		case E_CREW:
-			track(4 + i, sy, sy + 32, (frame >> 2) & 1);
+			track(4 + i, sy, sy + 32, (frame >> 3) & 1);
 			break;
 		default:
-			track(4 + i, sy, sy + 32, (long)e->e_x);
+			track(4 + i, sy, sy + 32, (long)stalx(e));
 		}
 	}
 	/* the water surface ripples and rises */
@@ -1625,7 +1655,7 @@ title()
 		{ 356, 2, "GO DOWN ON YOUR LINE, CLIP THEM ON," },
 		{ 382, 2, "AND HAUL THEM BACK UP TO YOUR LANTERN." },
 		{ 450, 2, "A D  WALK AND SWING     W S  CLIMB AND LOWER" },
-		{ 476, 2, "SPACE  FIRE A PITON / LET GO     H  HAMMER" },
+		{ 476, 2, "SPACE  FIRE A PITON / LET GO     H  HAMMER, S+H DIG" },
 		{ 502, 2, "P  PAUSE     Q  QUIT" },
 		{ 580, 3, "PRESS SPACE TO GO DOWN" },
 		{ 650, 2, "" },
@@ -1658,6 +1688,14 @@ char *argv[];
 	if (gk_kopen() < 0) {
 		printf("lantern: cannot set up the keyboard\n");
 		exit(1);
+	}
+	/* word-aligned copy of the tiles for compose() */
+	{
+		char *tp;
+
+		tp = (char *)tilew;
+		for (c = 0; c < NTILE * 128; c++)
+			tp[c] = g_tile[c];
 	}
 	hiscore = 0;
 	for (;;) {

@@ -100,8 +100,9 @@ jobs:
         run: |
           set +e
           mkdir -p out
+          python3 -c "import PIL" 2>/dev/null || pip install --quiet pillow
           for f in lantern-*.pbm; do
-            [ -f "$f" ] && python3 -c "import sys;from PIL import Image;Image.open(sys.argv[1]).save(sys.argv[2])" "$f" "out/${f%.pbm}.png"
+            [ -f "$f" ] && python3 -c "import sys;from PIL import Image;Image.open(sys.argv[1]).save(sys.argv[2])" "$f" "out/${f%.pbm}.png" || cp "$f" out/
           done
           [ -f lantern-disk.img ] && gzip -9c lantern-disk.img > out/lantern-disk.img.gz
           [ -f screens.txt ] && cp screens.txt out/

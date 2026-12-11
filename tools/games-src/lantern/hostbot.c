@@ -16,7 +16,7 @@ void gh_shot(char *);
 
 static FILE *bf;
 static char cur[128];
-static int have, t0, stuck, lastx;
+static int have, t0, stuck, lastx, lasty;
 
 static int nexts(void)
 {
@@ -54,12 +54,16 @@ int botkeys(char *kb)
 		}
 		if (!strcmp(op, "go")) {
 			if (p_st != 0) return 0;
-			/* a press keeps her walking for HOLD frames (32 px) */
-			if (p_x < a - 36) { kb[n++] = 'd'; }
-			else if (p_x > a + 36) { kb[n++] = 'a'; }
+			if (p_vy != 0 || p_y != lasty) {   /* still falling */
+				lasty = p_y;
+				return 0;
+			}
+			/* a press keeps her walking for HOLD frames (24 px) */
+			if (p_x < a - 26) { kb[n++] = 'd'; }
+			else if (p_x > a + 26) { kb[n++] = 'a'; }
 			else if (frame - t0 > 2 && lastx == p_x) {
-				if (p_x < a - 12 && p_x > a - 40) kb[n++] = 'd';
-				else if (p_x > a + 12 && p_x < a + 40) kb[n++] = 'a';
+				if (p_x < a - 10 && p_x > a - 40) kb[n++] = 'd';
+				else if (p_x > a + 10 && p_x < a + 40) kb[n++] = 'a';
 				else { nexts(); continue; }
 			}
 			if (p_x == lastx && ++stuck > 60) {
@@ -68,6 +72,12 @@ int botkeys(char *kb)
 			}
 			if (p_x != lastx) stuck = 0;
 			lastx = p_x;
+			return n;
+		}
+		if (!strcmp(op, "drop")) {
+			/* edge forward until she starts to fall */
+			if (p_vy > 0 || frame - t0 > 20) { nexts(); continue; }
+			if (frame - t0 > 3) kb[n++] = arg[0] == 'l' ? 'a' : 'd';
 			return n;
 		}
 		if (!strcmp(op, "fall")) {
@@ -104,8 +114,12 @@ int botkeys(char *kb)
 			kb[n++] = 'w';
 			return n;
 		}
-		if (!strcmp(op, "ham")) {
-			if (frame == t0) { kb[n++] = 'h'; return n; }
+		if (!strcmp(op, "ham") || !strcmp(op, "dig")) {
+			if (frame == t0) {
+				if (op[0] == 'd') kb[n++] = 's';
+				kb[n++] = 'h';
+				return n;
+			}
 			if (frame - t0 > 4) { nexts(); continue; }
 			return 0;
 		}
