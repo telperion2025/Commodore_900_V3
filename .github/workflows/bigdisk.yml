@@ -1,0 +1,102 @@
+name: bigdisk
+
+# 80 MB hard-disk factory (tools/mkbigdisk.pas):
+# 1. tools/bigdisk_kernel.py re-sizes the wd partition table of the
+#    hard-disk kernel (/hdcoherent) in a copy of the Vol1 boot floppy,
+#    found through the kernel's own symbol table, stock values checked,
+# 2. tools/mkbigdisk.pas runs the real Coherent `build` onto a blank
+#    1024x9x17 drive (Vol1 -> hd, then Vol2 + Vol3), tests raw I/O at
+#    the far end of the drive, makes and fills a 64 MB filesystem on
+#    hd1, reboots from the hard disk and checks it again,
+# 3. tools/bigdisk_fsck.py checks the block accounting of both
+#    filesystems on the flushed image (Coherent's icheck is 16-bit).
+# Boot EPROMs are fetched at runtime with pinned MD5s and never
+# published. The log and the image are uploaded as run artifacts; the
+# workflow has read-only repo access and never pushes branches.
+# NOTE: step names must never contain an unquoted 'colon+space'.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['tools/mkbigdisk.pas', 'tools/bigdisk_kernel.py',
+            'tools/bigdisk_fsck.py', '.github/workflows/bigdisk.yml']
+  pull_request:
+    paths: ['tools/mkbigdisk.pas', 'tools/bigdisk_kernel.py',
+            'tools/bigdisk_fsck.py', '.github/workflows/bigdisk.yml']
+
+permissions:
+  contents: read
+
+env:
+  LOG: ci-run.log
+  VOL3: assets/Coherent.0.7.3.Vol3.bin
+  VOL3_MD5: 27f66963b11a255d6e75d8947a71fc10   # as wumpdisk.yml
+
+jobs:
+  bigdisk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install FPC >= 3.2.2
+        run: |
+          set -o pipefail
+          { sudo apt-get update; sudo apt-get install -y fp-compiler-3.2.2; fpc -iV; } 2>&1 | tee -a "$LOG"
+      - name: Fetch boot EPROMs (runtime only, pinned MD5, never published)
+        timeout-minutes: 10
+        run: |
+          set -o pipefail
+          bash tools/fetch_roms.sh 2>&1 | tee -a "$LOG"
+      - name: Fetch Coherent Vol3 (pinned MD5, fatal on mismatch)
+        timeout-minutes: 5
+        run: |
+          set -o pipefail
+          {
+            curl -fsSL -o "$VOL3" \
+              "https://bozimmerman.com/anonftp/pub/cbm/firmware/computers/c900/Coherent.0.7.3.Vol3.bin" \
+              || curl -fsSL -o "$VOL3" \
+              "http://ftp.zimmers.net/anonftp/pub/cbm/firmware/computers/c900/Coherent.0.7.3.Vol3.bin"
+            echo "$VOL3_MD5  $VOL3" | md5sum -c -
+          } 2>&1 | tee -a "$LOG"
+      - name: Build the factory
+        run: |
+          set -o pipefail
+          mkdir -p bin lib
+          fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkbigdisk.pas 2>&1 | tee -a "$LOG"
+      - name: Patch the hard-disk kernel for 1024x9x17
+        run: |
+          set -o pipefail
+          python3 tools/bigdisk_kernel.py assets/Coherent.0.7.3.Vol1.Hi.Res.bin vol1-80mb.img 2>&1 | tee -a "$LOG"
+      - name: Build, fill and reboot the 80 MB disk
+        timeout-minutes: 40
+        run: |
+          set -o pipefail
+          ./bin/mkbigdisk vol1-80mb.img bigdisk-80mb.img 2>&1 | tee -a "$LOG"
+      - name: Host-side filesystem check
+        run: |
+          set -o pipefail
+          {
+            python3 tools/bigdisk_fsck.py bigdisk-80mb.img 0
+            python3 tools/bigdisk_fsck.py bigdisk-80mb.img 10336
+          } 2>&1 | tee -a "$LOG"
+      - name: Prepare outputs
+        if: always()
+        run: |
+          mkdir -p out
+          for f in bigdisk-80mb.img; do
+            if [ -f "$f" ]; then
+              md5sum "$f" > "out/$f.md5"
+              gzip -9c "$f" > "out/$f.gz"
+              cp "$f.geom" out/ 2>/dev/null || true
+            fi
+          done
+          cp "$LOG" out/ 2>/dev/null || true
+      - name: Upload outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bigdisk-${{ github.run_id }}
+          path: out/
+          retention-days: 14
+          if-no-files-found: warn
