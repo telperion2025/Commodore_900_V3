@@ -126,6 +126,7 @@ int x, y, w, h;
 #define SPRW	6	/* bytes a row: a zero, the four sprite bytes, a zero */
 #define SPRB	(8 * 48 * SPRW + 8 * 32 * SPRW)
 static char sdat[2][SPRB], smsk[2][SPRB];
+static char shr8[8][256], shl8[8][256];	/* b >> s, (b << (8 - s)) & 0xFF */
 
 static int
 spoff(img)
@@ -141,6 +142,11 @@ sp_init()
 	unsigned *src;
 	long v, hv;
 
+	for (j = 0; j < 8; j++)
+		for (r = 0; r < 256; r++) {
+			shr8[j][r] = r >> j;
+			shl8[j][r] = (r << (8 - j)) & 0xFF;
+		}
 	for (img = 0; img < 16; img++) {
 		h = img < 8 ? 48 : 32;
 		src = img < 8 ? plspr + img * 96 : rbspr + (img - 8) * 64;
@@ -180,8 +186,8 @@ void
 g_spr(x, y, img, flags)
 int x, y, img, flags;
 {
-	int h, ya, yb, r, bx, sh, rs, ja, n, j, c, k, pc, pk, o, km;
-	char *d, *m, *p, *dd, *mm;
+	int h, ya, yb, r, bx, sh, ja, n, j, c, k, pc, pk, km;
+	char *d, *m, *p, *dd, *mm, *pp, *sr, *sl;
 
 	h = img < 8 ? 48 : 32;
 	ya = y < gby0 ? gby0 : y;
@@ -190,7 +196,6 @@ int x, y, img, flags;
 		return;
 	bx = ((x + 256) >> 3) - 32;
 	sh = (x + 256) & 7;
-	rs = 8 - sh;
 	ja = gbx0 - bx;
 	if (ja < 0)
 		ja = 0;
@@ -200,22 +205,24 @@ int x, y, img, flags;
 	n -= ja;
 	if (n <= 0)
 		return;
+	sr = shr8[sh];
+	sl = shl8[sh];
 	d = sdat[flags & 1] + spoff(img) + (ya - y) * SPRW + ja;
 	m = (flags & 2) ? smsk[flags & 1] + spoff(img) + (ya - y) * SPRW + ja : d;
 	p = gband + (ya - gby0) * PITCH + bx + ja;
 	for (r = yb - ya; r > 0; r--, d += SPRW, m += SPRW, p += PITCH) {
 		dd = d;
 		mm = m;
+		pp = p;
 		pc = *dd++ & 0xFF;
 		pk = *mm++ & 0xFF;
-		for (j = 0; j < n; j++) {
+		for (j = n; j > 0; j--) {
 			c = *dd++ & 0xFF;
 			k = *mm++ & 0xFF;
-			km = ((k >> sh) | (pk << rs)) & 0xFF;
-			if (km) {
-				o = (c >> sh) | (pc << rs);
-				p[j] = (p[j] & ~km) | o;
-			}
+			km = sr[k] | sl[pk];
+			if (km)
+				*pp = (*pp & ~km) | sr[c] | sl[pc];
+			pp++;
 			pc = c;
 			pk = k;
 		}
@@ -303,14 +310,14 @@ g_tiles()
 {
 	int y, ya, yb, py, bx, e, t;
 	char *p, *row;
-	unsigned w;
+	unsigned w0, w1;
 	unsigned *tp, *tp0;
 
 	ya = gby0 < PY0 ? PY0 : gby0;
 	yb = gby1 > PY0 + PLH ? PY0 + PLH : gby1;
 	for (y = ya; y < yb; y++) {
 		py = (y - PY0) & 31;
-		p = gband + (y - gby0) * PITCH;
+		p = gband + (y - gby0) * PITCH + gbx0;
 		row = wmap[(y - PY0) >> 5];
 		tp0 = tiles + (py << 1);
 		for (bx = gbx0; bx < gbx1; ) {
@@ -320,13 +327,29 @@ g_tiles()
 				e = gbx1;
 			if (!t) {
 				for (; bx < e; bx++)
-					p[bx] = 0;
+					*p++ = 0;
 				continue;
 			}
 			tp = tp0 + (t << 6);
+			w0 = tp[0];
+			w1 = tp[1];
+			if ((bx & 3) == 0 && e - bx == 4) {
+				*p++ = w0 >> 8;
+				*p++ = w0;
+				*p++ = w1 >> 8;
+				*p++ = w1;
+				bx += 4;
+				continue;
+			}
 			for (; bx < e; bx++) {
-				w = tp[(bx >> 1) & 1];
-				p[bx] = (bx & 1) ? w : (w >> 8);
+				if ((bx & 3) == 0)
+					*p++ = w0 >> 8;
+				else if ((bx & 3) == 1)
+					*p++ = w0;
+				else if ((bx & 3) == 2)
+					*p++ = w1 >> 8;
+				else
+					*p++ = w1;
 			}
 		}
 	}
