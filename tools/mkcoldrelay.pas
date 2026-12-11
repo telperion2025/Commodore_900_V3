@@ -1118,8 +1118,14 @@ begin
   SwapFloppy(S, SrcPath);
   S.TypeLine('/etc/mount /dev/fd1 /f0');
   S.WaitFor('# ', 'the mount of the sources floppy', 100000000);
-  S.TypeLine('cd /f0');
-  S.WaitFor('# ', 'cd /f0', 200000000);
+  { build on the hard disk: the objects and cc's temporaries no longer
+    fit on the sources floppy (a full floppy truncated crblit.o) }
+  S.TypeLine('mkdir /cr');
+  S.WaitFor('# ', 'mkdir /cr', 200000000);
+  TypeAny(S, 'cp /f0/*.c /f0/*.h /f0/*.s /cr');
+  S.WaitFor('# ', 'copy sources to the hard disk', 600000000);
+  S.TypeLine('cd /cr');
+  S.WaitFor('# ', 'cd /cr', 200000000);
   S.TypeLine('ls -l');
   S.WaitFor('# ', 'ls -l', 200000000);
   DumpScreen(S, 'C-ls');
@@ -1144,6 +1150,12 @@ begin
   RunQuiet(S, 400000000, 'C-asm2');
   TypeAny(S, 'nm /bin/coldrelay > nm.txt');
   RunQuiet(S, 100000000, 'C-nm');
+  { the CI reads these back from the floppy image }
+  S.TypeLine('cp nm.txt crplat.s crrend.s /f0');
+  S.WaitFor('# ', 'copy outputs to the floppy', 600000000);
+  S.TypeLine('df');
+  S.WaitFor('# ', 'df', 200000000);
+  DumpScreen(S, 'C-df');
   S.TypeLine('sync');
   S.WaitFor('# ', 'sync', 200000000);
   DumpScreen(S, 'C-asm');
