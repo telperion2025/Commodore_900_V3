@@ -53,12 +53,17 @@ begin
   InterleaveBootRoms(RomLoPath, RomHiPath, Img);
   Check('image is the full 0x8000 ROM window', Length(Img) = $8000,
     IntToHex(Length(Img), 8));
-  for I := 0 to 5 do
-  begin
-    Got := (Word(Img[AncAddr[I]]) shl 8) or Img[AncAddr[I] + 1];
-    Check('interleave anchor ' + IntToHex(AncAddr[I], 4), Got = AncWord[I],
-      IntToHex(Got, 4) + ' != ' + IntToHex(AncWord[I], 4));
-  end;
+  { the anchors are Commodore EPROM words: they only apply to that pair
+    (another ROM in the slots, e.g. the synthetic one, skips them) }
+  if HaveRealRoms then
+    for I := 0 to 5 do
+    begin
+      Got := (Word(Img[AncAddr[I]]) shl 8) or Img[AncAddr[I] + 1];
+      Check('interleave anchor ' + IntToHex(AncAddr[I], 4), Got = AncWord[I],
+        IntToHex(Got, 4) + ' != ' + IntToHex(AncWord[I], 4));
+    end
+  else
+    Skip('interleave anchors (ROM slots hold a non-Commodore image)');
   LoTrunc := 'c900p_lo_trunc.tmp';
   HiFull := 'c900p_hi_full.tmp';
   try
@@ -252,6 +257,7 @@ procedure TestRealRomGate;
 var
   C: TCore;
   B: TBoard;
+  Img: TByteDyn;
   I: Integer;
   MaxPc: LongWord;
   SeenInit: Boolean;
@@ -265,7 +271,15 @@ begin
   end;
   MakeServerRoms(C, B);
   Check('reset FCW is the ROM PSA word 1', C.Fcw = $C000, Hex16(C.Fcw));
-  Check('reset PC = 0x38', C.Pc = $38, IntToHex(C.Pc, 6));
+  if HaveRealRoms then
+    Check('reset PC = 0x38', C.Pc = $38, IntToHex(C.Pc, 6))
+  else
+  begin
+    { any other boot image: PC from its own PSA longword offset word }
+    InterleaveBootRoms(RomLoPath, RomHiPath, Img);
+    Check('reset PC = the image''s PSA offset word',
+      C.Pc = ((LongWord(Img[6]) shl 8) or Img[7]), IntToHex(C.Pc, 6));
+  end;
   MaxPc := 0;
   SeenInit := False;
   Raised := False;
@@ -289,8 +303,13 @@ begin
   Check('5000 steps without core error', not Raised, ErrMsg);
   Check('PC stayed in the segment-0 ROM window', MaxPc < $6800,
     IntToHex(MaxPc, 6));
-  Check('passed through the 0x6e-0x7e vector init loop', SeenInit,
-    'init loop not seen');
+  { 0x6E..0x7E is the Commodore EPROM's vector-copy loop: an address pin
+    that only applies to that image }
+  if HaveRealRoms then
+    Check('passed through the 0x6e-0x7e vector init loop', SeenInit,
+      'init loop not seen')
+  else
+    Skip('vector init loop address (Commodore EPROM pin)');
   C.Free;
 end;
 

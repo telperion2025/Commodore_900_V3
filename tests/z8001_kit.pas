@@ -72,6 +72,11 @@ const
   ImageLoRes = 'assets/Coherent.0.7.3.Vol1.Low.Res.bin';
 
 function HaveRoms: Boolean;
+{ True only when assets/roms holds the Commodore EPROM pair itself
+  (FNV-1a 64 of the interleaved 32 KB image pinned; fetch_roms.sh pins
+  the files' MD5s). Real-ROM byte pins use this; with any other ROM pair
+  in the slots (the synthetic ROM in the synthrom workflow) they skip. }
+function HaveRealRoms: Boolean;
 function HaveAssets: Boolean;
 procedure MakeServerRoms(out C: TCore; out B: TBoard);
 function Fnv64Buf(const Buf: array of Byte): QWord;
@@ -95,6 +100,9 @@ procedure Step1(C: TCore; const Words: array of Word; Addr: LongWord = 0);
 procedure SegPair(C: TCore; Pair: Integer; Seg: Word; Off: Word);
 
 implementation
+
+uses
+  C900P.Loader;
 
 procedure Check(const Label_: string; Cond: Boolean; const Detail: string);
 begin
@@ -444,6 +452,26 @@ end;
 function HaveRoms: Boolean;
 begin
   Result := FileExists(RomLoPath) and FileExists(RomHiPath);
+end;
+
+const
+  REAL_ROM_FNV64 = QWord($2d4209bfe40d7d56);
+
+function HaveRealRoms: Boolean;
+var
+  Img: TByteDyn;
+begin
+  Result := False;
+  if not HaveRoms then
+    Exit;
+  try
+    if not InterleaveBootRoms(RomLoPath, RomHiPath, Img) then
+      Exit;
+  except
+    on EMachineError do
+      Exit;
+  end;
+  Result := (Length(Img) = $8000) and (Fnv64Buf(Img) = REAL_ROM_FNV64);
 end;
 
 function HaveAssets: Boolean;

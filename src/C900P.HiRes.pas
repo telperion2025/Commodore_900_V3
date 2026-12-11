@@ -64,7 +64,11 @@ type
 
 procedure HiResInit(var C: THiResConsole);
 procedure HiResLoadChargen(var C: THiResConsole; const RomImage: array of Byte);
-  { raises EHiRes on short image or bad record header }
+  { glyph records at 0x45FE (Commodore EPROMs) or wherever the 95 record
+    tags are found (any other boot image, e.g. the synthetic ROM's own
+    font); raises EHiRes on a short image or when no chargen is found }
+function  HiResFindChargen(const RomImage: array of Byte): LongInt;
+  { image offset of the 95 tagged glyph records, or -1 }
 function  HiResLoadKernelFont(var C: THiResConsole;
            const Mem: array of Byte; Hint: LongInt): LongInt;
   { returns base, or -1 if not found (hint tried first) }
@@ -97,24 +101,58 @@ begin
   C.HasKernelFont := False;
 end;
 
+function ChargenAt(const Rom: array of Byte; Base: LongWord): Boolean;
+var
+  Code: Integer;
+  B: LongWord;
+begin
+  Result := False;
+  if Base + LongWord(GLYPH_BYTES) * $7F > LongWord(Length(Rom)) then
+    Exit;
+  for Code := $20 to $7E do
+  begin
+    B := Base + LongWord(Code) * GLYPH_BYTES;
+    if (Rom[B + 8] <> Code) or (Rom[B + 9] <> $10) then
+      Exit;
+  end;
+  Result := True;
+end;
+
+function HiResFindChargen(const RomImage: array of Byte): LongInt;
+var
+  B: LongWord;
+begin
+  if ChargenAt(RomImage, CHARGEN) then
+    Exit(CHARGEN);
+  B := 0;
+  while B + LongWord(GLYPH_BYTES) * $7F <= LongWord(Length(RomImage)) do
+  begin
+    if ChargenAt(RomImage, B) then
+      Exit(B);
+    Inc(B);
+  end;
+  Result := -1;
+end;
+
 procedure HiResLoadChargen(var C: THiResConsole; const RomImage: array of Byte);
 var
   Code, I: Integer;
-  Base, Head: LongWord;
+  Base: LongWord;
+  Found: LongInt;
 begin
-  if Length(RomImage) < CHARGEN + GLYPH_BYTES * $7F then
+  if Length(RomImage) < GLYPH_BYTES * $7F then
     raise EHiRes.Create('boot image too small for the chargen');
+  Found := HiResFindChargen(RomImage);
+  if Found < 0 then
+    raise EHiRes.Create(
+      'boot image has no chargen (no 95 records tagged (code<<8)|0x10)');
   for Code := $20 to $7E do
   begin
-    Base := CHARGEN + LongWord(Code) * GLYPH_BYTES;
+    Base := LongWord(Found) + LongWord(Code) * GLYPH_BYTES;
     for I := 0 to TPL_ROWS - 1 do
       C.Templates[Code][I] :=
         (Word(RomImage[Base + 2 * (TPL_FIRST + I)]) shl 8) or
         RomImage[Base + 2 * (TPL_FIRST + I) + 1];
-    Head := (Word(RomImage[Base + 8]) shl 8) or RomImage[Base + 9];
-    if Head <> ((LongWord(Code) shl 8) or $0010) then
-      raise EHiRes.CreateFmt('chargen record %d has unexpected header %04x',
-        [Code, Head]);
     C.TemplateValid[Code] := True;
   end;
   C.HasRom := True;
