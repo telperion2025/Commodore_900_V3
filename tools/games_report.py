@@ -61,7 +61,21 @@ def main():
     extract = None
     if '--extract' in args:
         k = args.index('--extract'); extract = args[k+1]; del args[k:k+2]
+    if '--screens' in args:
+        k = args.index('--screens'); sfile = args[k+1]; del args[k:k+2]
+        if os.path.exists(sfile):
+            for chunk in open(sfile, encoding='latin1').read().split('----- ')[1:]:
+                tag, _, body = chunk.partition('\n')
+                lines = [ln.rstrip() for ln in body.split('\n')]
+                while lines and not lines[0]:
+                    lines.pop(0)
+                body = '\n'.join(lines).strip('\n')
+                print(f'===== screen {tag}\n{body}')
+                if annotate:
+                    print(f'::notice title=screen {tag}::{esc(body)}')
     pats = [a for a in args if a != '--annotate']
+    if not os.path.exists(img):
+        print(f'{img}: not found'); return
     data = open(img, 'rb').read()
     fss = find_filesystems(data)
     print(f'{img}: {len(fss)} filesystem(s): ' +

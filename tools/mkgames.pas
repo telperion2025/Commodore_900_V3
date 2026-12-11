@@ -85,9 +85,28 @@ type
 var
   VerboseFlag: Boolean = False;
 
+var
+  GSess: TSession = nil;  { live session, its hd is flushed by Die }
+  GHdOut: string = '';
+
 procedure Die(const Msg: string);
+var
+  Fs: TFileStream;
 begin
   WriteLn('mkgames: ', Msg);
+  { leave the hard disk behind even on failure: the build logs on it
+    are what tools/games_report.py reads }
+  if (GHdOut <> '') and (GSess <> nil) then
+  if Length(GSess.Hdc.Hd.Image) > 0 then
+  begin
+    Fs := TFileStream.Create(GHdOut, fmCreate);
+    try
+      Fs.WriteBuffer(GSess.Hdc.Hd.Image[0], Length(GSess.Hdc.Hd.Image));
+    finally
+      Fs.Free;
+    end;
+    WriteLn('mkgames: hd medium flushed to ', GHdOut, ' after the failure');
+  end;
   Halt(1);
 end;
 
@@ -877,6 +896,8 @@ begin
   end;
   DumpScreen(S, 'devsys');
   WriteLn('[3] running session script ', ScriptPath);
+  GSess := S;
+  GHdOut := OutPath;
   RunScript(S, ScriptPath, OutPath);
   WriteLn('done');
 end.

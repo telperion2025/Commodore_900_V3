@@ -91,17 +91,11 @@ jobs:
       - name: Report the logs left on the hard disk
         if: always()
         run: |
-          if [ -f screens.txt ]; then
-            echo "::notice title=screens::$(sed 's/%/%25/g' screens.txt | awk 'BEGIN{ORS="%0A"} {print}')"
+          if grep -q '^mkgames: ' "$LOG"; then
+            echo "::error title=session failure::$(grep -v '\[trace\]' "$LOG" | tail -n 60 | cut -c1-300 | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}')"
           fi
-          if [ -f games-hd.img ]; then
-            python3 tools/games_report.py games-hd.img --annotate --extract hdfiles \
-              '*/probe.log' '*/bsdgames/*.log' '*/bsdgames/*/build.log' 2>&1 | tee -a "$LOG"
-          else
-            echo "no games-hd.img; tail of the session log follows" | tee -a "$LOG"
-            tail -c 30000 "$LOG" | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}' \
-              | sed 's/^/::error title=session log tail::/' ; echo
-          fi
+          python3 tools/games_report.py games-hd.img --annotate --screens screens.txt \
+            --extract hdfiles '*/probe.log' '*/bsdgames/*.log' '*/bsdgames/*/build.log' 2>&1 | tee -a "$LOG"
       - name: Prepare outputs
         if: always()
         run: |
