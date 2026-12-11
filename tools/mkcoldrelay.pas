@@ -60,6 +60,8 @@ type
     Profiling: Boolean;        { sample the user-mode pc every step }
     Hist: array of LongWord;   { 64K buckets by pc offset }
     KernelSteps: Int64;        { steps in system mode while profiling }
+    CHist: array of Int64;     { estimated user cycles by 16-byte pc bucket }
+    KernelCyc: Int64;          { estimated kernel cycles while profiling }
     MulDiv: array[0..3] of Int64;  { MULTL MULT DIVL DIV executed }
     Cyc: Int64;                    { estimated cycles while profiling }
     MarkCyc: array of Int64;       { Cyc at each close mark }
@@ -333,6 +335,7 @@ procedure TSession.CountCycles;
 var
   SavePc: LongWord;
   Op1, Op2: Word;
+  C1: LongInt;
 begin
   if Cpu.Halt then
     Exit;
@@ -345,7 +348,12 @@ begin
     Op2 := 0;
   end;
   Cpu.Pc := SavePc;
-  Inc(Cyc, EstCycles(Op1, Op2));
+  C1 := EstCycles(Op1, Op2);
+  Inc(Cyc, C1);
+  if Cpu.SysMode then
+    Inc(KernelCyc, C1)
+  else if Length(CHist) > 0 then
+    Inc(CHist[(SavePc and $FFFF) shr 4], C1);
 end;
 
 procedure TSession.TapStep;
@@ -1044,6 +1052,44 @@ begin
   end;
 end;
 
+{ estimated cycles by 16-byte pc bucket, hottest first, plus the
+  kernel total: where a frame's real time goes }
+procedure DumpCycles(S: TSession; const Tag: string; N: LongInt);
+var
+  I, J, Best: LongInt;
+  Total: Int64;
+  Used: array of Boolean;
+begin
+  Total := 0;
+  for I := 0 to High(S.CHist) do
+    Inc(Total, S.CHist[I]);
+  WriteLn('CYCPROF ', Tag, ' per frame: user=', Total div N, ' kernel=',
+    S.KernelCyc div N);
+  SetLength(Used, Length(S.CHist));
+  for J := 1 to 60 do
+  begin
+    Best := -1;
+    for I := 0 to High(S.CHist) do
+      if (not Used[I]) and (S.CHist[I] > 0) then
+        if (Best < 0) or (S.CHist[I] > S.CHist[Best]) then
+          Best := I;
+    if Best < 0 then
+      Break;
+    Used[Best] := True;
+    WriteLn('CYCPC ', IntToHex(Best * 16, 4), ' ', S.CHist[Best] div N);
+  end;
+end;
+
+procedure StartCycles(S: TSession);
+var
+  I: LongInt;
+begin
+  SetLength(S.CHist, 4096);
+  for I := 0 to High(S.CHist) do
+    S.CHist[I] := 0;
+  S.KernelCyc := 0;
+end;
+
 procedure StartProfile(S: TSession);
 var
   I: LongInt;
@@ -1169,7 +1215,10 @@ begin
   Bli := Bench(S, 'w', 'blit', Frames);
   Dit := Bench(S, 'd', 'dither', Frames);
   Wri := Bench(S, 'k', 'write', Frames);
+  StartCycles(S);
   Both := Bench(S, 'b', 'frame', Frames);
+  DumpCycles(S, 'frame', Frames);
+  SetLength(S.CHist, 0);
   DumpPbm(S, 'coldrelay-bench.pbm');
   LogView(S, 'bench');
   WriteLn('SUMMARY steps/frame: render=', Ren, ' blit=', Bli,
