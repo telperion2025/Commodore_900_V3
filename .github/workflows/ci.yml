@@ -2,9 +2,13 @@ name: build-and-test
 
 on: [push, pull_request]
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Install FPC >= 3.2.2
@@ -17,9 +21,25 @@ jobs:
           ./build.sh release
           ./build.sh debug
           ./bin/c900p
+      - name: Build the optional SDL2 window (USE_SDL=1) so it cannot rot
+        run: |
+          sudo apt-get install -y libsdl2-dev
+          USE_SDL=1 ./build.sh release
+          ldd bin/c900p | grep -q libSDL2
+          ./build.sh release
       # M0 gate: binary builds in release and debug. Suites are enforced
       # green (Python-oracle parity: same checks at the identical count).
+      - name: Fetch boot EPROMs (pinned MD5, runtime only, never committed)
+        run: bash tools/fetch_roms.sh
+      - name: Coherent filesystem tools (offline, real disks)
+        run: python3 tests/py/test_coherentfs.py
       - name: Run suites
         run: ./build.sh test
       - name: Phase B differential replay (golden corpus)
         run: ./build.sh difftest
+      - name: Compile the disk factories (catches tool breakage before main)
+        run: |
+          mkdir -p lib/tools
+          for t in mkcoherent mkwumpdisk mksysdisk; do
+            fpc -O3 -Xs -FEbin -FUlib/tools -Fusrc tools/$t.pas
+          done

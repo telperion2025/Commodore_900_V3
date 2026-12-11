@@ -25,11 +25,11 @@ the gotchas ledger. Then
 strategy: milestones M0–M7 with gates, verification phases, and the risk
 register.
 
-Status: M0-M5 and M7 landed on `vibe/m1-core-ccf042` (PR #3), CI green
-(15 suites, fresh-clone counts identical to Python @ `0c58b81`).
-M6: the 7b full-machine gate is ported (ROM/disk-gated skip) and the
->=6.5M steps/s sustained performance gate is wired onto the
-kernel-boot gate; `run_all` also reports a synthetic perf smoke.
+Status (2026-12-10): this is the canonical emulator repo (Commodore_900_P is
+archived). Suites are enforced green in CI, now including the real-ROM gates
+(EPROMs fetched at runtime, pinned MD5). Strict MMU translation is the
+default (~7.0M steps/s sandbox boot gate, above the 6.5M gate); the memoised
+fast path (~9.5M) is opt-in via `C900P_FAST_XLATE=1`.
 
 ## Running locally
 
@@ -46,9 +46,12 @@ boot EPROMs once (`bash tools/fetch_roms.sh`, untracked, MD5-pinned), then:
   `--swap PATH` (repeatable) arms extra floppy images; in interactive mode
   Ctrl-F cycles the floppy medium through them (for Coherent `build`'s
   "Insert volume N" prompts on a built hard-disk system).  Ctrl-D quits.
-  On hires the screen is a full repaint of the decoded console; with
-  `USE_SDL=1 ./build.sh release` (needs `brew install sdl2`) hires instead
-  opens a real 1024x800 monochrome window (Esc quits, F1 swaps floppy).
+  On lores/hires the terminal shows the decoded console.  Built with
+  `USE_SDL=1 ./build.sh release` (needs SDL2: `brew install sdl2` or
+  MacPorts `libsdl2`), hires also opens a 1024x800 monochrome window of
+  the real framebuffer.  Type in either the window or the terminal;
+  in the window F1 swaps the floppy and closing it quits (Esc and Ctrl
+  keys go to Coherent).
 - With the clean-room synthetic ROM instead of the EPROMs:
   `./bin/c900p --interactive --rom <synth.img> --config server --fd assets/Coherent.0.7.3.Vol1.Low.Res.bin`
   (build the image in `Commodore_900_synthrom`: `python3 tools/assemble.py src/rom/boot.asm -o synth.img`).

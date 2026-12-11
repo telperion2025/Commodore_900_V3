@@ -5,8 +5,9 @@ unit test_video_lores;
   port protocol, VRAM window through device-memory regions, static
   renderer, attribute decode + byte-order auto-detection, and the two
   ROM-gated boot gates (ROM banner + Coherent Low.Res boot), plus an
-  unprogrammed-CRTC edge case. 39 checks + 2 ROM-gated skips fresh-clone
-  (53 with ROMs).
+  unprogrammed-CRTC edge case; the Coherent gate also logs in on the
+  video getty and types a shifted, piped line (handover item 8). 39
+  checks + 2 ROM-gated skips fresh-clone (55 with ROMs).
 }
 
 interface
@@ -16,8 +17,8 @@ function RunVideoLores: Integer;
 implementation
 
 uses
-  SysUtils, C900P.Cpu.K, C900P.Cpu, C900P.Bus, C900P.Board, C900P.Crtc,
-  C900P.Machine, C900P.Video.Lores, z8001_kit;
+  SysUtils, Classes, C900P.Cpu.K, C900P.Cpu, C900P.Bus, C900P.Board, C900P.Crtc,
+  C900P.Machine, C900P.Video.Lores, C900P.Cio, C900P.Keyboard, z8001_kit;
 
 procedure LoadRomParams(V: TLoresConsole);
 var
@@ -285,6 +286,24 @@ begin
   C.Free;
 end;
 
+{ True when some screen row, stripped of surrounding blanks, equals Want. }
+function ScreenHasRow(const Screen, Want: string): Boolean;
+var
+  L: TStringList;
+  I: Integer;
+begin
+  Result := False;
+  L := TStringList.Create;
+  try
+    L.Text := Screen;
+    for I := 0 to L.Count - 1 do
+      if Trim(L[I]) = Want then
+        Exit(True);
+  finally
+    L.Free;
+  end;
+end;
+
 procedure TestCoherentLoresGate;
 var
   C: TCore;
@@ -297,6 +316,31 @@ var
   Ch: Byte;
   Nonblank, BadAttr: Integer;
   Text: string;
+  Kbd: TZ8036CIO;
+
+  procedure TypeText(const S: string);
+  var
+    Ev: TKeyEvents;
+    EI: Integer;
+    J: LongWord;
+  begin
+    Ev := TextEvents(S);
+    for EI := 0 to High(Ev) do
+    begin
+      SendEvent(Kbd, Ev[EI]);
+      for J := 1 to 600000 do
+      begin
+        B.Step;
+        if not Kbd.KeyPending then
+          Break;
+      end;
+      for J := 1 to 100000 do
+        B.Step;
+    end;
+    for J := 1 to 4000000 do
+      B.Step;
+  end;
+
 begin
   if not (HaveRoms and FileExists(ImageLoRes)) then
   begin
@@ -340,6 +384,18 @@ begin
     end;
   Check('every Coherent-written cell carries attr 0x07',
     (Nonblank > 0) and (BadAttr = 0), IntToStr(BadAttr));
+
+  { Shift, key release and Backspace on the lo-res console: log in as
+    root on the video getty, then type a shifted, piped line [C: kernel
+    ktab + Port A ISR, Python oracle docs/07 s15.7] }
+  Kbd := TZ8036CIO(B.Keyboard);
+  TypeText('root'#13);
+  TypeText('echo Ab'#8'Cd | cat'#13);
+  Text := V.ConsoleText;
+  Check('lo-res console: ''# echo ACd | cat'' typed (capitals, Shift release, Backspace, |)',
+    ScreenHasRow(Text, '# echo ACd | cat'), Text);
+  Check('lo-res console: pipe output ''ACd'' on its own row',
+    ScreenHasRow(Text, 'ACd'), '');
   C.Free;
 end;
 

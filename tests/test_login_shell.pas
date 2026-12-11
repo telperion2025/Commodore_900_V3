@@ -7,8 +7,11 @@ unit test_login_shell;
   shell chain with authentic keyboard scan codes. Console text is
   tapped from user-mode write(4) syscalls (char in Rw(12)). The
   screen-bitmap decode checks run through the hi-res kernel-font
-  renderer (M7). Fresh-clone: 0 pass + 1 skip; with ROMs: 13 checks,
-  identical to the oracle.
+  renderer (M7). Phase 4 (handover item 8) types a shifted, piped line
+  and a redirected one through C900P.Keyboard (Shift make/break with the
+  release on CIO PCDATA bit 2, Backspace = scan code $0E) and reads the
+  results off the screen. Fresh-clone: 0 pass + 1 skip; with ROMs: 17
+  checks, identical to the oracle.
 }
 
 interface
@@ -18,8 +21,8 @@ function RunLoginShell: Integer;
 implementation
 
 uses
-  SysUtils, C900P.Cpu.K, C900P.Cpu, C900P.Bus, C900P.Board,
-  C900P.Machine, C900P.Cio, C900P.Video.Hires, z8001_kit;
+  SysUtils, Classes, C900P.Cpu.K, C900P.Cpu, C900P.Bus, C900P.Board,
+  C900P.Machine, C900P.Cio, C900P.Keyboard, C900P.Video.Hires, z8001_kit;
 
 const
   KERNEL_PARK_PC = $300FC2;
@@ -32,6 +35,24 @@ const
   GettyLine: array[0..10] of Byte =
     ($35, $12, $14, $2E, $35, $22, $12, $14, $14, $15, $1C);
   RootLine: array[0..4] of Byte = ($13, $18, $18, $14, $1C);
+
+{ True when some screen row, stripped of surrounding blanks, equals Want. }
+function ScreenHasRow(const Screen, Want: string): Boolean;
+var
+  L: TStringList;
+  I: Integer;
+begin
+  Result := False;
+  L := TStringList.Create;
+  try
+    L.Text := Screen;
+    for I := 0 to L.Count - 1 do
+      if Trim(L[I]) = Want then
+        Exit(True);
+  finally
+    L.Free;
+  end;
+end;
 
 procedure TestLoginShell;
 var
@@ -118,6 +139,29 @@ var
     for CI := 0 to High(Codes) do
     begin
       Kbd.Press(Chr(Codes[CI]));
+      for J := 1 to CONSUME_STEPS do
+      begin
+        DoStep;
+        if not Kbd.KeyPending then
+          Break;
+      end;
+      for J := 1 to SETTLE_STEPS do
+        DoStep;
+    end;
+  end;
+
+  { key events (make = Press, break = Release), same consume + settle
+    pacing as TypeCodes }
+  procedure TypeText(const S: string);
+  var
+    Ev: TKeyEvents;
+    EI: Integer;
+    J: LongWord;
+  begin
+    Ev := TextEvents(S);
+    for EI := 0 to High(Ev) do
+    begin
+      SendEvent(Kbd, Ev[EI]);
       for J := 1 to CONSUME_STEPS do
       begin
         DoStep;
@@ -240,6 +284,24 @@ begin
   Check('post-login shell prompt ''#'' on the last SCREEN row',
     Copy(LStrip(ScreenLine(Screen, 31)), 1, 1) = '#',
     LStrip(ScreenLine(Screen, 31)));
+
+  { phase 4: Shift, key release, Backspace, | > & }
+  TypeText('echo Ab'#8'Cd | cat'#13);
+  for I := 1 to PHASE_STEPS do
+    DoStep;
+  Screen := THiResConsole(B.Video).KernelText;
+  Check('shifted line typed: ''# echo ACd | cat'' on the SCREEN (capitals, Shift release, Backspace, |)',
+    ScreenHasRow(Screen, '# echo ACd | cat'), Screen);
+  Check('pipe output ''ACd'' on its own SCREEN row',
+    ScreenHasRow(Screen, 'ACd'), '');
+  TypeText('echo Hi>/tmp/kb && cat /tmp/kb'#13);
+  for I := 1 to PHASE_STEPS do
+    DoStep;
+  Screen := THiResConsole(B.Video).KernelText;
+  Check('''# echo Hi>/tmp/kb && cat /tmp/kb'' typed on the SCREEN',
+    ScreenHasRow(Screen, '# echo Hi>/tmp/kb && cat /tmp/kb'), Screen);
+  Check('redirected file read back: ''Hi'' on its own SCREEN row',
+    ScreenHasRow(Screen, 'Hi'), '');
   C.Free;
 end;
 

@@ -18,6 +18,13 @@ HI_MD5="372820dbc2e5dca437599febae482807"
 SIZE=16384
 
 mkdir -p "$DEST"
+md5_of() {   # md5sum on Linux, md5 -q on macOS
+  if command -v md5sum >/dev/null 2>&1; then
+    md5sum "$1" | cut -d' ' -f1
+  else
+    md5 -q "$1"
+  fi
+}
 fetch() {
   local name="$1" md5="$2" out="$DEST/$1"
   if [ -f "$out" ]; then
@@ -27,9 +34,12 @@ fetch() {
     curl -fsSL "$BASE/$name" -o "$out.tmp"
   fi
   local got_size got_md5
-  got_size="$(stat -c%s "$out.tmp" 2>/dev/null || stat -c%s "$out")"
-  got_md5="$(md5sum "$out.tmp" 2>/dev/null || md5sum "$out")"
-  got_md5="${got_md5%% *}"
+  # portable across GNU (Linux) and BSD (macOS): no `stat -c`, and
+  # BSD wc pads its count with spaces, so normalise it arithmetically
+  local f="$out"
+  [ -f "$out.tmp" ] && f="$out.tmp"
+  got_size="$(( $(wc -c < "$f") ))"
+  got_md5="$(md5_of "$f")"
   if [ "$got_size" != "$SIZE" ] || [ "$got_md5" != "$md5" ]; then
     echo "fetch_roms: $name pin mismatch (size=$got_size md5=$got_md5, want $SIZE/$md5)" >&2
     rm -f "$out.tmp"

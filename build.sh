@@ -49,12 +49,19 @@ case "$MODE" in
 esac
 
 # Optional SDL2 window for the hi-res monitor display in --interactive
-# (hires config).  Off by default - no hard SDL dependency; without it the
-# ANSI terminal display is used.  macOS: brew install sdl2.
+# (hires config).  Off by default - no hard SDL dependency; without it only
+# the terminal display is used.  macOS: brew install sdl2 (or MacPorts
+# libsdl2); Linux: libsdl2-dev.  Only c900p links SDL, not the tests.
+SDLFLAGS=""
 if [ "${USE_SDL:-0}" = "1" ]; then
-  FLAGS="$FLAGS -dHAS_SDL -k-lSDL2 -k-L/opt/homebrew/lib -k-L/usr/local/lib"
+  SDLFLAGS="-dHAS_SDL"
+  for d in /opt/homebrew/lib /opt/local/lib /usr/local/lib; do
+    if [ -d "$d" ]; then
+      SDLFLAGS="$SDLFLAGS -Fl$d"
+    fi
+  done
 fi
 
-fpc $FLAGS src/c900p.dpr
+fpc $FLAGS $SDLFLAGS src/c900p.dpr
 fpc $FLAGS tests/run_all.pas
 echo "build.sh: $MODE build OK (fpc $FPCVER) -> bin/c900p, bin/run_all"
