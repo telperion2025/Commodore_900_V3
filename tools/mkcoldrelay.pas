@@ -940,9 +940,9 @@ begin
   DumpScreen(S, 'C-size');
   { the compiler's own assembly, for tuning the hot loops }
   TypeAny(S, 'cc -S crplat.c');
-  S.WaitFor('# ', 'cc -S crplat.c', CC_TIMEOUT);
-  TypeAny(S, 'cc -S crrend.c');
-  S.WaitFor('# ', 'cc -S crrend.c', CC_TIMEOUT);
+  RunQuiet(S, 400000000, 'C-asm1');
+  S.TypeLine('ls');
+  RunQuiet(S, 50000000, 'C-asm2');
   S.TypeLine('sync');
   S.WaitFor('# ', 'sync', 200000000);
   DumpScreen(S, 'C-asm');
