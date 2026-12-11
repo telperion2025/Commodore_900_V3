@@ -826,6 +826,14 @@ begin
   WriteLn('[4] engine gates inside Coherent');
   Probe(S, 'chess -v', 'chess alive');
   Probe(S, 'chess -w', 'pst ok');
+  S.TypeLine('chess -m');
+  WaitScreenSoft(S, 'sizes', 400000000);
+  S.WaitFor('# ', 'chess -m exit', 400000000);
+  DumpScreen(S, 'memory map');
+  S.TypeLine('chess -q');
+  WaitScreenSoft(S, 'n 20', 400000000);
+  S.WaitFor('# ', 'chess -q exit', 400000000);
+  DumpScreen(S, 'stepwise');
   Probe(S, 'chess -p 1 1', 'perft 1 1 = 20');
   Probe(S, 'chess -p 2 1', 'perft 1 2 = 400');
   Probe(S, 'chess -p 2 2', 'perft 2 2 = 2039');

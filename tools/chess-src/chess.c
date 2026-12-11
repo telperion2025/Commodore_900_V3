@@ -2586,6 +2586,36 @@ char *argv[];
 	}
 	init_pst();
 	quiet = 1;
+	if (argc > 1 && argv[1][0] == '-' && argv[1][1] == 'm') {
+		int loc;
+		printf("text main=%lx\n", (long)main);
+		printf("board=%lx mlist=%lx hkey=%lx zob=%lx\n", (long)board,
+		       (long)mlist, (long)&hkey, (long)zob);
+		printf("tt=%lx pc_s=%lx font=%lx stack=%lx\n", (long)tt_lock,
+		       (long)pc_s, (long)font16, (long)&loc);
+		printf("sizes int=%d long=%d ptr=%d char=%d\n", (int)sizeof(int),
+		       (int)sizeof(long), (int)sizeof(char *), (int)((char)200 < 0));
+		fflush(stdout);
+		exit(0);
+	}
+	if (argc > 1 && argv[1][0] == '-' && argv[1][1] == 'q') {
+		set_fen(test_fens[0]);
+		write(1, "fen ok\n", 7);
+		first[0] = 0;
+		gen(0, 0);
+		write(1, "gen ok\n", 7);
+		printf("moves %d first %d\n", first[1], first[0]);
+		fflush(stdout);
+		d = make(mlist[0]);
+		write(1, "make ok\n", 8);
+		unmake();
+		write(1, "unmake ok\n", 10);
+		n = perft(1, 0);
+		write(1, "perft ok\n", 9);
+		printf("n %ld\n", n);
+		fflush(stdout);
+		exit(0);
+	}
 	if (argc > 1 && argv[1][0] == '-') {
 		switch (argv[1][1]) {
 		case 'p':
