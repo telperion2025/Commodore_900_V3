@@ -777,6 +777,14 @@ begin
   S.TypeLine('ls -l');
   S.WaitFor('# ', 'ls -l', 200000000);
   DumpScreen(S, 'C-ls');
+  { probe: read every source through the kernel before cc does }
+  S.TypeLine('sum tw.h tw.c term.c gfx.c schem.c scope.c twfont.c tidewatch.dat');
+  S.WaitFor('# ', 'sum', 400000000);
+  S.TypeLine('tail -2 schem.c');
+  S.WaitFor('# ', 'tail schem.c', 200000000);
+  S.TypeLine('tail -2 gfx.c');
+  S.WaitFor('# ', 'tail gfx.c', 200000000);
+  DumpScreen(S, 'C-sum');
   S.TypeLine('cc tw.c term.c gfx.c schem.c scope.c twfont.c');
   S.WaitFor('# ', 'the Coherent cc compile of TIDEWATCH', CC_TIMEOUT);
   DumpScreen(S, 'C-cc');
