@@ -4,6 +4,10 @@ program run_all;
 { Suite runner (ports tests/run_all.py). House print format:
   '<suite>: <n> pass, <n> fail, <n> skipped'; exits nonzero if any
   suite fails or crashes.
+
+  With no arguments every suite runs. Suite names as arguments (e.g.
+  `run_all aux-scc`) run only those suites; an unknown name is an error
+  (exit 2), so a gate can never pass by selecting nothing.
 }
 
 uses
@@ -25,8 +29,45 @@ uses
   test_video_hires in 'test_video_hires.pas',
   test_hires in 'test_hires.pp';
 
+const
+  SuiteNames: array[0..15] of string = ('conformance', 'edge', 'block-io',
+    'mmu-wiring', 'mmu', 'board', 'trap-ack', 'cio', 'crtc', 'aux-scc',
+    'pdmac', 'boot-coherent', 'login-shell', 'video-lores', 'video-hires',
+    'hires');
+
 var
   Worst: Integer;
+
+function Want(const Name: string): Boolean;
+var
+  I: Integer;
+begin
+  if ParamCount = 0 then
+    Exit(True);
+  for I := 1 to ParamCount do
+    if ParamStr(I) = Name then
+      Exit(True);
+  Result := False;
+end;
+
+procedure CheckArgs;
+var
+  I, J: Integer;
+  Known: Boolean;
+begin
+  for I := 1 to ParamCount do
+  begin
+    Known := False;
+    for J := Low(SuiteNames) to High(SuiteNames) do
+      if ParamStr(I) = SuiteNames[J] then
+        Known := True;
+    if not Known then
+    begin
+      WriteLn('run_all: unknown suite ''', ParamStr(I), '''');
+      Halt(2);
+    end;
+  end;
+end;
 
 procedure PerfSmoke;
 { M6 synthetic perf smoke (spec 01 section 11: report steps/s in the
@@ -57,40 +98,60 @@ begin
 end;
 
 begin
+  CheckArgs;
   Worst := 0;
-  if RunConformance <> 0 then
-    Worst := 1;
-  if RunEdge <> 0 then
-    Worst := 1;
-  if RunBlockIO <> 0 then
-    Worst := 1;
-  if RunMmuWiring <> 0 then
-    Worst := 1;
-  if RunZ8010 <> 0 then
-    Worst := 1;
-  if RunBoardReset <> 0 then
-    Worst := 1;
-  if RunTrapAck <> 0 then
-    Worst := 1;
-  if RunCio <> 0 then
-    Worst := 1;
-  if RunCrtc <> 0 then
-    Worst := 1;
-  if RunAuxScc <> 0 then
-    Worst := 1;
-  if RunPdmac <> 0 then
-    Worst := 1;
-  if RunBootCoherent <> 0 then
-    Worst := 1;
-  if RunLoginShell <> 0 then
-    Worst := 1;
-  if RunVideoLores <> 0 then
-    Worst := 1;
-  if RunVideoHires <> 0 then
-    Worst := 1;
-  if RunHires <> 0 then
-    Worst := 1;
-  PerfSmoke;
+  // nested ifs: under complete boolean evaluation (B+) an 'and' would
+  // run every suite even when it is not selected
+  if Want('conformance') then
+    if RunConformance <> 0 then
+      Worst := 1;
+  if Want('edge') then
+    if RunEdge <> 0 then
+      Worst := 1;
+  if Want('block-io') then
+    if RunBlockIO <> 0 then
+      Worst := 1;
+  if Want('mmu-wiring') then
+    if RunMmuWiring <> 0 then
+      Worst := 1;
+  if Want('mmu') then
+    if RunZ8010 <> 0 then
+      Worst := 1;
+  if Want('board') then
+    if RunBoardReset <> 0 then
+      Worst := 1;
+  if Want('trap-ack') then
+    if RunTrapAck <> 0 then
+      Worst := 1;
+  if Want('cio') then
+    if RunCio <> 0 then
+      Worst := 1;
+  if Want('crtc') then
+    if RunCrtc <> 0 then
+      Worst := 1;
+  if Want('aux-scc') then
+    if RunAuxScc <> 0 then
+      Worst := 1;
+  if Want('pdmac') then
+    if RunPdmac <> 0 then
+      Worst := 1;
+  if Want('boot-coherent') then
+    if RunBootCoherent <> 0 then
+      Worst := 1;
+  if Want('login-shell') then
+    if RunLoginShell <> 0 then
+      Worst := 1;
+  if Want('video-lores') then
+    if RunVideoLores <> 0 then
+      Worst := 1;
+  if Want('video-hires') then
+    if RunVideoHires <> 0 then
+      Worst := 1;
+  if Want('hires') then
+    if RunHires <> 0 then
+      Worst := 1;
+  if ParamCount = 0 then
+    PerfSmoke;
   WriteLn;
   WriteLn('=== c900p test summary ===');
   if Worst = 0 then

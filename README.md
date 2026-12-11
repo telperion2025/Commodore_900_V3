@@ -25,11 +25,11 @@ the gotchas ledger. Then
 strategy: milestones M0–M7 with gates, verification phases, and the risk
 register.
 
-Status: M0-M5 and M7 landed on `vibe/m1-core-ccf042` (PR #3), CI green
-(15 suites, fresh-clone counts identical to Python @ `0c58b81`).
-M6: the 7b full-machine gate is ported (ROM/disk-gated skip) and the
->=6.5M steps/s sustained performance gate is wired onto the
-kernel-boot gate; `run_all` also reports a synthetic perf smoke.
+Status (2026-12-10): this is the canonical emulator repo (Commodore_900_P is
+archived). Suites are enforced green in CI, now including the real-ROM gates
+(EPROMs fetched at runtime, pinned MD5). Strict MMU translation is the
+default (~7.0M steps/s sandbox boot gate, above the 6.5M gate); the memoised
+fast path (~9.5M) is opt-in via `C900P_FAST_XLATE=1`.
 
 ## Running locally
 

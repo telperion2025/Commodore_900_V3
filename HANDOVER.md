@@ -1,6 +1,6 @@
 # HANDOVER — Commodore_900_V3 (performance rewrite of the Pascal C900 emulator)
 
-Status at `v1.0.0` (2026-12-07): **mission complete, all PRs merged, 16 suites green.**
+Status at 2026-12-10: suites enforced green in CI (incl. real-ROM gates, fetched with pinned MD5); strict MMU translation is the default in V3.
 This document is the in-repo map of what V3 changed vs `Commodore_900_P` and why.
 
 ## 1. Project map
@@ -19,7 +19,7 @@ In-repo docs: `docs/01-pascal-port-spec.md` (design spec), `docs/02-port-strateg
 |---|---|---|
 | #1 | Static-dispatch VI poll in `TBoard.Step` (new `C900P.Vi` unit breaks the unit cycle; typed `FCios/FSccs/FHdcs` arrays; per-class loops preserve the exact VI priority order; `Pending` = exact per-device OR; `NeedsTick` skips no-op `Tick`s), inlined fetch-memo hit in `FetchW`, leaner `TPhysicalMemory` fast paths | boot gate 4.97M → 8.3M steps/s (sandbox) |
 | #2 | Data-access translation memo in `TCore` (4096 entries, keyed by logical 256 B line + MMU `Rev` epoch), `inline` sweep on hot `TCore` accessors, `tools/bench_boot.pas` | 8.3M → ~9.5M steps/s (sandbox) |
-| #3 | `TCore.MemoXlate` / `C900P_STRICT_XLATE=1` — makes the memos' REF/CHG-latch skip optional (strict mode = full `TZ8010.Translate` latching); 2 new mmu-wiring checks pin both modes | the one semantic shortcut is now opt-in |
+| #3 | `TCore.MemoXlate` is now OFF by default (strict = full `TZ8010.Translate` latching); the memoised fast path is opt-in via `C900P_FAST_XLATE=1`; mmu-wiring checks pin both modes | fidelity is the default, speed the opt-in |
 | #4 | CLI boot in `c900p.dpr` (ports `c900/cli.py`: `--config`, `--rom-lo/--rom-hi`, `--hd/--fd`, `--ram-kb`, `--steps`, `--console`, `--cpu-clock`) + standalone `C900P.HiRes` unit + `tests/test_hires.pp` (24 checks) | `./bin/c900p` boots the real machine from the command line |
 
 Measured-and-rejected (do not re-litigate without new data): phys-keyed decoded-opcode
@@ -37,7 +37,7 @@ Boot gate = 6,993,018 steps, real ROMs + Coherent 0.7.3, to HALT at `pc=0x300FC2
 | pre-V3 baseline (Mac Pro) | 3.2M | 3.2 | ~3.2× | ~25× |
 
 - Boot wall time: 0.74 s sandbox / **1.30 s Mac Pro** (spec target 1–2 s — met).
-- Strict mode (`C900P_STRICT_XLATE=1`): 7.04M sandbox — still above 6.5M there.
+- Strict mode (default): 7.04M sandbox — still above the 6.5M gate. Fast mode (`C900P_FAST_XLATE=1`): ~9.5M.
 - **Known open item:** the absolute `>= 6.5M steps/s` gate in `test_boot_coherent.pas`
   passes on CI-class vCPUs but **fails on the 2019 Mac Pro (5.40M)**. CI stays green
   because it runs fresh-clone (ROM-gated suites skip). The gate is host-dependent;
@@ -53,7 +53,7 @@ P's PR #5). No suite observes `Desc.Attr` through the board path (MMU attribute 
 call `TZ8010.Translate` directly; ROM gates + difftest all green). Observable only
 by software that reads descriptor Attr back via the Z8010 SIO ports for demand
 paging — the shipped Coherent 0.7.3 does not. **Opt out anytime:**
-`C900P_STRICT_XLATE=1` env var or `Cpu.MemoXlate := False`.
+Default (strict); `C900P_FAST_XLATE=1` env var or `Cpu.MemoXlate := True` for the fast path.
 
 ## 5. How to build / test
 
@@ -133,10 +133,12 @@ dissection confirms a genuine Coherent fs: root dir contains `.` `..` and
 Push to `main` (paths: `tools/mkcoherent.pas`, the workflow) triggers
 `mkcoherent-image`: install fpc 3.2.2, fetch boot EPROMs at runtime
 (`tools/fetch_roms.sh`, pinned MD5, never committed), build, run the tool with
-`--verify --verbose`. Every step tees to `ci-run.log`; the final always-step
-pushes it to a `ci-log-<run>` branch (read with get_file_contents, ref
-`refs/heads/ci-log-<run>`), the image to `image-export`, park dumps to
-`diag-export`. A run takes about 2 minutes; the emulator runs ~9.5M steps/s so
+`--verify --verbose`. Every step tees to `ci-run.log`; the log, the image and
+(on a failed boot) park dumps are uploaded as the run artifact
+`mkcoherent-<run>` (14-day retention; the workflow is read-only and pushes no
+branches). Park memory dumps have the 32 KB boot-ROM window zeroed before
+upload, and the step refuses to continue unless it reads back as zeros. A run
+takes about 2 minutes; the emulator runs ~7M steps/s (strict MMU) so
 a full boot is ~18 s of the budget.
 
 ### ROM policy

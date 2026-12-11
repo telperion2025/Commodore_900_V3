@@ -3,15 +3,14 @@ name: wumpdisk
 # Games-disk factory for the C900 software campaign (wump, PHASE 1):
 # 1. tools/mkcoherent.pas builds a blank Coherent filesystem image,
 # 2. tools/inject_wump.py injects the wump sources into it offline,
-# 3. tools/mkwumpdisk.pas boots Coherent, mounts it, compiles wump.c
-#    with Coherent's OWN cc, plays the game with scripted input, and
-#    flushes the finished games disk.
-# ROM policy and log shipping are the same as mkcoherent.yml (the
-# Actions log API is unreachable from the dev sandbox).
+# 3. tools/mksysdisk.pas runs the real Coherent `build` procedure
+#    (Vol1 -> hd, then Vol2 + Vol3), checks the injected wump.c reads
+#    back whole, compiles it with Coherent's OWN cc and plays it.
+# Boot EPROMs are fetched at runtime with pinned MD5s and never
+# published. Logs and images are uploaded as run artifacts; the
+# workflow has read-only repo access and never pushes branches.
 # NOTE: step names must never contain an unquoted 'colon+space' or
-# GitHub rejects the whole workflow (run for 9e8c7c8: No jobs were run).
-# Log visibility: wumpdisk-log.yml sidecar ships any completed run's
-# step logs to ci-log-<run> via the REST API.
+# GitHub rejects the whole workflow.
 
 on:
   workflow_dispatch:
@@ -19,14 +18,15 @@ on:
     branches: [main]
     paths: ['tools/mkwumpdisk.pas', 'tools/mksysdisk.pas', 'tools/inject_wump.py',
             'tools/coherentfs.py', 'tools/wumpdisk-src/**',
-            'tools/ship_checkpoint.py',
             '.github/workflows/wumpdisk.yml']
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   LOG: ci-run.log
+  VOL3: assets/Coherent.0.7.3.Vol3.bin
+  VOL3_MD5: 27f66963b11a255d6e75d8947a71fc10   # pinned from run 48598722314
 
 jobs:
   gamesdisk:
@@ -38,18 +38,22 @@ jobs:
         run: |
           set -o pipefail
           { sudo apt-get update; sudo apt-get install -y fp-compiler-3.2.2; fpc -iV; } 2>&1 | tee -a "$LOG"
-      - name: Fetch boot EPROMs (runtime only, pinned MD5, never committed)
+      - name: Fetch boot EPROMs (runtime only, pinned MD5, never published)
         timeout-minutes: 10
         run: |
           set -o pipefail
           bash tools/fetch_roms.sh 2>&1 | tee -a "$LOG"
-      - name: 'Checkpoint 1 (post-ROM-fetch)'
-        if: always()
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          RUNID: ${{ github.run_id }}
-        run: python3 tools/ship_checkpoint.py || true
+      - name: Fetch Coherent Vol3 (pinned MD5, fatal on mismatch)
+        timeout-minutes: 5
+        run: |
+          set -o pipefail
+          {
+            curl -fsSL -o "$VOL3" \
+              "https://bozimmerman.com/anonftp/pub/cbm/firmware/computers/c900/Coherent.0.7.3.Vol3.bin" \
+              || curl -fsSL -o "$VOL3" \
+              "http://ftp.zimmers.net/anonftp/pub/cbm/firmware/computers/c900/Coherent.0.7.3.Vol3.bin"
+            echo "$VOL3_MD5  $VOL3" | md5sum -c -
+          } 2>&1 | tee -a "$LOG"
       - name: Build the factories
         run: |
           set -o pipefail
@@ -57,111 +61,56 @@ jobs:
           fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkcoherent.pas 2>&1 | tee -a "$LOG"
           fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkwumpdisk.pas 2>&1 | tee -a "$LOG"
           fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mksysdisk.pas 2>&1 | tee -a "$LOG"
-      - name: 'Dissect the system disks (campaign: what does cc need?)'
+      - name: 'Dissect the system disks (diagnostic, never fatal)'
         timeout-minutes: 5
+        continue-on-error: true
         run: |
-          set -o pipefail
           {
-            echo "=== Vol1 Low.Res tree ==="
-            python3 tools/coherentfs.py assets/Coherent.0.7.3.Vol1.Low.Res.bin
-            echo "=== Vol2 tree ==="
-            python3 tools/coherentfs.py assets/Coherent.0.7.3.Vol2.bin
+            for v in Vol1.Low.Res Vol2 Vol3; do
+              echo "=== $v tree ==="
+              python3 tools/coherentfs.py "assets/Coherent.0.7.3.$v.bin"
+            done
             echo "=== /bin/cc (the 54-byte driver) ==="
             python3 tools/coherentfs.py assets/Coherent.0.7.3.Vol2.bin --cat /bin/cc
-            echo "=== ccx path-like strings ==="
-            python3 tools/coherentfs.py assets/Coherent.0.7.3.Vol2.bin --strings /bin/ccx
-            echo "=== ld path-like strings ==="
-            python3 tools/coherentfs.py assets/Coherent.0.7.3.Vol2.bin --strings /bin/ld
-            echo "=== as path-like strings ==="
-            python3 tools/coherentfs.py assets/Coherent.0.7.3.Vol2.bin --strings /bin/as
-            echo "=== Vol3 (the missing development disk) ==="
-            if [ ! -f assets/Coherent.0.7.3.Vol3.bin ]; then
-              curl -fsSL -o assets/Coherent.0.7.3.Vol3.bin \
-                "http://ftp.zimmers.net/anonftp/pub/cbm/firmware/computers/c900/Coherent.0.7.3.Vol3.bin" \
-                || curl -fsSL -o assets/Coherent.0.7.3.Vol3.bin \
-                "https://bozimmerman.com/anonftp/pub/cbm/firmware/computers/c900/Coherent.0.7.3.Vol3.bin" \
-                || echo "Vol3 download failed (non-fatal)"
-            fi
-            if [ -f assets/Coherent.0.7.3.Vol3.bin ]; then
-              md5sum assets/Coherent.0.7.3.Vol3.bin
-              # pinned from the first successful fetch (run 48598722314)
-              echo "27f66963b11a255d6e75d8947a71fc10  assets/Coherent.0.7.3.Vol3.bin" | md5sum -c - || echo "VOL3 MD5 MISMATCH (investigate)"
-              stat -c %s assets/Coherent.0.7.3.Vol3.bin
-              python3 tools/coherentfs.py assets/Coherent.0.7.3.Vol3.bin
-            fi
-          } 2>&1 | tee -a "$LOG" || echo "dissect failed (non-fatal, continuing)"
-      - name: 'Checkpoint 2 (post-dissect)'
-        if: always()
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          RUNID: ${{ github.run_id }}
-        run: python3 tools/ship_checkpoint.py || true
+            for t in ccx ld as; do
+              echo "=== $t path-like strings ==="
+              python3 tools/coherentfs.py assets/Coherent.0.7.3.Vol2.bin --strings /bin/$t
+            done
+          } 2>&1 | tee -a "$LOG"
       - name: Build the base Coherent filesystem image
         timeout-minutes: 30
         run: |
           set -o pipefail
           ./bin/mkcoherent coherent-fd.img --verify --verbose 2>&1 | tee -a "$LOG"
-      - name: 'Checkpoint 3 (post-base-image)'
-        if: always()
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          RUNID: ${{ github.run_id }}
-        run: python3 tools/ship_checkpoint.py || true
       - name: Inject the wump sources (offline fs surgery)
         run: |
           set -o pipefail
           python3 tools/inject_wump.py coherent-fd.img wump-src.img \
             tools/wumpdisk-src/wump.c tools/wumpdisk-src/pathnames.h \
             tools/wumpdisk-src/wump.info 2>&1 | tee -a "$LOG"
-      - name: 'Checkpoint 4 (post-inject)'
-        if: always()
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          RUNID: ${{ github.run_id }}
-        run: python3 tools/ship_checkpoint.py || true
       - name: Real Coherent build procedure + compile + play wump in-emulator
         timeout-minutes: 90
         run: |
           set -o pipefail
           ./bin/mksysdisk wump-src.img wump-sysdisk.img --verbose 2>&1 | tee -a "$LOG"
-      - name: 'Checkpoint 5 (post-compile-play)'
-        if: always()
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          RUNID: ${{ github.run_id }}
-        run: python3 tools/ship_checkpoint.py || true
-      - name: Export the games disk
+      - name: Prepare outputs
         if: always()
         run: |
-          set -o pipefail
-          {
-            for f in wump-sysdisk.img build-hd.img blank-hd.img; do
-              if [ -f "$f" ]; then
-                md5sum "$f" > "$f.md5"
-                gzip -9k "$f" || true
-              fi
-            done
-            if [ ! -f wump-sysdisk.img ]; then
-              echo "no wump-sysdisk.img produced (shipping probe partials)"
+          mkdir -p out
+          for f in wump-sysdisk.img build-hd.img blank-hd.img; do
+            if [ -f "$f" ]; then
+              md5sum "$f" > "out/$f.md5"
+              gzip -9c "$f" > "out/$f.gz"
             fi
-            git config user.name "c900-image-bot"
-            git config user.email "actions@users.noreply.github.com"
-            git checkout -B wump-export
-            mkdir -p export
-            ls *.img *.img.md5 *.img.gz 2>/dev/null | xargs -r cp -t export/
-            git add export
-            git commit -m "export: wump games disk (run ${{ github.run_id }})"
-            git push -f origin wump-export
-          } 2>&1 | tee -a "$LOG"
-      - name: Ship the run log to a ci-log branch (API route, ships on any failure)
+          done
+          [ -f wump-sysdisk.img ] || echo "no wump-sysdisk.img produced (shipping partials)" | tee -a "$LOG"
+          # memory dumps contain the boot-ROM window: never exported here
+          cp "$LOG" out/ 2>/dev/null || true
+      - name: Upload outputs
         if: always()
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          RUNID: ${{ github.run_id }}
-        run: |
-          python3 tools/ship_ci_log.py 2>&1 | tee -a "$LOG" || true
+        uses: actions/upload-artifact@v4
+        with:
+          name: wumpdisk-${{ github.run_id }}
+          path: out/
+          retention-days: 14
+          if-no-files-found: warn

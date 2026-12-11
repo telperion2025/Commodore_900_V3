@@ -11,7 +11,9 @@ program c900p;
           [--ram-kb N] [--steps N] [--console] [--trace] [--cpu-clock MHZ]
 
   Interactive (the fast local run): live keyboard -> C900 scan codes ->
-  CIO1, console transcript streamed as it is produced.  Ctrl-D quits.
+  CIO1 (C900P.Keyboard: capitals and shifted symbols as Shift make/break,
+  Backspace/DEL as the Delete key $0E, Ctrl-letter via Ctrl), console
+  transcript streamed as it is produced.  Ctrl-D quits.
     c900p --interactive [--config ...] [--rom ...] [--hd ...] [--fd ...]
           [--ram-kb N] [--chunk N] [--cpu-clock MHZ]
 
@@ -28,6 +30,7 @@ uses
   C900P.Board in 'C900P.Board.pas',
   C900P.Machine in 'C900P.Machine.pas',
   C900P.Cio in 'C900P.Cio.pas',
+  C900P.Keyboard in 'C900P.Keyboard.pas',
   C900P.Scc in 'C900P.Scc.pas',
   C900P.Hdc in 'C900P.Hdc.pas',
   C900P.Video.Hires in 'C900P.Video.Hires.pas',
@@ -51,6 +54,13 @@ var
   C: TCore;
   B: TBoard;
   I: LongWord;
+  Feeder: TKeyFeeder;
+  { Host bytes for the serial line (--input scc).  The SCC model holds one
+    received byte (RxAvail), so bytes are released one at a time once the
+    kernel has read the previous one; sending a burst would overrun it. }
+  SccIn: TSccConsole;
+  SccQueue: string;
+  SccPos: Integer;
 
 procedure Usage;
 begin
@@ -91,85 +101,48 @@ begin
       Exit(True);
 end;
 
-{ C900 keyboard scan codes (kernel ktab, docs/07 s15.7 of the Python
-  oracle; same table as tools/mksysdisk.pas).  The qwerty rows are not
-  contiguous in ASCII, so case ranges would catch interloper letters. }
-function ScanCode(Ch: Char): Integer;
-begin
-  case Ch of
-    '1'..'9': Result := $02 + (Ord(Ch) - Ord('1'));
-    '0': Result := $0B;
-    '-': Result := $0C;
-    '=': Result := $0D;
-    'q': Result := $10;
-    'w': Result := $11;
-    'e': Result := $12;
-    'r': Result := $13;
-    't': Result := $14;
-    'y': Result := $15;
-    'u': Result := $16;
-    'i': Result := $17;
-    'o': Result := $18;
-    'p': Result := $19;
-    '[': Result := $1A;
-    ']': Result := $1B;
-    #13: Result := $1C;
-    'a': Result := $1E;
-    's': Result := $1F;
-    'd': Result := $20;
-    'f': Result := $21;
-    'g': Result := $22;
-    'h': Result := $23;
-    'j': Result := $24;
-    'k': Result := $25;
-    'l': Result := $26;
-    ';': Result := $27;
-    '''': Result := $28;
-    '`': Result := $29;
-    '\': Result := $2B;
-    'z': Result := $2C;
-    'x': Result := $2D;
-    'c': Result := $2E;
-    'v': Result := $2F;
-    'b': Result := $30;
-    'n': Result := $31;
-    'm': Result := $32;
-    ',': Result := $33;
-    '.': Result := $34;
-    '/': Result := $35;
-    '*': Result := $36;
-    ' ': Result := $39;
-  else
-    Result := -1;
-  end;
-end;
-
 { Repaint the video screen like a monitor, using raw ANSI escapes (crt's
   own window vars are unreliable on some platforms - avoid ClrScr/GotoXY).
   Lines are right-trimmed and clipped to TermCols; ESC[K clears each row. }
 procedure PaintScreen(const T: string);
 var
   Lines: TStringList;
-  R: Integer;
+  R, First, Last: Integer;
   Line: string;
-  MaxX: Integer;
+  MaxX, MaxY: Integer;
 begin
   MaxX := TermCols;
   if MaxX < 1 then
     MaxX := 80;
+  MaxY := TermRows;
+  if MaxY < 1 then
+    MaxY := 24;
   Lines := TStringList.Create;
   try
     Lines.Text := T;
+    { TrimRight, not a while-loop on Line[Length(Line)]: B+ evaluates
+      both operands, so that loop reads Line[0] of an empty row and
+      crashes }
     for R := 0 to Lines.Count - 1 do
+      Lines[R] := TrimRight(Lines[R]);
+    { the guest screen can be taller than the terminal (hires kernel
+      console 32 rows, lores 25): keep the last non-blank row - where the
+      prompt is - on screen }
+    Last := -1;
+    for R := 0 to Lines.Count - 1 do
+      if Lines[R] <> '' then
+        Last := R;
+    First := 0;
+    if Last + 1 > MaxY then
+      First := Last + 1 - MaxY;
+    for R := 0 to MaxY - 1 do
     begin
-      if R >= TermRows then
-        Break;
-      Line := Lines[R];
-      while (Line <> '') and (Line[Length(Line)] = ' ') do
-        Delete(Line, Length(Line), 1);
+      Line := '';
+      if First + R < Lines.Count then
+        Line := Lines[First + R];
       if Length(Line) > MaxX then
         SetLength(Line, MaxX);
-      Write(#27'[' , IntToStr(R + 1), ';1H', Line, #27'[K');
+      Write(#27'[', IntToStr(R + 1), ';1H', Line, #27'[K');
     end;
     Flush(Output);
   finally
@@ -195,6 +168,21 @@ begin
   SamePc := 0;
   for J := 1 to N do
   begin
+    if Feeder <> nil then
+      Feeder.Service;
+    { nested ifs, not 'and': B+ would dereference a nil SccIn }
+    if SccIn <> nil then
+      if SccPos <= Length(SccQueue) then
+        if not SccIn.Ch[CH_B].RxAvail then
+        begin
+          SccIn.SendB(Ord(SccQueue[SccPos]));
+          Inc(SccPos);
+          if SccPos > Length(SccQueue) then
+          begin
+            SccQueue := '';
+            SccPos := 1;
+          end;
+        end;
     B.Step;
     if DoTrace then
     begin
@@ -214,9 +202,9 @@ begin
   end;
 end;
 
-{ Interactive mode: poll the host keyboard, map to scan codes, inject
-  into the CIO1 keyboard channel, stream new console output.  Ctrl-D
-  (byte $04) quits. }
+{ Interactive mode: poll the host keyboard, map each character to key
+  events (C900P.Keyboard), pace them into the CIO1 keyboard channel,
+  stream new console output.  Ctrl-D (byte $04) quits. }
 procedure RunInteractive;
 var
   Kbd: TZ8036CIO;
@@ -226,7 +214,7 @@ var
   FontBase: LongWord;
   Mode: string;
   Ch: Char;
-  Code: Integer;
+  Ev: TKeyEvents;
   J: LongWord;
   T: string;
   LastLen: LongInt;
@@ -254,6 +242,14 @@ begin
   begin
     WriteLn('c900p: input device missing for --input ', Mode);
     Halt(2);
+  end;
+  if Mode = 'kbd' then
+    Feeder := TKeyFeeder.Create(Kbd)
+  else
+  begin
+    SccIn := Scc;
+    SccQueue := '';
+    SccPos := 1;
   end;
   if Vid <> nil then
     ClearScreen
@@ -292,15 +288,11 @@ begin
         end;
       end
       else if Mode = 'scc' then
-        Scc.Send(Ch)
-      else
-      begin
-        if (Ch >= 'A') and (Ch <= 'Z') then
-          Ch := Chr(Ord(Ch) + 32);
-        Code := ScanCode(Ch);
-        if Code >= 0 then
-          Kbd.Press(Char(Code));
-      end;
+        SccQueue := SccQueue + Ch   { paced by RunSteps }
+      else if Ch = #0 then
+        ReadKey   { Crt extended key (arrows, F-keys): not mapped [TBD] }
+      else if KeyEvents(Ch, Ev) then
+        Feeder.Add(Ev);
     end;
     if Quit then
       Break;
@@ -320,7 +312,13 @@ begin
           T := THiResConsole(Vid).TextJoined;
       end
       else if Vid is TLoresConsole then
-        T := TLoresConsole(Vid).TextJoined;
+      begin
+        { Coherent writes the console in its own cell order (the suites'
+          ConsoleTextJoined); before the kernel runs, show the ROM's }
+        T := TLoresConsole(Vid).ConsoleTextJoined;
+        if Trim(T) = '' then
+          T := TLoresConsole(Vid).TextJoined;
+      end;
       PaintScreen(T);
     end
     else if B.SccConsole <> nil then
@@ -335,6 +333,8 @@ begin
       end;
     end;
   end;
+  FreeAndNil(Feeder);
+  SccIn := nil;
   if Vid <> nil then
     ClearScreen;
   WriteLn('final PC $', IntToHex(C.Pc, 6));
@@ -345,6 +345,7 @@ var
   Fs: TFileStream;
   N: Int64;
 begin
+  Feeder := nil;
   Config := 'server';
   RomPath := '';
   RomLo := '';
@@ -473,7 +474,12 @@ begin
           Write(THiResConsole(B.Video).TextJoined);
       end
       else if B.Video is TLoresConsole then
-        Write(TLoresConsole(B.Video).TextJoined);
+      begin
+        if Trim(TLoresConsole(B.Video).ConsoleTextJoined) <> '' then
+          Write(TLoresConsole(B.Video).ConsoleTextJoined)
+        else
+          Write(TLoresConsole(B.Video).TextJoined);
+      end;
       WriteLn('--- end screen ---');
     end;
     WriteLn('final PC $', IntToHex(C.Pc, 6));
