@@ -775,6 +775,7 @@ var
   Hist: array of Integer;
   Hits: TStringList;
   CycU, CycS, StU, StS: Int64;
+  SysDetail: Boolean = False;
   SavePc: LongWord;
   Op1, Op2: Word;
   C1: LongInt;
@@ -876,6 +877,8 @@ begin
         WriteLn('PROF ', Hits[Idx], ' ', PtrInt(Hits.Objects[Idx]));
       Hits.Free;
     end
+    else if Cmd = 'cycsys' then
+      SysDetail := Arg = 'on'
     else if Cmd = 'cyc' then
     begin
       { estimated cycles while a command runs; per-16-byte-pc user hot
@@ -907,7 +910,10 @@ begin
         if S.Cpu.SysMode then
         begin
           Inc(CycS, C1); Inc(StS);
-          K := 'SYS';
+          if SysDetail then
+            K := 'S' + IntToHex(SavePc and $FFFFFFC0, 8)
+          else
+            K := 'SYS';
         end
         else
         begin
