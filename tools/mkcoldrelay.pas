@@ -1253,6 +1253,13 @@ begin
   for I := 1 to Length(Keys) do
     PressKey(S, Keys[I], 6000000);
   LogView(S, 'play-corridor');
+  { the smaller view sizes in play (key -), checked against the host }
+  PressKey(S, '-', 6000000);
+  PressKey(S, '-', 6000000);
+  LogView(S, 'play-size2');
+  PressKey(S, '-', 6000000);
+  PressKey(S, '-', 6000000);
+  LogView(S, 'play-size4');
   PressKey(S, 'q', 2000000);
   WaitScreenBudget(S, 'coldrelay: x=', 'the coldrelay exit report',
     100000000);
