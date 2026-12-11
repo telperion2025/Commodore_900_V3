@@ -857,6 +857,53 @@ begin
   C.Free;
 end;
 
+{ Regressions found running Coherent user programs (BSD games port):
+  LDM store in X mode must index with nibble 2 of the first word (the
+  form table marks the register-list field as an index too), and LDCTLB
+  is not privileged. }
+procedure TestLdmIndexedStore;
+var
+  C: TCore;
+  I: Integer;
+  Ok: Boolean;
+begin
+  C := Fresh;
+  C.ChangeFcw(F_SEG or F_SN);
+  for I := 0 to 3 do
+    C.SetRw(I, $2200 + I);
+  C.SetRw(13, $1000);
+  { ldm 0x18(r13),r0,#4 : 5CD9 0003 0018 (short segmented address) }
+  Step1(C, [$5CD9, $0003, $0018], $40);
+  Ok := True;
+  for I := 0 to 3 do
+    if C.RdW($1018 + 2 * I) <> ($2200 + I) then Ok := False;
+  Check('ldm x-mode store adds the index register', Ok,
+        Hex16(C.RdW($1018)) + ' ' + Hex16(C.RdW($0018)));
+  for I := 0 to 3 do
+    C.SetRw(I, 0);
+  { ldm r0,0x18(r13),#4 : 5CD1 0003 0018 }
+  Step1(C, [$5CD1, $0003, $0018], $40);
+  Check('ldm x-mode load adds the index register',
+        (C.Rw(0) = $2200) and (C.Rw(3) = $2203), Hex16(C.Rw(0)));
+  C.Free;
+end;
+
+procedure TestLdctlbNormal;
+var
+  C: TCore;
+begin
+  C := Fresh;
+  C.ChangeFcw(F_SEG);
+  C.SetRb(2, $C4);
+  { ldctlb flags,rh2 in normal mode }
+  Step1(C, [$8C29], $40);
+  Check('ldctlb flags,rb is not privileged (no trap)', C.TrapReq = 0,
+        IntToStr(C.TrapReq));
+  Check('ldctlb flags,rb loads the flags byte', (C.Fcw and $FC) = $C4,
+        Hex16(C.Fcw));
+  C.Free;
+end;
+
 procedure TestLdps;
 var
   C: TCore;
@@ -1021,6 +1068,8 @@ begin
   TestLdctl;
   TestLdps;
   TestLdmFrame;
+  TestLdmIndexedStore;
+  TestLdctlbNormal;
   TestCoverage;
   WriteLn('conformance: ', PassCount, ' pass, ', FailCount,
     ' fail, 0 skipped  (M1 subset; gate: 129 pass, identical to Python @ 0c58b81)');
