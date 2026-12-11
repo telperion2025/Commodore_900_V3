@@ -497,11 +497,12 @@ int i;
 static void
 robots()
 {
-	int i, oxr, oyr, lo, hi, s, tx, ty, sp, obx;
+	int i, oxr, oyr, ofr, lo, hi, s, tx, ty, sp, obx;
 
 	for (i = 0; i < wnb; i++) {
 		oxr = rx[i];
 		oyr = ry[i];
+		ofr = rf[i];
 		lo = wba[i] * 32;
 		hi = wbb[i] * 32;
 		s = wbs[i];
@@ -565,7 +566,7 @@ robots()
 			if (wbt[i] == 3)
 				rd[i] = px > rx[i] ? 1 : -1;
 		}
-		if (rx[i] != oxr || ry[i] != oyr || (gframe & 7) == 0)
+		if (rx[i] != oxr || ry[i] != oyr || rf[i] != ofr)
 			dirty(oxr, oyr, rx[i], ry[i], 32, 32);
 		/* bolts */
 		if (bon[i]) {

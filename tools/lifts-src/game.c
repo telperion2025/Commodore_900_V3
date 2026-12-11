@@ -177,6 +177,8 @@ draw_top()
 		g_text(320, 4, g_nbuf, 1);
 		g_num(lastkey, 3);
 		g_text(320, 14, g_nbuf, 1);
+		g_num(pl_fps, 3);
+		g_text(352, 14, g_nbuf, 1);
 	}
 }
 
@@ -556,7 +558,7 @@ char **argv;
 		if (c > 0)
 			lastkey = c;
 		if (dbg && (gframe & 15) == 0)
-			g_dirty(320, 0, 48, 24);
+			g_dirty(320, 0, 64, 24);
 		if (quitask && c > 0) {
 			if (c == 'y')
 				break;

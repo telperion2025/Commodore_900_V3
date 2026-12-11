@@ -1,0 +1,28 @@
+# Run an already-built Lifts and Robots binary on the Vol1 system:
+# the binary sits on the hard-disk medium (run_local.sh packs it).
+mark lifts: mount the game disk
+type /etc/mount /dev/hd0 /f0
+prompt 100000000
+type cd /f0/lifts
+prompt
+type ./lifts -d
+run 60000000
+pbm lifts-0-title
+press _
+run 40000000
+pbm lifts-1-shaft
+press d
+run 60000000
+pbm lifts-2-room
+press d
+run 30000000
+pbm lifts-3-walking
+run 30000000
+press x
+run 10000000
+pbm lifts-4-walked
+press q
+run 20000000
+press y
+run 30000000
+dump after-quit

@@ -51,8 +51,8 @@ int xa, xb, mode, pat;
 
 	if (xa >= xb)
 		return;
-	ba = (xa >> 3) - gbx0;
-	bb = ((xb - 1) >> 3) - gbx0;
+	ba = xa >> 3;
+	bb = (xb - 1) >> 3;
 	for (i = ba; i <= bb; i++) {
 		m = 0xFF;
 		if (i == ba)
@@ -85,7 +85,7 @@ int x, y, w, h, mode;
 	if (ya >= yb || xa >= xb)
 		return;
 	for (yy = ya; yy < yb; yy++) {
-		p = gband + (yy - gby0) * gbw;
+		p = gband + (yy - gby0) * PITCH;
 		pat = 0;
 		if (mode == 3)
 			pat = (yy & 1) ? 0x55 : 0xAA;
@@ -169,7 +169,7 @@ int ww, h, flags;
 			if (j > 0)
 				o[j] |= (b[j - 1] << (8 - sh)) & 0xFF;
 		}
-		p = gband + (r - gby0) * gbw - gbx0;
+		p = gband + (r - gby0) * PITCH;
 		if (flags & 2) {
 			for (j = 0; j <= nb; j++) {
 				m[j] = o[j] | (o[j] << 1) | (o[j] >> 1);
@@ -283,7 +283,7 @@ g_tiles()
 	for (y = ya; y < yb; y++) {
 		r = (y - PY0) >> 5;
 		py = (y - PY0) & 31;
-		p = gband + (y - gby0) * gbw;
+		p = gband + (y - gby0) * PITCH + gbx0;
 		row = wmap[r];
 		for (bx = gbx0; bx < gbx1; bx++) {
 			t = row[bx >> 2];
@@ -298,12 +298,19 @@ g_tiles()
 	}
 }
 
-/* repaint the rectangle of byte columns bx0..bx1-1, rows y0..y1-1 */
+/*
+ * Repaint byte columns bx0..bx1-1 of rows y0..y1-1. The band buffer
+ * always holds whole scanlines: for a narrow rectangle the rows are
+ * first read back from the screen, only the dirty columns are redrawn,
+ * and the rows go out again in one write. Two system calls a band
+ * instead of two a row.
+ */
 void
 g_paint(bx0, bx1, y0, y1)
 int bx0, bx1, y0, y1;
 {
-	int y, n, i, rows;
+	int y, n, i, r, w;
+	char *p;
 	long off;
 
 	if (bx0 < 0)
@@ -319,25 +326,20 @@ int bx0, bx1, y0, y1;
 	gbx0 = bx0;
 	gbx1 = bx1;
 	gbw = bx1 - bx0;
-	rows = (BANDH * PITCH) / gbw;
-	if (rows > BANDH * 4)
-		rows = BANDH * 4;
-	for (y = y0; y < y1; y += rows) {
+	for (y = y0; y < y1; y += BANDH) {
 		gby0 = y;
-		gby1 = y + rows > y1 ? y1 : y + rows;
-		n = (gby1 - gby0) * gbw;
-		for (i = 0; i < n; i++)
-			gband[i] = 0;
-		scene();
-		if (gbw == PITCH) {
-			off = (long)gby0 * PITCH;
-			pl_put(off, gband, n);
-		} else {
-			for (i = gby0; i < gby1; i++) {
-				off = (long)i * PITCH + gbx0;
-				pl_put(off, gband + (i - gby0) * gbw, gbw);
-			}
+		gby1 = y + BANDH > y1 ? y1 : y + BANDH;
+		n = (gby1 - gby0) * PITCH;
+		off = (long)gby0 * PITCH;
+		if (gbw < PITCH)
+			pl_get(off, gband, n);
+		for (r = 0; r < gby1 - gby0; r++) {
+			p = gband + r * PITCH + bx0;
+			for (w = gbw; w > 0; w--)
+				*p++ = 0;
 		}
+		scene();
+		pl_put(off, gband, n);
 	}
 }
 
@@ -386,7 +388,7 @@ g_flush()
 	for (i = 0; i < ndirty; i++) {
 		a0 = dx0[i];
 		a1 = dx1[i];
-		if (a1 - a0 > 56) {
+		if (a1 - a0 > 100) {
 			a0 = 0;
 			a1 = PITCH;
 		}

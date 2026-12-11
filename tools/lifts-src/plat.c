@@ -22,7 +22,7 @@ static long hframe;
 static int hshot;
 static char *hprefix = "shot";
 static int hwait;
-long hbytes, hputs;
+long hbytes, hputs, hgets;
 
 int
 pl_init(argc, argv)
@@ -55,9 +55,9 @@ pl_done()
 {
 	pl_snap();
 	if (getenv("LRSTATS"))
-		fprintf(stderr, "frames %ld bytes %ld puts %ld (per frame %ld / %ld)\n",
-		    hframe, hbytes, hputs, hbytes / (hframe ? hframe : 1),
-		    hputs / (hframe ? hframe : 1));
+		fprintf(stderr, "frames %ld bytes %ld puts %ld gets %ld (per frame %ld / %ld / %ld)\n",
+		    hframe, hbytes, hputs, hgets, hbytes / (hframe ? hframe : 1),
+		    hputs / (hframe ? hframe : 1), hgets / (hframe ? hframe : 1));
 }
 
 void
@@ -71,6 +71,16 @@ int n;
 	memcpy(hfb + off, buf, n);
 	hbytes += n;
 	hputs++;
+}
+
+void
+pl_get(off, buf, n)
+long off;
+char *buf;
+int n;
+{
+	memcpy(buf, hfb + off, n);
+	hgets++;
 }
 
 /* script: one char per frame; '.' no key, '!' snapshot, '_' space,
@@ -122,6 +132,8 @@ pl_frame()
 {
 	hframe++;
 }
+
+int pl_fps;
 
 #else /* Coherent */
 
@@ -213,6 +225,16 @@ int n;
 	write(memfd, buf, n);
 }
 
+void
+pl_get(off, buf, n)
+long off;
+char *buf;
+int n;
+{
+	lseek(memfd, FB_BASE + off, 0);
+	read(memfd, buf, n);
+}
+
 int
 pl_key()
 {
@@ -235,9 +257,38 @@ pl_time()
 	return time((long *)0);
 }
 
+/*
+ * Frame pacing. Coherent's only clock here is time(), one-second steps,
+ * so count the frames in each second and size a busy-wait to hold the
+ * game near FPS whatever the view costs to draw.
+ */
+#define FPS	20
+static long spin, psec;
+static int nfr;
+int pl_fps;
+
 void
 pl_frame()
 {
+	long t, i;
+
+	for (i = spin; i > 0; i--)
+		;
+	nfr++;
+	t = time((long *)0);
+	if (t == psec)
+		return;
+	if (psec && t == psec + 1) {
+		pl_fps = nfr;
+		if (nfr > FPS + 1)
+			spin += (spin + 200L) * (nfr - FPS) / FPS;
+		else if (nfr < FPS - 1)
+			spin = spin * nfr / FPS;
+		if (spin > 2000000L)
+			spin = 2000000L;
+	}
+	psec = t;
+	nfr = 0;
 }
 
 #endif
