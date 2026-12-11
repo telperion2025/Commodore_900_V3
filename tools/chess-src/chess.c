@@ -45,8 +45,6 @@ long lseek();
 void exit();
 int atoi();
 long time();
-int gtty();
-int stty();
 #endif
 
 /* ------------------------------------------------------------------ */

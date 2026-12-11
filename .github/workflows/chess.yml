@@ -95,11 +95,14 @@ jobs:
         run: |
           set -o pipefail
           ./bin/chess-host -b 2000 | tee bench-host.txt | tee -a "$LOG"
+      # 1800 blocks, not 2300: the sources are appended past the end of
+      # the filesystem and the C900 floppy driver cannot read past block
+      # 2399, so a 2300-block base leaves room for only ~100 blocks
       - name: Build the base Coherent filesystem image
         timeout-minutes: 30
         run: |
           set -o pipefail
-          ./bin/mkcoherent coherent-fd.img --verify --verbose 2>&1 | tee -a "$LOG"
+          ./bin/mkcoherent coherent-fd.img --blocks 1800 --verify --verbose 2>&1 | tee -a "$LOG"
       - name: Inject chess.c and chessart.h (offline fs surgery)
         run: |
           set -o pipefail
