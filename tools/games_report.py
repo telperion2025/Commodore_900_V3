@@ -58,6 +58,11 @@ def main():
         raise SystemExit(__doc__)
     img = args.pop(0)
     annotate = '--annotate' in args
+    items = []       # (priority, title, text)
+    groups = {}
+    skip = 0
+    if '--skip' in args:
+        k = args.index('--skip'); skip = int(args[k+1]); del args[k:k+2]
     extract = None
     if '--extract' in args:
         k = args.index('--extract'); extract = args[k+1]; del args[k:k+2]
@@ -72,10 +77,13 @@ def main():
                 body = '\n'.join(lines).strip('\n')
                 print(f'===== screen {tag}\n{body}')
                 if annotate:
-                    print(f'::notice title=screen {tag}::{esc(body)}')
+                    items.append((2, f'screen {tag}', body))
     pats = [a for a in args if a != '--annotate']
     if not os.path.exists(img):
-        print(f'{img}: not found'); return
+        print(f'{img}: not found')
+        if annotate:
+            emit(items, groups, skip)
+        return
     data = open(img, 'rb').read()
     fss = find_filesystems(data)
     print(f'{img}: {len(fss)} filesystem(s): ' +
@@ -94,10 +102,32 @@ def main():
                 print(f'===== fs{k}{p} ({len(txt)} bytes)')
                 print(txt)
                 if annotate:
-                    # annotations are cut at about 4 KB: keep the head and the tail
-                    if len(txt) > 3800:
-                        txt = txt[:1200] + '\n[... %d bytes cut ...]\n' % (len(txt) - 3600) + txt[-2400:]
-                    print(f'::notice title=fs{k}{p}::{esc(txt)}')
+                    pri = 0 if p.endswith('/results.log') or p.endswith('/probe.log') else 1
+                    # one annotation per directory (a game's build + smoke logs)
+                    key = f'fs{k}' + os.path.dirname(p)
+                    groups.setdefault(key, []).append((pri, f'--- {os.path.basename(p)}', txt))
+    if annotate:
+        emit(items, groups, skip)
+
+def emit(items, groups, skip):
+    """GitHub keeps 10 annotations of each level per step: spend the
+    notices, then warnings, then errors, most important first; --skip N
+    lets a second step carry on where this one stopped."""
+    for key, parts in groups.items():
+        pri = min(pp for pp, _, _ in parts)
+        body = ''
+        for _, head, txt in sorted(parts, key=lambda x: x[1]):
+            budget = 3700 // len(parts)
+            if len(txt) > budget:
+                txt = txt[:budget // 3] + '\n[... %d bytes cut ...]\n' % (len(txt) - budget) + txt[-(2 * budget) // 3:]
+            body += head + '\n' + txt + '\n'
+        items.append((pri, key, body))
+    items.sort(key=lambda x: (x[0], x[1]))
+    levels = ['notice'] * 9 + ['warning'] * 10 + ['error'] * 10
+    for i, (_, title, body) in enumerate(items[skip:skip + len(levels)]):
+        print(f'::{levels[i]} title={title}::{esc(body)}')
+    if len(items) > skip + len(levels):
+        print(f'::notice title=more logs::{len(items) - skip - len(levels)} more; next --skip {skip + len(levels)}')
 
 if __name__ == '__main__':
     main()
