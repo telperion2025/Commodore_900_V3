@@ -22,5 +22,6 @@ o = ['/* Spleen 8x16 glyphs 32..126 - Copyright (c) 2018-2026 Frederic Cambus,',
 for c in range(32, 127):
     g = glyph.get(c, [0]*16)
     o.append('\t' + ','.join('0x%02x' % b for b in g) + ',  /* %r */' % chr(c) if c not in (47,42) else '\t' + ','.join('0x%02x' % b for b in g) + ',')
+o[-1] = o[-1].replace(',  /*', '   /*') if o[-1].rstrip().endswith('*/') else o[-1].rstrip(',')
 o.append('};')
 open(sys.argv[2], 'w').write('\n'.join(o) + '\n')

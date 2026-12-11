@@ -313,6 +313,11 @@ int getkey()
 		return n;
 	}
 #else
+#ifdef USE_ALARM
+	/* a one-second tick through SIGALRM.  Off by default: on the
+	   emulated C900 any signal delivery dies with "Privileged
+	   instruction" (CI probe alarmt.c, run 48880773525), so the
+	   clock advances when keys arrive instead. */
 	ticked = 0;
 	signal(SIGALRM, onalrm);
 	alarm(1);
@@ -323,6 +328,12 @@ int getkey()
 	if (n == 0)
 		return K_EOF;
 	return K_TICK;
+#else
+	n = read(0, &c, 1);
+	if (n == 1)
+		return c & 0x7F;
+	return K_EOF;
+#endif
 #endif
 }
 
@@ -1014,6 +1025,7 @@ static void ending()
 static void play()
 {
 	int k;
+	long shown;
 
 	setmode(M_TERM);
 	tclear();
@@ -1023,11 +1035,18 @@ static void play()
 	base = st.elapsed;
 	prompt();
 	inlen = 0;
+	shown = -1;
 	for (;;) {
 		k = getkey();
 		if (k == K_EOF)
 			break;
 		tick();
+		if (st.elapsed != shown) {
+			/* the clock and the tide move on with each key */
+			shown = st.elapsed;
+			markdirty(8, 39);
+			markdirty(720, 799);
+		}
 		if (k == K_TICK) {
 			markdirty(8, 39);
 			markdirty(720, 799);
@@ -1093,12 +1112,6 @@ static void cleanup()
 	cookedtty();
 }
 
-static int onintr()
-{
-	cleanup();
-	exit(1);
-	return 0;
-}
 
 main(argc, argv)
 int argc;
@@ -1109,7 +1122,6 @@ char **argv;
 		exit(1);
 	}
 	rawtty();
-	signal(SIGINT, onintr);
 #ifdef HOST
 	st.seed = 0;
 #else
