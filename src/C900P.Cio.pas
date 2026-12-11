@@ -110,11 +110,11 @@ function CioApplyCommand(Cs, V: Byte): Byte;
 
 implementation
 
-const
-  KEY_QUEUED_BREAK = $100;
-
 uses
   SysUtils, C900P.Cpu.K;
+
+const
+  KEY_QUEUED_BREAK = $100;
 
 function CioApplyCommand(Cs, V: Byte): Byte;
 var
