@@ -974,6 +974,21 @@ begin
     Inc(Fails);
   end;
 
+  WriteLn('[4a] speed of evaluation variants (3000-node search)');
+  S.TypeLine('cc -i -DNOMOB -DNOMOBN -o chess-nm chess.c');
+  S.WaitFor('# ', 'cc variant nomob', CC_TIMEOUT);
+  S.TypeLine('cc -i -DNOMOBN -o chess-nn chess.c');
+  S.WaitFor('# ', 'cc variant nomobn', CC_TIMEOUT);
+  S.TypeLine('chess -b 1 30');
+  S.WaitFor('# ', 'speed base', 3000000000);
+  WriteLn('  SPEED base:  ', ScreenLine(S, 'bestmove'));
+  S.TypeLine('./chess-nm -b 1 30');
+  S.WaitFor('# ', 'speed nomob', 3000000000);
+  WriteLn('  SPEED nomob: ', ScreenLine(S, 'bestmove'));
+  S.TypeLine('./chess-nn -b 1 30');
+  S.WaitFor('# ', 'speed nomobn', 3000000000);
+  WriteLn('  SPEED nomobn: ', ScreenLine(S, 'bestmove'));
+
   WriteLn('[4b] profile');
   ProfileSearch(S);
 

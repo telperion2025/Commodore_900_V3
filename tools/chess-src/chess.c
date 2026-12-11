@@ -1109,20 +1109,30 @@ int alpha, beta;
 			switch (t) {
 			case KNIGHT:
 				minors[c]++;
+#ifndef NOMOBN
 				n = mobility(s, t, c);
 				mg[c] += (n - 4) * 4;
 				eg[c] += (n - 4) * 4;
+#endif
 				break;
 			case BISHOP:
 				bishops[c]++;
 				minors[c]++;
+#ifdef NOMOB
+				n = 6;
+#else
 				n = mobility(s, t, c);
+#endif
 				mg[c] += (n - 6) * 4;
 				eg[c] += (n - 6) * 5;
 				break;
 			case ROOK:
 				majors[c]++;
+#ifdef NOMOB
+				n = 7;
+#else
 				n = mobility(s, t, c);
+#endif
 				mg[c] += (n - 7) * 2;
 				eg[c] += (n - 7) * 4;
 				f = 1 << FILEOF(s);
@@ -1379,16 +1389,22 @@ unsigned m;
 	tt_flag[i] = flag;
 }
 
+int known_check = -1;   /* set just before a child search call */
+
 int search(alpha, beta, depth, ply, donull)
 int alpha, beta, depth, ply, donull;
 {
 	int i, s, best, legal, incheck, gc, r, ev, pv, ti, flag, oldalpha;
+	int kc;
 	int iscap, ispro, sc, red, f, t, p;
 	unsigned m, bestm, ttm, lock;
 
+	kc = known_check;
+	known_check = -1;
 	if (ply && (fifty >= 100 || repetition()))
 		return 0;
-	incheck = in_check(side);
+	/* the parent already knows whether this move gave check */
+	incheck = kc >= 0 ? kc : in_check(side);
 	if (incheck)
 		depth++;
 	if (depth <= 0)
@@ -1474,6 +1490,7 @@ int alpha, beta, depth, ply, donull;
 		legal++;
 		gc = in_check(side);
 		if (legal == 1) {
+			known_check = gc;
 			s = -search(-beta, -alpha, depth - 1, ply + 1, 1);
 		} else {
 			/* futility pruning at the frontier */
@@ -1491,11 +1508,16 @@ int alpha, beta, depth, ply, donull;
 				if (pv && red > 1)
 					red = 1;
 			}
+			known_check = gc;
 			s = -search(-alpha - 1, -alpha, depth - 1 - red, ply + 1, 1);
-			if (s > alpha && red && !stopped)
+			if (s > alpha && red && !stopped) {
+				known_check = gc;
 				s = -search(-alpha - 1, -alpha, depth - 1, ply + 1, 1);
-			if (s > alpha && s < beta && !stopped)
+			}
+			if (s > alpha && s < beta && !stopped) {
+				known_check = gc;
 				s = -search(-beta, -alpha, depth - 1, ply + 1, 1);
+			}
 		}
 		unmake();
 		if (stopped)
