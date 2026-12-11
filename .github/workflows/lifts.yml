@@ -1,9 +1,13 @@
 name: lifts
 
 # Lifts and Robots, an original platform puzzler for the C900 hi-res
-# screen, built by Coherent itself:
+# screen, built by Coherent itself. The game's source lives in
+# telperion2025/Commodore_900_Software (own/lifts_and_robots); this repo
+# keeps the in-emulator harness:
+# 0. the source is fetched from the software repo (LIFTS_REF, falling
+#    back to main once that branch is merged and gone),
 # 1. tools/mkcoherent.pas makes a blank Coherent floppy filesystem,
-# 2. tools/lifts/pack.sh packs tools/lifts-src onto it,
+# 2. tools/lifts/pack.sh packs the source onto it,
 # 3. tools/mklifts.pas runs the real Coherent `build` (Vol1 -> hd, then
 #    Vol2 + Vol3), compiles the game with Coherent's own cc, plays a
 #    scripted opening and saves the hi-res screen as PBM,
@@ -16,10 +20,10 @@ on:
   workflow_dispatch:
   push:
     branches: ['claude/lifts-and-robots']
-    paths: ['tools/lifts-src/**', 'tools/lifts/**', 'tools/mklifts.pas',
+    paths: ['tools/lifts/**', 'tools/mklifts.pas',
             'tools/cofs_pack.py', '.github/workflows/lifts.yml']
   pull_request:
-    paths: ['tools/lifts-src/**', 'tools/lifts/**', 'tools/mklifts.pas',
+    paths: ['tools/lifts/**', 'tools/mklifts.pas',
             'tools/cofs_pack.py', '.github/workflows/lifts.yml']
 
 permissions:
@@ -29,6 +33,9 @@ env:
   LOG: ci-run.log
   VOL3: assets/Coherent.0.7.3.Vol3.bin
   VOL3_MD5: 27f66963b11a255d6e75d8947a71fc10
+  LIFTS_REPO: https://github.com/telperion2025/commodore_900_software
+  LIFTS_REF: own/lifts-and-robots
+  LIFTS_SRC: lifts-src/own/lifts_and_robots
 
 jobs:
   lifts:
@@ -42,10 +49,18 @@ jobs:
           { sudo apt-get update; sudo apt-get install -y fp-compiler-3.2.2; fpc -iV; } 2>&1 | tee -a "$LOG"
       - name: Install Pillow (art generator and screenshots)
         run: python3 -m pip install --quiet pillow
+      - name: Fetch the game source from the software repo
+        run: |
+          set -o pipefail
+          {
+            git clone --depth 1 -b "$LIFTS_REF" "$LIFTS_REPO" lifts-src \
+              || { rm -rf lifts-src; git clone --depth 1 "$LIFTS_REPO" lifts-src; }
+            git -C lifts-src log --oneline -1
+          } 2>&1 | tee -a "$LOG"
       - name: Host build of the game (gcc gnu89, catches C slips early)
         run: |
           set -o pipefail
-          sh tools/lifts-src/build_host.sh /tmp/lifts-host 2>&1 | tee -a "$LOG"
+          sh "$LIFTS_SRC/build_host.sh" /tmp/lifts-host 2>&1 | tee -a "$LOG"
       - name: Fetch boot EPROMs (runtime only, pinned MD5, never published)
         timeout-minutes: 10
         run: |
@@ -76,7 +91,7 @@ jobs:
       - name: Pack the source floppy
         run: |
           set -o pipefail
-          bash tools/lifts/pack.sh 2>&1 | tee -a "$LOG"
+          bash tools/lifts/pack.sh "$LIFTS_SRC" 2>&1 | tee -a "$LOG"
       - name: Build and play in Coherent
         timeout-minutes: 150
         run: |

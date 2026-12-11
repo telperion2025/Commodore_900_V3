@@ -43,7 +43,7 @@ program mklifts;
 
 
 uses
-  SysUtils, Classes, C900P.Cpu.K, C900P.Cpu, C900P.Board, C900P.Machine,
+  SysUtils, Classes, TypInfo, C900P.Cpu.K, C900P.Cpu, C900P.Board, C900P.Machine,
   C900P.Cio, C900P.Scc, C900P.Hdc, C900P.Video.Hires;
 
 const
@@ -912,6 +912,48 @@ begin
   end;
 end;
 
+
+{ itrace "STEPS LO HI": per-pc execution counts with mnemonics in LO..HI }
+procedure ITrace(S: TSession; const Spec: string);
+var
+  L: TStringList;
+  N, T: Int64;
+  Lo, Hi, Pc: LongWord;
+  Cnt: array of LongWord;
+  Op: array of Word;
+  I: LongInt;
+begin
+  L := TStringList.Create;
+  L.Delimiter := ' ';
+  L.DelimitedText := Spec;
+  N := StrToInt64(L[0]);
+  Lo := StrToInt('$' + L[1]);
+  Hi := StrToInt('$' + L[2]);
+  L.Free;
+  SetLength(Cnt, Hi - Lo);
+  SetLength(Op, Hi - Lo);
+  T := 0;
+  while T < N do
+  begin
+    Inc(T);
+    Pc := S.Cpu.Pc;
+    if (not S.Cpu.Halt) and (not S.Cpu.SysMode) and (Pc >= Lo) and (Pc < Hi) then
+    begin
+      Inc(Cnt[Pc - Lo]);
+      try
+        Op[Pc - Lo] := S.Cpu.FetchW;
+      except
+      end;
+      S.Cpu.Pc := Pc;
+    end;
+    S.TapStep;
+  end;
+  for I := 0 to High(Cnt) do
+    if Cnt[I] > 0 then
+      WriteLn('  it ', IntToHex(Lo + I, 6), ' ', Cnt[I], ' ',
+        GetEnumName(TypeInfo(TMnem), OpMnem[Op[I]]), ' ', IntToHex(Op[I], 4));
+end;
+
 procedure DumpPbm(S: TSession; const Name: string);
 var
   Fs: TFileStream;
@@ -1016,6 +1058,8 @@ begin
         Profile(S, StrToInt64(Arg))
       else if Cmd = 'cycles' then
         Cycles(S, Arg)
+      else if Cmd = 'itrace' then
+        ITrace(S, Arg)
       else
         Die('script line ' + IntToStr(I + 1) + ': unknown command ' + Cmd);
       if S.Verbose then

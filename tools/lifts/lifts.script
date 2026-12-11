@@ -25,7 +25,7 @@ press d
 run 100000000
 pbm lifts-2-room
 press d
-run 6000000
+run 2500000
 pbm lifts-3-walking
 press x
 run 4000000
