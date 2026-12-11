@@ -802,7 +802,8 @@ end;
 
 { run "coldrelay MODE N" and report steps per frame from the close
   marks; returns the average steps per frame }
-function Bench(S: TSession; const Mode, Label_: string; N: LongInt): Int64;
+function Bench(S: TSession; const Mode, Label_: string; N: LongInt;
+  Size: LongInt = -1): Int64;
 var
   First, I, Frames: LongInt;
   D, Mn, Mx, Sum, Avg, T0, Md, Cyc: Int64;
@@ -819,7 +820,10 @@ begin
     SetLength(S.Hist, 65536);
     S.Profiling := True;
   end;
-  S.TypeLine('coldrelay ' + Mode + ' ' + IntToStr(N));
+  if Size >= 0 then
+    S.TypeLine('coldrelay ' + Mode + ' ' + IntToStr(N) + ' ' + IntToStr(Size))
+  else
+    S.TypeLine('coldrelay ' + Mode + ' ' + IntToStr(N));
   S.WaitFor('# ', 'the ' + Label_ + ' benchmark', 3000000000);
   { marks: start, N frame ends, run end (and possibly closes from
     exit after that) }
@@ -983,7 +987,7 @@ begin
       Frames := StrToInt(ParamStr(I + 1));
   Files := GetEnvironmentVariable('CR_FILES');
   if Files = '' then
-    Files := 'crmain.c crrend.c crplat.c crmap.c crtab.c crblit.s';
+    Files := 'crmain.c crrend.c crplat.c crmap.c crtab.c crworld.c crblit.s';
   if not FileExists(RomLo) then
     Die('boot EPROM (low) not found - run tools/fetch_roms.sh');
   if not FileExists(Vol3) then
@@ -1062,6 +1066,16 @@ begin
   LogView(S, 'bench');
   WriteLn('SUMMARY steps/frame: render=', Ren, ' blit=', Bli,
     ' (dither=', Dit, ' write=', Wri, ') render+blit=', Both);
+  { the smaller view sizes (game keys - and =): full frame and the
+    render alone at each, so the fps per size is measured, not guessed }
+  for I := 1 to 4 do
+  begin
+    Bench(S, 'r', 'render-size' + IntToStr(I), Frames, I);
+    Bench(S, 'b', 'frame-size' + IntToStr(I), Frames, I);
+  end;
+  S.TypeLine('coldrelay b 1 4');
+  S.WaitFor('# ', 'the size-4 frame', 3000000000);
+  LogView(S, 'bench-size4');
 
   WriteLn('[5] play: look through the booth window, climb the stairs, the corridor');
   S.TypeLine('coldrelay');
