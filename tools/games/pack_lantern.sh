@@ -11,6 +11,7 @@ python3 "$src/mkgfx.py" "$src"
 python3 "$src/levels.py" "$src" --check
 cp "$src"/lantern.c "$src"/levels.c "$src"/levels.h "$src"/gfx.c \
    "$src"/gfx.h "$src"/build.sh "$src"/mb.c "$src"/gk.c "$src"/gk.h \
+   "$src"/*.s \
    "$stage/lantern/"
 ls -l "$stage/lantern"
 python3 "$here/../cofs_pack.py" "$blank" "$out" "$stage/lantern" lantern
