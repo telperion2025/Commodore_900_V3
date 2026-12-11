@@ -50,6 +50,14 @@ jobs:
         run: |
           ./build.sh debug
           ./bin/run_all 2>&1 | tee suites.log
+      # Gate: the lores multi-user login (getty on the serial line, Rx
+      # interrupts armed, serial root login) must work on the synthetic
+      # ROM too (synthrom S13). Runs only this suite; the full report
+      # above still includes suites that pin real-ROM bytes.
+      - name: aux-scc suite on the synthetic ROM (gate)
+        run: |
+          ./build.sh debug
+          ./bin/run_all aux-scc
       - name: Build the floppy-image factory
         run: |
           mkdir -p lib/tools
