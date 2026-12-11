@@ -1271,6 +1271,8 @@ begin
   Keys := 'aaaaaaaa';
   for I := 1 to Length(Keys) do
     PressKey(S, Keys[I], 6000000);
+  S.Run(20000000);
+  LogView(S, 'xrun-window');
   PressKey(S, 'q', 2000000);
   S.WaitFor('# ', 'the wall debug run', 200000000);
   S.TypeLine('cp wdbg.txt /f0');
