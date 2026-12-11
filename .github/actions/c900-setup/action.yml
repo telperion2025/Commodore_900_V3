@@ -1,0 +1,96 @@
+# Shared harness setup for every C900 emulator, game and program workflow:
+# installs FPC, puts the selected boot ROM pair into assets/roms/ (the real
+# Commodore EPROMs, fetched at runtime with pinned MD5s and never published,
+# or the clean-room synthetic ROM assembled from source), and optionally
+# fetches the Coherent Vol3 disk. Run every game on both ROMs with a matrix:
+#
+#   strategy:
+#     fail-fast: false
+#     matrix:
+#       rom: [real, synthetic]
+#   steps:
+#     - uses: actions/checkout@v4
+#     - uses: ./.github/actions/c900-setup
+#       with:
+#         rom: ${{ matrix.rom }}
+#         vol3: true
+#
+# From another repository (e.g. Commodore_900_software) check this repo
+# out first and point `path` at it:
+#
+#     - uses: actions/checkout@v4
+#       with: { repository: telperion2025/Commodore_900_V3, path: c900 }
+#     - uses: telperion2025/Commodore_900_V3/.github/actions/c900-setup@main
+#       with: { rom: ${{ matrix.rom }}, path: c900 }
+#
+# Give uploaded artifacts a per-ROM name (e.g. game-${{ matrix.rom }}-...).
+#
+
+name: c900-setup
+description: Install FPC, the selected C900 boot ROM (real or synthetic) and optionally Coherent Vol3
+
+inputs:
+  rom:
+    description: 'Boot ROM: real (Commodore EPROMs) or synthetic (clean-room)'
+    default: real
+  vol3:
+    description: 'Also fetch Coherent 0.7.3 Vol3 into assets/ (pinned MD5)'
+    default: 'false'
+  path:
+    description: 'Where Commodore_900_V3 is checked out, relative to the workspace'
+    default: '.'
+  log:
+    description: 'Log file every step appends to (relative to the workspace)'
+    default: ci-run.log
+  synthrom-ref:
+    description: 'Commodore_900_synthrom ref (default: its default branch)'
+    default: ''
+
+outputs:
+  rom:
+    description: The ROM that was installed (real or synthetic)
+    value: ${{ steps.rom.outputs.rom }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install FPC >= 3.2.2
+      shell: bash
+      env:
+        LOG_FILE: ${{ inputs.log }}
+      run: |
+        set -o pipefail
+        { sudo apt-get update; sudo apt-get install -y fp-compiler-3.2.2; fpc -iV; } 2>&1 | tee -a "$LOG_FILE"
+    - name: Boot ROM (real EPROMs never published, synthetic built from source)
+      id: rom
+      shell: bash
+      env:
+        C900_ROM: ${{ inputs.rom }}
+        SYNTHROM_REF: ${{ inputs.synthrom-ref }}
+        V3: ${{ inputs.path }}
+        LOG_FILE: ${{ inputs.log }}
+      run: |
+        set -o pipefail
+        case "$C900_ROM" in real|synthetic) ;; *) echo "rom must be real or synthetic, got '$C900_ROM'"; exit 2;; esac
+        {
+          echo "=== C900 boot ROM: $C900_ROM ==="
+          timeout 600 bash "$V3/tools/fetch_roms.sh"
+          md5sum "$V3"/assets/roms/*.bin
+        } 2>&1 | tee -a "$LOG_FILE"
+        echo "rom=$C900_ROM" >> "$GITHUB_OUTPUT"
+        echo "## Boot ROM: $C900_ROM" >> "$GITHUB_STEP_SUMMARY"
+    - name: Fetch Coherent Vol3 (pinned MD5, fatal on mismatch)
+      if: inputs.vol3 == 'true'
+      shell: bash
+      env:
+        VOL3_FILE: ${{ inputs.path }}/assets/Coherent.0.7.3.Vol3.bin
+        LOG_FILE: ${{ inputs.log }}
+      run: |
+        set -o pipefail
+        {
+          curl -fsSL --max-time 300 -o "$VOL3_FILE" \
+            "https://bozimmerman.com/anonftp/pub/cbm/firmware/computers/c900/Coherent.0.7.3.Vol3.bin" \
+            || curl -fsSL --max-time 300 -o "$VOL3_FILE" \
+            "http://ftp.zimmers.net/anonftp/pub/cbm/firmware/computers/c900/Coherent.0.7.3.Vol3.bin"
+          echo "27f66963b11a255d6e75d8947a71fc10  $VOL3_FILE" | md5sum -c -
+        } 2>&1 | tee -a "$LOG_FILE"
