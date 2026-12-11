@@ -800,10 +800,14 @@ begin
     DumpScreen(S, 'FAIL-cc');
     Die('cc wump.c produced no l.out (see the cc output above)');
   end;
+  { the game's text comes through stdio as BLOCK writes, which the
+    write(4) tap does not see (it keeps one byte per write call) - the
+    banner wait timed out with wump running [C: CI run 48869584684].
+    Watch the screen instead, as for the ls and wc output above. }
   S.TypeLine('./wump');
-  S.WaitFor('Instructions', 'the wump banner', GAME_TIMEOUT);
+  WaitScreenBudget(S, 'Instructions', 'the wump banner', GAME_TIMEOUT);
   S.TypeLine('n');
-  S.WaitFor('You are in room', 'the cave entry', GAME_TIMEOUT);
+  WaitScreenBudget(S, 'You are in room', 'the cave entry', GAME_TIMEOUT);
   S.TypeLine('q');
   S.WaitFor('# ', 'return to the shell after quitting wump', GAME_TIMEOUT);
   FlushHd(S, OutPath);
