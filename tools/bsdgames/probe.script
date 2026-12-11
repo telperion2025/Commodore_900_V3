@@ -18,8 +18,13 @@ type sh runprobe
 prompt 20000000000
 dump after-runprobe
 type ./vt
-look VTDONE 200000000
-dump vt100
+look VTDONE 300000000
+dump vt-matrix
+run 60000000
+type ./vt2
+look VT2DONE 300000000
+dump vt-screen
+run 60000000
 type ./cur
 look CURDONE 300000000
 run 30000000
