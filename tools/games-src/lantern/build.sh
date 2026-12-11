@@ -6,3 +6,7 @@ echo "cc status $?" >>cc.log
 mv l.out lantern
 ls -l lantern >>cc.log 2>&1
 echo "== done" >>cc.log
+echo "== mb" >>cc.log
+cc -O mb.c >>cc.log 2>&1
+echo "cc status $?" >>cc.log
+mv l.out mb

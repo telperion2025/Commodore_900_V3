@@ -20,21 +20,19 @@ def fn(off):
         if a <= off: r = n
         else: break
     return r
-tot = {}
 log = open(sys.argv[2], errors='replace').read()
-blocks = log.split('CYCTOTAL')
-for line in blocks[-2].splitlines() if len(blocks) > 2 else []:
-    pass
-cur = None
+def show(tot):
+    s = sum(tot.values())
+    for f, c in sorted(tot.items(), key=lambda x: -x[1]):
+        print('  %-16s %12d %5.1f%%' % (f, c, 100.0 * c / s))
+tot = {}
 for line in log.splitlines():
     m = re.match(r'CYCHOT (\w+) (\d+)', line)
     if m:
         f = fn(int(m.group(1), 16))
         tot[f] = tot.get(f, 0) + int(m.group(2))
     elif line.startswith('CYCTOTAL'):
-        print(line)
-        if tot:
-            s = sum(tot.values())
-            for f, c in sorted(tot.items(), key=lambda x: -x[1]):
-                print('  %-16s %12d %5.1f%%' % (f, c, 100.0 * c / s))
+        show(tot)
         tot = {}
+        print(line)
+show(tot)

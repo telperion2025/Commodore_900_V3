@@ -41,9 +41,6 @@ pbm lantern-6-climb
 keys q 60000000
 prompt 200000000
 dump after-quit
-mark lantern: timing (estimated real Z8001 cycles, 100-frame difference)
-cyc ./lantern -b 10
-cyc ./lantern -b 110
 mark lantern: save the floppy with the binary
 type cd /
 prompt

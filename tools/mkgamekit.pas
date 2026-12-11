@@ -39,7 +39,7 @@ program mkgamekit;
 
 
 uses
-  SysUtils, Classes, C900P.Cpu.K, C900P.Cpu, C900P.Board, C900P.Machine,
+  SysUtils, Classes, TypInfo, C900P.Cpu.K, C900P.Cpu, C900P.Board, C900P.Machine,
   C900P.Cio, C900P.Scc, C900P.Hdc, C900P.Video.Hires;
 
 const
@@ -265,6 +265,10 @@ var
   GCyc: Boolean = False;      { cyc command: account every step }
   GCycU, GCycS, GStU, GStS, GStIdle: Int64;
   GHot: array[0..4095] of Int64;   { user cycles per 16-byte pc offset }
+  GPcN: array[0..32767] of LongInt; { user executions per even pc offset }
+  GPcOp: array[0..32767] of Word;
+  GSysN: array[0..32767] of LongInt; { kernel executions per even pc }
+  GSysOp: array[0..32767] of Word;
 
 { Approximate Z8001 cycle cost of the instruction at the pc, from the
   Z8000 CPU technical manual timing tables (segmented mode, no memory
@@ -356,11 +360,15 @@ begin
   if Cpu.SysMode then
   begin
     Inc(GCycS, C1); Inc(GStS);
+    Inc(GSysN[(SavePc and $FFFF) shr 1]);
+    GSysOp[(SavePc and $FFFF) shr 1] := Op1;
   end
   else
   begin
     Inc(GCycU, C1); Inc(GStU);
     Inc(GHot[(SavePc and $FFFF) shr 4], C1);
+    Inc(GPcN[(SavePc and $FFFF) shr 1]);
+    GPcOp[(SavePc and $FFFF) shr 1] := Op1;
   end;
 end;
 
@@ -980,6 +988,8 @@ begin
           (manual timing tables, tools/mzrun.pas on maze/bench) }
         GCycU := 0; GCycS := 0; GStU := 0; GStS := 0; GStIdle := 0;
         FillChar(GHot, SizeOf(GHot), 0);
+        FillChar(GPcN, SizeOf(GPcN), 0);
+        FillChar(GSysN, SizeOf(GSysN), 0);
         GCyc := True;
         S.TypeLine(Arg);
         S.WaitFor('# ', 'cyc ' + Arg, 3000000000);
@@ -989,6 +999,16 @@ begin
         for P := 0 to 4095 do
           if GHot[P] * 200 >= GCycU then   { >= 0.5% of user time }
             WriteLn('CYCHOT ', IntToHex(P * 16, 4), ' ', GHot[P]);
+        for P := 0 to 32767 do
+          if GPcN[P] > 0 then
+            WriteLn('CYCPC ', IntToHex(P * 2, 4), ' ', GPcN[P], ' ',
+              IntToHex(GPcOp[P], 4), ' ', GetEnumName(TypeInfo(TMnem),
+              OpMnem[GPcOp[P]]), ' ', EstCycles(GPcOp[P], 0));
+        for P := 0 to 32767 do
+          if GSysN[P] > 0 then
+            WriteLn('CYCSYS ', IntToHex(P * 2, 4), ' ', GSysN[P], ' ',
+              IntToHex(GSysOp[P], 4), ' ', GetEnumName(TypeInfo(TMnem),
+              OpMnem[GSysOp[P]]), ' ', EstCycles(GSysOp[P], 0));
       end
       else if Cmd = 'keys' then
       begin
