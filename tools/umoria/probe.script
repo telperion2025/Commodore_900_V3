@@ -10,17 +10,23 @@ type cpdir /f0/umsyn /work/um
 prompt 600000000
 type /etc/umount /dev/fd1
 prompt 100000000
-mark umoria probe: umoria sources floppy
-floppy umsrc-fd.img
+mark umoria probe: umoria sources floppy 1
+floppy umsrc1-fd.img
 type /etc/mount /dev/fd1 /f0
 prompt 100000000
-type cpdir /f0/umsrc/src /work/um/src
+type cpdir /f0/umsrc1/src /work/um/src1
 prompt 600000000
-type cpdir /f0/umsrc/inc /work/um/inc
-prompt 100000000
 type /etc/umount /dev/fd1
 prompt 100000000
-type ls /work/um /work/um/inc
+mark umoria probe: umoria sources floppy 2
+floppy umsrc2-fd.img
+type /etc/mount /dev/fd1 /f0
+prompt 100000000
+type cpdir /f0/umsrc2/src /work/um/src2
+prompt 600000000
+type /etc/umount /dev/fd1
+prompt 100000000
+type ls /work/um /work/um/src2
 prompt
 dump after-copy
 type cd /work/um

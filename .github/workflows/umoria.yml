@@ -34,6 +34,12 @@ jobs:
     timeout-minutes: 330
     steps:
       - uses: actions/checkout@v4
+      - name: Check out the Coherent sysroot headers (Commodore_900_software)
+        uses: actions/checkout@v4
+        with:
+          repository: telperion2025/Commodore_900_software
+          ref: claude/bsdgames-coherent
+          path: sw
       - name: Fetch Umoria sources (GPL, pinned tag)
         run: |
           set -o pipefail
@@ -82,9 +88,10 @@ jobs:
         run: |
           set -o pipefail
           {
-            python3 tools/umoria/mkprobe.py umoria-up/source probe
-            python3 tools/cofs_pack.py blank-fd.img umsyn-fd.img probe/umsyn umsyn
-            python3 tools/cofs_pack.py blank-fd.img umsrc-fd.img probe/umsrc umsrc
+            python3 tools/umoria/mkprobe.py umoria-up/source sw/ports/bsdgames-pool/coherent-kit/sysroot/include probe
+            for t in umsyn umsrc1 umsrc2; do
+              python3 tools/cofs_pack.py blank-fd.img $t-fd.img probe/$t $t
+            done
           } 2>&1 | tee -a "$LOG"
       - name: Run the probe inside Coherent
         timeout-minutes: 270
