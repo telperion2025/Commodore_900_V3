@@ -13,7 +13,8 @@ program c900p;
   Interactive (the fast local run): live keyboard -> C900 scan codes ->
   CIO1 (C900P.Keyboard: capitals and shifted symbols as Shift make/break,
   Backspace/DEL as the Delete key $0E, Ctrl-letter via Ctrl), console
-  transcript streamed as it is produced.  Ctrl-D quits.
+  transcript streamed as it is produced.  Ctrl-] quits; Ctrl-D goes to
+  the guest (it is how a Coherent 0.7.3 user logs out).
     c900p --interactive [--config ...] [--rom ...] [--hd ...] [--fd ...]
           [--ram-kb N] [--chunk N] [--cpu-clock MHZ]
 
@@ -56,7 +57,7 @@ begin
   WriteLn('           [--ram-kb N] [--steps N] [--console] [--trace]');
   WriteLn('           [--cpu-clock MHZ]');
   WriteLn('       c900p --interactive [same machine opts] [--chunk N]');
-  WriteLn('  --interactive  live keyboard (Ctrl-D quits), console streams');
+  WriteLn('  --interactive  live keyboard (Ctrl-] quits), console streams');
   Halt(2);
 end;
 
@@ -118,7 +119,8 @@ end;
 
 { Interactive mode: poll the host keyboard, map each character to key
   events (C900P.Keyboard), pace them into the CIO1 keyboard channel,
-  stream new console output.  Ctrl-D (byte $04) quits. }
+  stream new console output.  Ctrl-] (HOST_QUIT_KEY, byte $1D) quits;
+  Ctrl-D is typed into the guest. }
 procedure RunInteractive;
 var
   Kbd: TZ8036CIO;
@@ -136,7 +138,8 @@ begin
     Halt(2);
   end;
   Feeder := TKeyFeeder.Create(Kbd);
-  WriteLn('c900p: interactive mode - Ctrl-D quits');
+  WriteLn('c900p: interactive mode - Ctrl-] quits');
+  WriteLn('c900p: log out of Coherent with Ctrl-D (exit does not end an interactive 0.7.3 shell)');
   Flush(Output);
   LastLen := 0;
   Quit := False;

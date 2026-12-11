@@ -48,8 +48,9 @@ const
     the guest needs: Coherent 0.7.3's interactive sh ignores the exit
     builtin (exit only sets the status; documented in the Coherent 3.1
     manual, exit(1), and visible in the 0.7.3 /bin/sh code for longjmp
-    code 8), so end-of-file, Ctrl-D, is the only way to log out. }
-  HOST_QUIT_KEY = #4;
+    code 8), so end-of-file, Ctrl-D, is the only way to log out. Ctrl-]
+    (the telnet escape) is free: KeyEvents cannot type it. }
+  HOST_QUIT_KEY = #$1D;
 
 type
   TKeyEvent = record

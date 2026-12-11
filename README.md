@@ -38,7 +38,9 @@ boot EPROMs once (`bash tools/fetch_roms.sh`, untracked, MD5-pinned), then:
 
 - Batch (same CLI as the Python oracle's `c900/cli.py`):
   `./bin/c900p --config lores --fd assets/Coherent.0.7.3.Vol1.Low.Res.bin --steps 20000000 --console`
-- Interactive fast run (live keyboard, console streams, Ctrl-D quits):
+- Interactive fast run (live keyboard, console streams, Ctrl-] quits;
+  log out of Coherent with Ctrl-D, since `exit` does not end an
+  interactive 0.7.3 shell, which is real Coherent behaviour):
   `./bin/c900p --interactive --config server --fd assets/Coherent.0.7.3.Vol1.Low.Res.bin`
 - With the clean-room synthetic ROM instead of the EPROMs:
   `./bin/c900p --interactive --rom <synth.img> --config server --fd assets/Coherent.0.7.3.Vol1.Low.Res.bin`
