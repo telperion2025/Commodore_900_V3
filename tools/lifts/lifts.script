@@ -15,29 +15,40 @@ type sh mk
 prompt 30000000000
 dump after-mk
 mark lifts: play
-type ./lifts
-run 400000000
+type ./lifts -d
+run 200000000
 pbm lifts-0-title
 press _
-run 300000000
+run 100000000
 pbm lifts-1-shaft
 press d
-run 400000000
+run 100000000
 pbm lifts-2-room
 press d
-run 150000000
+run 50000000
+pbm lifts-3-walking
+run 50000000
 press x
-run 50000000
-pbm lifts-3-walked
-press w
+run 20000000
+pbm lifts-4-walked
+press a
+run 30000000
+press x
+press e
+run 60000000
+pbm lifts-5-search
+press a
 run 200000000
-pbm lifts-4-lift
+pbm lifts-6-shaft
 press t
-run 50000000
+run 60000000
+pbm lifts-7-terminal
+press t
+run 30000000
 press q
-run 50000000
+run 20000000
 press y
-run 100000000
+run 50000000
 dump after-quit
 type cd /
 prompt

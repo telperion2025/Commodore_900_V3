@@ -715,6 +715,14 @@ begin
       Inc(N);
     until (not S.Kbd.KeyPending) or (N >= CONSUME_STEPS);
     S.Run(SETTLE_STEPS);
+    { and let go, as a real keyboard does }
+    S.Kbd.Release(Char(Code));
+    N := 0;
+    repeat
+      S.TapStep;
+      Inc(N);
+    until (not S.Kbd.KeyPending) or (N >= CONSUME_STEPS);
+    S.Run(SETTLE_STEPS);
   end;
   if S.Verbose then
     WriteLn('  pressed: ', Keys);

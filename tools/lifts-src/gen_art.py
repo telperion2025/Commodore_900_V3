@@ -329,29 +329,32 @@ def juno(frame):
     # torso (overalls bib)
     ty = top + 13
     d.rectangle([hx - 5, ty, hx + 5, ty + 15], outline=W)
+    for yy in range(ty + 8, ty + 11):
+        for xx in range(hx - 4, hx + 5, 2):
+            im.putpixel((xx + (yy & 1), yy), W)
     d.rectangle([hx - 3, ty + 2, hx + 3, ty + 6], outline=W)
     d.line([hx - 5, ty + 11, hx + 5, ty + 11], fill=W)  # belt
     d.rectangle([hx + 3, ty + 12, hx + 5, ty + 14], fill=W)
     # arms
     if frame == 7:
-        d.line([hx - 5, ty + 2, hx - 13, ty - 6], fill=W)
-        d.line([hx + 5, ty + 2, hx + 13, ty - 6], fill=W)
+        d.line([hx - 5, ty + 2, hx - 13, ty - 6], fill=W, width=2)
+        d.line([hx + 5, ty + 2, hx + 13, ty - 6], fill=W, width=2)
     elif frame == 6:
-        d.line([hx + 5, ty + 3, hx + 14, ty + 8], fill=W)
-        d.line([hx - 5, ty + 3, hx + 2, ty + 9], fill=W)
+        d.line([hx + 5, ty + 3, hx + 14, ty + 8], fill=W, width=2)
+        d.line([hx - 5, ty + 3, hx + 2, ty + 9], fill=W, width=2)
     else:
         a = p['arm']
-        d.line([hx + 4, ty + 2, hx + 4 + a // 2, ty + 12], fill=W)
-        d.line([hx - 4, ty + 2, hx - 4 - a // 2, ty + 12], fill=W)
+        d.line([hx + 5, ty + 2, hx + 5 + a // 2, ty + 12], fill=W, width=2)
+        d.line([hx - 5, ty + 2, hx - 5 - a // 2, ty + 12], fill=W, width=2)
     # legs
     hip = ty + 16
     foot = 47
     knee = hip + (foot - hip) // 2
     for fx in (p['lf'], p['rf']):
         kx = hx + fx // 2
-        d.line([hx + (1 if fx > 0 else -1) * 2, hip, kx, knee], fill=W)
-        d.line([kx, knee, hx + fx, foot - 1], fill=W)
-        d.line([hx + fx, foot, hx + fx + 3, foot], fill=W)
+        d.line([hx + (1 if fx > 0 else -1) * 2, hip, kx, knee], fill=W, width=2)
+        d.line([kx, knee, hx + fx, foot - 1], fill=W, width=2)
+        d.line([hx + fx, foot, hx + fx + 4, foot], fill=W, width=2)
     return im
 
 

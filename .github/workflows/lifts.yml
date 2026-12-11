@@ -79,7 +79,7 @@ jobs:
         run: |
           set -o pipefail
           ./bin/mklifts tools/lifts/lifts.script lifts-hd.img --verbose 2>&1 \
-            | grep -v '\[trace\]' | tee -a "$LOG"
+            | grep -a -v '\[trace\]' | tee -a "$LOG"
       - name: Report the build log left on the hard disk
         if: always()
         run: |

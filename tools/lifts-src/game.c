@@ -24,6 +24,7 @@ static int lastmin = -1;
 static int cabin_y, cabin_to;	/* shaft view cabin position (pixels) */
 static int endwin;
 static unsigned rseed;
+static int dbg, lastkey;
 
 /* play.c */
 void	p_enter();
@@ -171,6 +172,12 @@ draw_top()
 	g_text(SCRW - 16 - g_tlen(s, 2), 8, s, 2);
 	g_hline(0, 28, SCRW);
 	g_hline(0, 30, SCRW);
+	if (dbg) {
+		g_num(gframe, 5);
+		g_text(320, 4, g_nbuf, 1);
+		g_num(lastkey, 3);
+		g_text(320, 14, g_nbuf, 1);
+	}
 }
 
 /* station map: 8 shafts, rooms between them, five levels */
@@ -516,16 +523,40 @@ char **argv;
 {
 	int c, quitask;
 
+	if (argc > 1 && argv[1][0] == '-' && argv[1][1] == 'd')
+		dbg = 1;
 	if (pl_init(argc, argv) < 0)
 		return 1;
 	g_init();
 	newgame();
 	setview(V_TITLE);
+#ifdef HOST
+	if (getenv("LRWARP")) {
+		newgame();
+		c = atoi(getenv("LRWARP"));
+		if (getenv("LRBOARDS"))
+			for (quitask = 0; quitask < atoi(getenv("LRBOARDS")); quitask++)
+				boards[quitask] = 1;
+		if (getenv("LRGIVE"))
+			for (quitask = 1; quitask < nitems; quitask++) {
+				ihave[quitask] = 1;
+				nhave++;
+			}
+		if (c < 0)
+			to_shaft(-c - 1, 0);
+		else
+			to_room(c, getenv("LRRIGHT") ? 0 : 1);
+	}
+#endif
 	quitask = 0;
 	for (;;) {
 		c = pl_key();
 		if (c >= 'A' && c <= 'Z')
 			c += 32;
+		if (c > 0)
+			lastkey = c;
+		if (dbg && (gframe & 15) == 0)
+			g_dirty(320, 0, 48, 24);
 		if (quitask && c > 0) {
 			if (c == 'y')
 				break;
