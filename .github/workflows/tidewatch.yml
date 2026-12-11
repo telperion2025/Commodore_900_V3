@@ -2,7 +2,9 @@ name: tidewatch
 
 # TIDEWATCH games-disk factory and play-through gate:
 # 1. tools/mkcoherent.pas builds a blank Coherent filesystem image,
-# 2. tools/inject_wump.py injects the TIDEWATCH sources into it,
+# 2. tools/inject_wump.py injects the TIDEWATCH sources into it (the game
+#    lives in telperion2025/Commodore_900_software, own/tidewatch; this
+#    repo keeps only the factory),
 # 3. tools/mktidewatch.pas runs the real hi-res Coherent `build`,
 #    compiles the game with Coherent's OWN cc, installs it, flushes the
 #    hard disk (tidewatch-sysdisk.img) and plays the game to ending 1,
@@ -16,14 +18,18 @@ on:
   workflow_dispatch:
   push:
     branches: [main, 'claude/tidewatch']
-    paths: ['tools/mktidewatch.pas', 'tools/tidewatch-src/**',
-            '.github/workflows/tidewatch.yml']
+    paths: ['tools/mktidewatch.pas', '.github/workflows/tidewatch.yml']
 
 permissions:
   contents: read
 
 env:
   LOG: ci-run.log
+  # The game's source. Switch to main once the software repo's TIDEWATCH
+  # branch is merged.
+  SOFTWARE_REPO: telperion2025/Commodore_900_software
+  SOFTWARE_REF: claude/tidewatch
+  GAME: sw/own/tidewatch
   VOL3: assets/Coherent.0.7.3.Vol3.bin
   VOL3_MD5: 27f66963b11a255d6e75d8947a71fc10   # pinned from run 48598722314
 
@@ -33,6 +39,12 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+      - name: Check out the game source (Commodore_900_software)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.SOFTWARE_REPO }}
+          ref: ${{ env.SOFTWARE_REF }}
+          path: sw
       - name: Install FPC >= 3.2.2
         run: |
           set -o pipefail
@@ -56,9 +68,9 @@ jobs:
       - name: Host gate (gcc K&R pedantic build of the game)
         run: |
           set -o pipefail
-          cd tools/tidewatch-src
-          python3 mkdat.py tidewatch.txt tidewatch.dat 2>&1 | tee -a "../../$LOG"
-          gcc -std=gnu89 -DHOST -w -o /tmp/twhost tw.c term.c gfx.c schem.c scope.c twfont.c 2>&1 | tee -a "../../$LOG"
+          cd "$GAME"
+          python3 mkdat.py tidewatch.txt tidewatch.dat 2>&1 | tee -a "$GITHUB_WORKSPACE/$LOG"
+          gcc -std=gnu89 -DHOST -w -o /tmp/twhost tw.c term.c gfx.c schem.c scope.c twfont.c 2>&1 | tee -a "$GITHUB_WORKSPACE/$LOG"
       - name: Build the tools
         run: |
           set -o pipefail
@@ -76,7 +88,7 @@ jobs:
       - name: Inject the TIDEWATCH sources (offline fs surgery)
         run: |
           set -o pipefail
-          d=tools/tidewatch-src
+          d="$GAME"
           python3 tools/inject_wump.py coherent-fd.img tidewatch-src.img \
             $d/tw.h $d/tw.c $d/term.c $d/gfx.c $d/schem.c $d/scope.c \
             $d/twfont.c $d/tidewatch.dat $d/alarmt.c 2>&1 | tee -a "$LOG"

@@ -2,6 +2,7 @@
 program mktidewatch;
 
 { TIDEWATCH games-disk factory and play-through gate.
+  Game source: telperion2025/Commodore_900_software, own/tidewatch.
   Derived from tools/mkgemmouse.pas (branch gem/serial-mouse), which
   derives from tools/mksysdisk.pas: the same session/typing machinery
   and the same real Coherent `build` of a HI-RES dev system. After the
