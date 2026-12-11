@@ -341,8 +341,11 @@ void schem_run()
 		if (k == 'q' || k == 'Q' || k == 27 || k == '\r')
 			return;
 		if (k >= '1' && k <= '8') {
+			spend(15);
 			toggle(k - '1');
 			redraw();
+			if (st.elapsed + st.penalty >= HW_SECS - START_SECS)
+				return;
 		}
 	}
 }

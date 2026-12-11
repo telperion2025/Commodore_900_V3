@@ -300,16 +300,19 @@ int flags;
 				g |= g >> 1;
 			if ((flags & T_UL) && gr == 14)
 				g = 0xFF;
-			if (flags & T_INV)
-				g = ~g;
 			p = &band[r * FB_PITCH];
 			bx = x >> 3;
 			sh = x & 7;
 			if (sh == 0) {
 				if (flags & T_INV)
-					p[bx] = g;
+					p[bx] = ~g;
 				else
 					p[bx] |= g;
+			} else if (flags & T_INV) {
+				/* on a filled background: cut the glyph out */
+				p[bx] &= ~(g >> sh);
+				if (bx + 1 < FB_PITCH)
+					p[bx + 1] &= ~((g << (8 - sh)) & 0xFF);
 			} else {
 				p[bx] |= g >> sh;
 				if (bx + 1 < FB_PITCH)

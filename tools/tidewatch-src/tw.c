@@ -201,9 +201,20 @@ long now()
 	return t;
 }
 
+/*
+ * The station clock is turn-based: every command, relay throw and
+ * oscillator nudge costs station seconds.  (The emulated C900 runs
+ * faster than a real one and has no wall-clock pacing, and signal
+ * delivery crashes in-emulator, so wall time would be meaningless.)
+ */
+void spend(secs)
+int secs;
+{
+	st.elapsed += secs;
+}
+
 void tick()
 {
-	st.elapsed = base + (now() - t0);
 }
 
 /* "03:14:27" for game seconds g since midnight */
@@ -305,7 +316,7 @@ int getkey()
 			continue;
 		}
 		if (n == '~') {         /* host only: jump the clock 1 min */
-			hostskew += 60;
+			st.elapsed += 60;
 			return K_TICK;
 		}
 		if (n == '\n')
@@ -656,6 +667,7 @@ static void v_readfile()
 		return;
 	}
 	st.readmask |= 1 << i;
+	spend(25);
 	if (i == 10) {
 		if (st.decoded)
 			show7(7);
@@ -723,6 +735,7 @@ static void v_decodefile()
 		return;
 	}
 	n = s_atoi(w[nw - 1]) % 26;
+	spend(25);
 	show7(n);
 	if (n == 7) {
 		if (!st.decoded) {
@@ -789,6 +802,7 @@ static void v_dumpmem()
 		tline("00 HEADER  01-09 PROGRAM  0A TABLES  0B-0F WORK  10-1E LOG RING  1F SPARE");
 		return;
 	}
+	spend(10);
 	for (r = 0; r < 16; r++) {
 		t[0] = 0;
 		s_hex(t, pg, 2);
@@ -912,6 +926,7 @@ static void command()
 	split();
 	if (nw == 0)
 		return;
+	spend(20);
 	if (s_eq(w[0], "PETREL") || s_eq(w[1], "PETREL")) {
 		if (st.keeper)
 			tline("YES, JORY. I KNOW.");
@@ -1063,6 +1078,7 @@ static void play()
 			if (quitting)
 				break;
 			markdirty(8, 39);
+			markdirty(720, 799);
 			if (checkend())
 				break;
 			prompt();

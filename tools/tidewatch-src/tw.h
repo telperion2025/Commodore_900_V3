@@ -111,6 +111,8 @@ void s_cat();
 void s_num();
 void s_up();
 int s_atoi();
+void spend();
+void tick();
 
 /* schem.c */
 void schem_run();

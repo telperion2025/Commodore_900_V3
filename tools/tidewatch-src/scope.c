@@ -128,6 +128,8 @@ void scope_run()
 		}
 		ch = 0;
 		smsg[0] = 0;
+		spend(5);
+		markdirty(8, 39);
 		switch (k) {
 		case ',': case '<': case 'z': case 'Z':
 			if (st.freq > 1) st.freq--;
@@ -156,6 +158,8 @@ void scope_run()
 		case 'q': case 'Q': case 27:
 			return;
 		}
+		if (st.elapsed + st.penalty >= HW_SECS - START_SECS)
+			return;
 		if (ch) {
 			trace(yown, st.freq, st.phase, AMP);
 			markdirty(SY0 - 4, 760);
