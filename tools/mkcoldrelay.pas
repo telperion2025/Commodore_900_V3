@@ -62,6 +62,7 @@ type
     KernelSteps: Int64;        { steps in system mode while profiling }
     CHist: array of Int64;     { estimated user cycles by 16-byte pc bucket }
     KernelCyc: Int64;          { estimated kernel cycles while profiling }
+    CycArm: LongInt;           { zero the cycle profile at this mark (skip start-up) }
     MulDiv: array[0..3] of Int64;  { MULTL MULT DIVL DIV executed }
     Cyc: Int64;                    { estimated cycles while profiling }
     MarkCyc: array of Int64;       { Cyc at each close mark }
@@ -378,6 +379,11 @@ begin
     MarkFd[High(MarkFd)] := Cpu.Rw(7);
     SetLength(MarkCyc, Length(MarkCyc) + 1);
     MarkCyc[High(MarkCyc)] := Cyc;
+    if (CycArm > 0) and (Length(Marks) = CycArm) and (Length(CHist) > 0) then
+    begin
+      FillChar(CHist[0], Length(CHist) * SizeOf(Int64), 0);
+      KernelCyc := 0;
+    end;
   end;
   Inc(Steps);
   if Profiling then
@@ -1216,9 +1222,11 @@ begin
   Dit := Bench(S, 'd', 'dither', Frames);
   Wri := Bench(S, 'k', 'write', Frames);
   StartCycles(S);
+  S.CycArm := Length(S.Marks) + 1;     { the run's start mark }
   Both := Bench(S, 'b', 'frame', Frames);
   DumpCycles(S, 'frame', Frames);
   SetLength(S.CHist, 0);
+  S.CycArm := 0;
   DumpPbm(S, 'coldrelay-bench.pbm');
   LogView(S, 'bench');
   WriteLn('SUMMARY steps/frame: render=', Ren, ' blit=', Bli,
@@ -1228,7 +1236,18 @@ begin
   for I := 1 to 4 do
   begin
     Bench(S, 'r', 'render-size' + IntToStr(I), Frames, I);
+    if I = 4 then
+    begin
+      StartCycles(S);
+      S.CycArm := Length(S.Marks) + 1;
+    end;
     Bench(S, 'b', 'frame-size' + IntToStr(I), Frames, I);
+    if I = 4 then
+    begin
+      DumpCycles(S, 'frame-size4', Frames);
+      SetLength(S.CHist, 0);
+      S.CycArm := 0;
+    end;
   end;
   S.TypeLine('coldrelay b 1 4');
   S.WaitFor('# ', 'the size-4 frame', 3000000000);
