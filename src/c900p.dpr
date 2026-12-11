@@ -13,7 +13,8 @@ program c900p;
   Interactive (the fast local run): live keyboard -> C900 scan codes ->
   CIO1 (C900P.Keyboard: capitals and shifted symbols as Shift make/break,
   Backspace/DEL as the Delete key $0E, Ctrl-letter via Ctrl), console
-  transcript streamed as it is produced.  Ctrl-D quits.
+  transcript streamed as it is produced.  Ctrl-] quits; Ctrl-D goes to
+  the guest (it is how a Coherent 0.7.3 user logs out).
     c900p --interactive [--config ...] [--rom ...] [--hd ...] [--fd ...]
           [--ram-kb N] [--chunk N] [--cpu-clock MHZ]
 
@@ -77,7 +78,7 @@ begin
   WriteLn('           [--input auto|scc|kbd] [--swap PATH]...');
   WriteLn('  --swap         extra floppy images; Ctrl-F in interactive mode');
   WriteLn('                 cycles the floppy medium through them');
-  WriteLn('  --interactive  live input (Ctrl-D quits), console streams');
+  WriteLn('  --interactive  live input (Ctrl-] quits), console streams');
   WriteLn('  --input        auto = scc on server config, kbd on lores/hires');
   Halt(2);
 end;
@@ -258,7 +259,8 @@ end;
 
 { Interactive mode: poll the host keyboard, map each character to key
   events (C900P.Keyboard), pace them into the CIO1 keyboard channel,
-  stream new console output.  Ctrl-D (byte $04) quits. }
+  stream new console output.  Ctrl-] (HOST_QUIT_KEY, byte $1D) quits;
+  Ctrl-D is typed into the guest. }
 procedure RunInteractive;
 var
   Kbd: TZ8036CIO;
@@ -350,7 +352,7 @@ begin
   {$IFDEF HAS_SDL}
   { hires: also show the real framebuffer in a window; its keys go to the
     same input path as the terminal's.  The terminal keeps the decoded
-    text view and Ctrl-D. }
+    text view and the Ctrl-] quit key. }
   SdlWin := nil;
   if (Vid <> nil) and (Vid is THiResConsole) then
     SdlWin := TSdlWindow.Create(1024, 800, 'Commodore 900 - hi-res monitor');
@@ -359,7 +361,8 @@ begin
     EnterVideoScreen
   else
   begin
-    WriteLn('c900p: interactive mode (--input ', Mode, ') - Ctrl-D quits');
+    WriteLn('c900p: interactive mode (--input ', Mode, ') - Ctrl-] quits');
+    WriteLn('c900p: log out of Coherent with Ctrl-D (exit does not end an interactive 0.7.3 shell)');
     Flush(Output);
   end;
   LastLen := 0;
@@ -369,7 +372,7 @@ begin
     while KeyPressed do
     begin
       Ch := ReadKey;
-      if Ch = #4 then
+      if IsHostQuitKey(Ch) then
         Quit := True
       else if Ch = #6 then
         SwapFloppy

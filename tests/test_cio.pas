@@ -6,7 +6,7 @@ unit test_cio;
   interrupt model, CIO2 placement around the MMU SIO port-lows, Tier-3
   SCC register law, machine wiring, keyboard latch vs IP-clear and
   single-shot CT3 edges, key release (break) and the host keymap
-  (C900P.Keyboard). 74 checks + 1 ROM-gated skip fresh-clone (78 with
+  (C900P.Keyboard). 77 checks + 1 ROM-gated skip fresh-clone (81 with
   ROMs).
 }
 
@@ -157,6 +157,15 @@ begin
   Ok := KeyEvents(#3, Ev);
   Check('Ctrl-C types as Ctrl make, c key, Ctrl break',
     Ok and Is3(Ev, SC_CTRL, $2E), '');
+  { Ctrl-D is how a Coherent 0.7.3 user logs out (its interactive sh
+    ignores exit), so it must reach the guest, not quit the host. }
+  Ok := KeyEvents(#4, Ev);
+  Check('Ctrl-D types as Ctrl make, d key, Ctrl break',
+    Ok and Is3(Ev, SC_CTRL, $20), '');
+  Check('Ctrl-D is not the interactive-mode quit key',
+    not IsHostQuitKey(#4), '');
+  Check('Ctrl-] (0x1D) is the interactive-mode quit key',
+    IsHostQuitKey(#$1D), '');
   Raised := False;
   try
     TextEvents(#163);
