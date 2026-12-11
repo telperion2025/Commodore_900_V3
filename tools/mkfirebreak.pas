@@ -20,6 +20,7 @@ uses
   C900P.Cio, C900P.Scc, C900P.Hdc, C900P.Video.Hires;
 
 const
+  DEMO_FRAMES = 100;
   KERNEL_PARK_PC = $300FC2;      { kernel idle HALT (logical) [C] }
   PARK_STABLE    = 300000;       { pc samples unchanged -> parked [C] }
   MIN_BOOT_STEPS = 3000000;      { ignore parks before this [C] }
@@ -305,9 +306,13 @@ begin
 end;
 
 procedure TSession.TypeLine(const S: string);
+const
+  SHIFTED   = '><|_&":!?()';
+  SHIFTBASE = '.,\-7'';1/90';
 var
   I, Code, N: LongInt;
-  Ch: Char;
+  Ch, Base: Char;
+  Shift: Boolean;
 begin
   { one shell line the way the kernel kb driver takes it; the final
     key is Enter (#13 -> scan 0x1C). Everything the console tap holds
@@ -320,14 +325,26 @@ begin
       Ch := S[I]
     else
       Ch := #13;
+    Shift := False;
+    Base := Ch;
     if Ch in ['A'..'Z'] then
     begin
-      { capitals: left Shift make, the key, Shift break }
+      Shift := True;
+      Base := Chr(Ord(Ch) + 32);
+    end
+    else if Pos(Ch, SHIFTED) > 0 then
+    begin
+      Shift := True;
+      Base := SHIFTBASE[Pos(Ch, SHIFTED)];
+    end;
+    if Shift then
+    begin
+      { shifted keys: left Shift make, the base key, Shift break }
       Kbd.Press(Char($2A));
       N := 0;
       repeat TapStep; Inc(N); until (not Kbd.KeyPending) or (N >= CONSUME_STEPS);
       Run(SETTLE_STEPS);
-      Kbd.Press(Char(ScanCode(Chr(Ord(Ch) + 32))));
+      Kbd.Press(Char(ScanCode(Base)));
       N := 0;
       repeat TapStep; Inc(N); until (not Kbd.KeyPending) or (N >= CONSUME_STEPS);
       Run(SETTLE_STEPS);
@@ -775,6 +792,82 @@ begin
     A - (B - A) div 10, ')');
 end;
 
+procedure ProfDemo(S: TSession);
+var
+  Hist: array[0..4095] of LongWord;
+  KHist: array[0..4095] of LongWord;
+  Total, Sys, M, N, Best: Int64;
+  I, J, K: LongInt;
+  Done: Boolean;
+begin
+  FillChar(Hist, SizeOf(Hist), 0);
+  FillChar(KHist, SizeOf(KHist), 0);
+  Total := 0;
+  Sys := 0;
+  M := S.Cpu.StepCount;
+  S.TypeLine('firebreak -d ' + IntToStr(DEMO_FRAMES));
+  N := 0;
+  Done := False;
+  while (not Done) and (N < 4000000000) do
+  begin
+    for I := 1 to 1000000 do
+    begin
+      S.TapStep;
+      if (I mod 53) = 0 then
+      begin
+        Inc(Total);
+        if S.Cpu.SysMode then
+        begin
+          Inc(Sys);
+          Inc(KHist[(S.Cpu.Pc shr 4) and 4095]);
+        end
+        else
+          Inc(Hist[(S.Cpu.Pc shr 4) and 4095]);
+      end;
+    end;
+    Inc(N, 1000000);
+    if Pos('firebreak demo frames=', THiResConsole(S.Board.Video).KernelText) > 0 then
+      Done := True;
+  end;
+  if not Done then
+    Die('the demo never reported');
+  N := S.Cpu.StepCount - M;
+  WriteLn('  demo: ', DEMO_FRAMES, ' frames in ', N, ' steps = ',
+    N div DEMO_FRAMES, ' steps/frame (', (7000000 * DEMO_FRAMES) div N,
+    ' fps at 7M steps/s)');
+  WriteLn('  PROFILE samples=', Total, ' system=', (Sys * 100) div Total, '%');
+  for K := 1 to 30 do
+  begin
+    Best := 0;
+    J := -1;
+    for I := 0 to 4095 do
+      if Hist[I] > Best then
+      begin
+        Best := Hist[I];
+        J := I;
+      end;
+    if J < 0 then
+      Break;
+    WriteLn('  PROFILE user pc=', IntToHex(J * 16, 4), ' ', (Best * 1000) div Total, ' permille');
+    Hist[J] := 0;
+  end;
+  for K := 1 to 15 do
+  begin
+    Best := 0;
+    J := -1;
+    for I := 0 to 4095 do
+      if KHist[I] > Best then
+      begin
+        Best := KHist[I];
+        J := I;
+      end;
+    if J < 0 then
+      Break;
+    WriteLn('  PROFILE kernel pc=..', IntToHex(J * 16, 4), ' ', (Best * 1000) div Total, ' permille');
+    KHist[J] := 0;
+  end;
+end;
+
 procedure KeyCode(S: TSession; Code: Integer);
 var
   N: LongInt;
@@ -792,9 +885,6 @@ procedure Key(S: TSession; Ch: Char);
 begin
   KeyCode(S, ScanCode(Ch));
 end;
-
-const
-  DEMO_FRAMES = 100;
 
 var
   SrcPath, OutPath, RomLo, RomHi, Vol1, Vol2, Vol3: string;
@@ -889,24 +979,21 @@ begin
   S.TypeLine('/etc/umount /dev/fd1');
   S.WaitFor('# ', 'umount', 200000000);
 
-  WriteLn('[4a] profile (cost of N=11 minus N=1, per op)');
-  Prof(S, 'b', 'blit (double + write)');
-  Prof(S, 'c', 'double only');
-  Prof(S, 'w', 'write only (whole playfield)');
-  Prof(S, 't', 'tile render');
-  WriteLn('[4] benchmark: firebreak -d ', DEMO_FRAMES);
-  Mark := S.Cpu.StepCount;
-  S.TypeLine('firebreak -d ' + IntToStr(DEMO_FRAMES));
-  S.Run(60000000);
-  DumpPbm(S, 'firebreak-0-demo.pbm');
-  AsciiShot(S, 'demo after 60M steps');
-  WaitScreenBudget(S, 'firebreak demo frames=', 'the demo report',
-    4000000000);
-  N := S.Cpu.StepCount - Mark;
+  WriteLn('[4] benchmark + PC-sampling profile: firebreak -d ', DEMO_FRAMES);
+  ProfDemo(S);
   DumpScreen(S, 'D-demo');
-  WriteLn('  demo: ', DEMO_FRAMES, ' frames in ', N, ' steps = ',
-    N div DEMO_FRAMES, ' steps/frame (', (7000000 * DEMO_FRAMES) div N,
-    ' fps at 7M steps/s)');
+  S.TypeLine('nm /bin/firebreak >/tmp/nm.txt');
+  S.WaitFor('# ', 'nm', 400000000);
+  S.TypeLine('wc /tmp/nm.txt');
+  S.WaitFor('# ', 'wc nm', 200000000);
+  DumpScreen(S, 'N-wc');
+  for I := 0 to 7 do
+  begin
+    S.TypeLine('sed -n ' + IntToStr(I * 44 + 1) + ',' + IntToStr(I * 44 + 44) +
+      'p /tmp/nm.txt');
+    S.WaitFor('# ', 'nm page', 200000000);
+    DumpScreen(S, 'N-' + IntToStr(I));
+  end;
 
   WriteLn('[5] play from the shell with keys');
   S.TypeLine('firebreak');
