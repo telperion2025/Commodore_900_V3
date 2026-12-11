@@ -21,6 +21,7 @@ program mkgames;
     key TEXT              type TEXT + Enter WITHOUT resetting prompt state
     prompt [BUDGET]       wait for a fresh '# ' (budget in steps)
     screen NEEDLE BUDGET  run until NEEDLE is on the decoded screen
+    look NEEDLE BUDGET    the same, but carry on if it never appears
     run STEPS             run a fixed number of steps
     dump TAG              print the decoded screen
     flush PATH            write the hd medium to PATH
@@ -724,6 +725,22 @@ begin
   end;
 end;
 
+function LookScreen(S: TSession; const Needle: string; Budget: Int64): Boolean;
+var
+  N: Int64;
+begin
+  { like WaitScreenBudget, but a miss is reported, not fatal }
+  N := 0;
+  while N < Budget do
+  begin
+    S.Run(1000000);
+    Inc(N, 1000000);
+    if Pos(Needle, THiResConsole(S.Board.Video).KernelText) > 0 then
+      Exit(True);
+  end;
+  Result := False;
+end;
+
 procedure SaveScreen(S: TSession; const Tag: string);
 var
   F: TextFile;
@@ -775,7 +792,7 @@ begin
           Budget := StrToInt64(Arg);
         S.WaitFor('# ', 'line ' + IntToStr(I + 1) + ' prompt', Budget);
       end
-      else if Cmd = 'screen' then
+      else if (Cmd = 'screen') or (Cmd = 'look') then
       begin
         P := Length(Arg);
         while (P > 0) and (Arg[P] <> ' ') do
@@ -784,8 +801,12 @@ begin
           Die('script line ' + IntToStr(I + 1) + ': screen NEEDLE BUDGET');
         Needle := Copy(Arg, 1, P - 1);
         Budget := StrToInt64(Copy(Arg, P + 1, Length(Arg)));
-        WaitScreenBudget(S, Needle, 'line ' + IntToStr(I + 1) + ' screen ''' +
-          Needle + '''', Budget);
+        if Cmd = 'screen' then
+          WaitScreenBudget(S, Needle, 'line ' + IntToStr(I + 1) + ' screen ''' +
+            Needle + '''', Budget)
+        else if not LookScreen(S, Needle, Budget) then
+          WriteLn('  [look] line ', I + 1, ': ''', Needle, ''' not seen in ',
+            Budget, ' steps (continuing)');
       end
       else if Cmd = 'run' then
         S.Run(StrToInt64(Arg))

@@ -8,7 +8,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 pool="$sw/ports/bsdgames-pool/coherent-kit"
 case "$session" in
   probe)
-    python3 "$here/../cofs_pack.py" blank-fd.img probe-fd.img "$pool/probe" probe
+    python3 "$here/../cofs_pack.py" blank-fd.img probe-fd.img "$pool" kit
     ;;
   *)
     # one floppy per line of tools/bsdgames/SESSION.disks: IMG DIR NAME

@@ -6,20 +6,24 @@ type /etc/mount /dev/fd1 /f0
 prompt 100000000
 type mkdir /work
 prompt
-type cpdir /f0/probe /work/probe
+type cpdir /f0/kit /work/kit
 prompt 400000000
-type ls /work/probe
+type ls /work/kit /work/kit/lib
 prompt
 dump after-cpdir
-type cd /work/probe
+type cd /work/kit/probe
 prompt
 mark probe: runprobe
 type sh runprobe
 prompt 20000000000
 dump after-runprobe
 type ./vt
-screen VTDONE 200000000
+look VTDONE 200000000
 dump vt100
+type ./cur
+look CURDONE 300000000
+run 30000000
+dump curses
 type cd /
 prompt
 type sync
