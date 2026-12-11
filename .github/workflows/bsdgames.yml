@@ -32,13 +32,18 @@ env:
   LOG: ci-run.log
   VOL3: assets/Coherent.0.7.3.Vol3.bin
   VOL3_MD5: 27f66963b11a255d6e75d8947a71fc10
-  SESSION: ${{ inputs.session || 'probe' }}
   SOFTWARE_REF: ${{ inputs.software_ref || 'claude/bsdgames-coherent' }}
 
 jobs:
   games:
     runs-on: ubuntu-latest
     timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        session: ${{ fromJSON(inputs.session && format('["{0}"]', inputs.session) || '["probe","games"]') }}
+    env:
+      SESSION: ${{ matrix.session }}
     steps:
       - uses: actions/checkout@v4
       - name: Check out the ports (Commodore_900_software)
@@ -93,7 +98,7 @@ jobs:
         run: |
           echo "::notice title=session log tail::$(grep -a -v '\[trace\]' "$LOG" | grep -a -v '^ *$' | tail -n 40 | cut -c1-200 | sed 's/ *$//; s/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}')"
           python3 tools/games_report.py games-hd.img --annotate --screens screens.txt \
-            --extract hdfiles '*/probe.log' '*/bsdgames/*.log' '*/bsdgames/*/build.log' 2>&1 | tee -a "$LOG"
+            --extract hdfiles '*/probe.log' '*/bsdgames/*.log' '*/bsdgames/*/build.log' '*/bsdgames/*/smoke.log' 2>&1 | tee -a "$LOG"
       - name: Prepare outputs
         if: always()
         run: |
