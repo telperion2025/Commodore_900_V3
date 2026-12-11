@@ -4,8 +4,8 @@
  * The old-fashioned way: a user process opens the tty the mouse is
  * plugged into, puts it in raw mode, decodes Mouse Systems 5-byte
  * packets (Genius-style 3-button mouse, 1200 baud 8N1) and draws an
- * XOR arrow straight into the hi-res bitmap through /dev/mem
- * (physical 0x3E0000, 1024x800, 128 bytes per scanline).
+ * XOR arrow straight into the hi-res bitmap (1024x800, 128 bytes
+ * per scanline), which the kernel maps into user space.
  *
  * This is the input half of the GEM VDI server; for now it runs
  * standalone:  gemmouse /dev/tty52 NPACKETS
@@ -16,7 +16,6 @@
 #include <stdio.h>
 #include <sgtty.h>
 
-#define FB_BASE 0x3E0000L
 #define FB_W    1024
 #define FB_H    800
 #define FB_PITCH 128
@@ -25,7 +24,6 @@ int open();
 int read();
 int write();
 int close();
-long lseek();
 void exit();
 int atoi();
 
@@ -35,16 +33,26 @@ static unsigned arrow[16] = {
 	0xFF80, 0xFC00, 0xEC00, 0xC600, 0x8600, 0x0300, 0x0300, 0x0000
 };
 
-int memfd;
+/*
+ * The kernel maps the bitmap into every process as segments 0x3A
+ * (rows 0-511) and 0x3B (rows 512-799), 128 bytes per row (BMS in
+ * /usr/include/machine.h), so the arrow is drawn with plain stores.
+ */
+char *fbrow(row)
+int row;
+{
+	if (row < 512)
+		return (char *)0x3A000000L + row * FB_PITCH;
+	return (char *)0x3B000000L + (row - 512) * FB_PITCH;
+}
 
 /* XOR the arrow at (x,y); calling twice restores the screen */
 xorarrow(x, y)
 int x, y;
 {
 	int r, row, sh, col;
-	long off;
 	long bits;
-	char buf[3];
+	char *p;
 
 	col = x >> 3;
 	sh = x & 7;
@@ -53,17 +61,12 @@ int x, y;
 		if (row >= FB_H)
 			break;
 		bits = ((long)arrow[r]) << (8 - sh);
-		off = FB_BASE + (long)row * FB_PITCH + col;
-		lseek(memfd, off, 0);
-		if (read(memfd, buf, 3) != 3)
-			return;
-		buf[0] ^= (bits >> 16) & 0xFF;
+		p = fbrow(row) + col;
+		p[0] ^= (bits >> 16) & 0xFF;
 		if (col + 1 < FB_PITCH)
-			buf[1] ^= (bits >> 8) & 0xFF;
+			p[1] ^= (bits >> 8) & 0xFF;
 		if (col + 2 < FB_PITCH)
-			buf[2] ^= bits & 0xFF;
-		lseek(memfd, off, 0);
-		write(memfd, buf, 3);
+			p[2] ^= bits & 0xFF;
 	}
 }
 
@@ -90,11 +93,6 @@ char *argv[];
 	tty = open(argv[1], 2);
 	if (tty < 0) {
 		printf("gemmouse: cannot open %s\n", argv[1]);
-		exit(1);
-	}
-	memfd = open("/dev/mem", 2);
-	if (memfd < 0) {
-		printf("gemmouse: cannot open /dev/mem\n");
 		exit(1);
 	}
 	gtty(tty, &sg);
