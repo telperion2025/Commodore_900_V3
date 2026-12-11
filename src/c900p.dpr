@@ -145,7 +145,7 @@ begin
     while KeyPressed do
     begin
       Ch := ReadKey;
-      if Ch = #4 then
+      if IsHostQuitKey(Ch) then
         Quit := True
       else if Ch = #0 then
         ReadKey   { Crt extended key (arrows, F-keys): not mapped [TBD] }

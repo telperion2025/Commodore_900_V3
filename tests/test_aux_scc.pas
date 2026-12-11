@@ -6,7 +6,7 @@ unit test_aux_scc;
   (blocks containing the MMU SIO port-lows attached AROUND them), bus
   routing, VI chain polling every SCC in attach order, WR0 pointer and
   status-vector encoding edges. 42 checks + 2 ROM-gated skips
-  fresh-clone (64 with assets).
+  fresh-clone (66 with assets).
 }
 
 interface
@@ -253,6 +253,59 @@ begin
   C.Free;
 end;
 
+function CountLogins(const S: string): Integer;
+var
+  P: Integer;
+begin
+  Result := 0;
+  P := Pos('Coherent login: ', S);
+  while P > 0 do
+  begin
+    Inc(Result);
+    P := Pos('Coherent login: ', S, P + 1);
+  end;
+end;
+
+{ Type S on the serial line, one character per Rx interrupt. }
+procedure SendLine(B: TBoard; Scc: TSccConsole; const S: string);
+var
+  Ch: Char;
+  N: LongWord;
+begin
+  for Ch in S do
+  begin
+    Scc.Send(Ch);
+    N := 0;
+    while Scc.Ch[CH_B].RxAvail and (N < 2000000) do
+    begin
+      Inc(N);
+      B.Step;
+    end;
+  end;
+end;
+
+{ Step until the output past Mark ends with Tail (checked every 1000
+  steps). }
+function RunUntilTail(B: TBoard; Scc: TSccConsole; Mark: Integer;
+  const Tail: string; Cap: LongWord): Boolean;
+var
+  I: LongWord;
+  T: string;
+begin
+  Result := False;
+  for I := 1 to Cap do
+  begin
+    B.Step;
+    if (I mod 1000) = 0 then
+    begin
+      T := Scc.Text;
+      if Length(T) >= Mark + Length(Tail) then
+        if Copy(T, Length(T) - Length(Tail) + 1, Length(Tail)) = Tail then
+          Exit(True);
+    end;
+  end;
+end;
+
 procedure TestTerminalLoginGate;
 var
   C: TCore;
@@ -262,6 +315,7 @@ var
   N, Last, Same: LongWord;
   Prompt, Consumed, Logged: Boolean;
   Text, Banner: string;
+  Logins, Mark: Integer;
   Ch: Char;
   Aux: TSccConsole;
 begin
@@ -355,6 +409,39 @@ begin
   Check('login -> shell chain: shell prompt on the serial line',
     Logged and (Copy(Text, Length(Text), 1) = '#'),
     Copy(Text, Length(Text) - 39, 40));
+
+  { Logging out. Coherent 0.7.3's interactive sh ignores the exit
+    builtin: the manual says exit "does not terminate" an interactive
+    shell [S: Coherent 3.1 manual, exit], and the 0.7.3 /bin/sh code for
+    longjmp code 8 (RUEXITS) only leaves its command loop when not
+    interactive [C: decoded from the Vol1 binary; later MWC sh source
+    adds 'rcode == RUEXITS' to that test]. End-of-file (Ctrl-D, the
+    tty EOF character) is how a user logs out: getty must print a fresh
+    login prompt. }
+  Logins := CountLogins(Scc.Text);
+  Mark := Length(Scc.Text);
+  SendLine(B, Scc, 'exit' + #10);
+  Logged := RunUntilTail(B, Scc, Mark, '# ', 6000000);
+  Text := Scc.Text;
+  Check('0.7.3 interactive sh: exit leaves the shell running (prompt back)',
+    Logged and (CountLogins(Text) = Logins),
+    Copy(Text, Mark + 1, 60));
+  Mark := Length(Scc.Text);
+  SendLine(B, Scc, #4);
+  Logged := False;
+  for I := 1 to 15000000 do
+  begin
+    B.Step;
+    if (I mod 1000) = 0 then
+      if CountLogins(Scc.Text) > Logins then
+      begin
+        Logged := True;
+        Break;
+      end;
+  end;
+  Text := Scc.Text;
+  Check('Ctrl-D (EOF) logs out: getty prints a fresh login prompt',
+    Logged, Copy(Text, Mark + 1, 60));
   C.Free;
 end;
 

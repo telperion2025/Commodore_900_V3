@@ -44,6 +44,13 @@ const
 
   FEED_SETTLE_STEPS = 100000;
 
+  { The host key that quits c900p --interactive. It must not be a key
+    the guest needs: Coherent 0.7.3's interactive sh ignores the exit
+    builtin (exit only sets the status; documented in the Coherent 3.1
+    manual, exit(1), and visible in the 0.7.3 /bin/sh code for longjmp
+    code 8), so end-of-file, Ctrl-D, is the only way to log out. }
+  HOST_QUIT_KEY = #4;
+
 type
   TKeyEvent = record
     Code: Byte;
@@ -72,6 +79,8 @@ type
   characters are wrapped in left-Shift make/break; control characters
   $01-$1A (other than BS/TAB/LF/CR) are wrapped in Ctrl make/break. }
 function KeyEvents(Ch: Char; out Ev: TKeyEvents): Boolean;
+{ True for the host key that quits interactive mode (HOST_QUIT_KEY). }
+function IsHostQuitKey(Ch: Char): Boolean;
 { A string -> the flat event list; raises on an untypeable character. }
 function TextEvents(const S: string): TKeyEvents;
 { Hand one event to the CIO (make = Press, break = Release). }
@@ -148,6 +157,11 @@ begin
     Exit(True);
   end;
   Result := False;
+end;
+
+function IsHostQuitKey(Ch: Char): Boolean;
+begin
+  Result := Ch = HOST_QUIT_KEY;
 end;
 
 function TextEvents(const S: string): TKeyEvents;
