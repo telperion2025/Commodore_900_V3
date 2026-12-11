@@ -446,9 +446,11 @@ void save_sc()
 
 /* is square s attacked by color c? */
 int attacked(s, c)
-int s, c;
+register int s;
+int c;
 {
-	int i, t, d, p;
+	register int t, p;
+	int i, d;
 
 	/* pawns */
 	if (c == WHITE) {
@@ -560,7 +562,8 @@ int f, t, caps;
 void gen(ply, caps)
 int ply, caps;
 {
-	int s, p, t, d, i, dir, r, c, j;
+	register int t, s, d;
+	int p, i, dir, r, c, j;
 
 	CHK("gen", 0);
 	mcnt = first[ply];
@@ -921,7 +924,8 @@ int mob_n[2], mob_b[2];
 int mobility(s, t, c)
 int s, t, c;
 {
-	int i, n, d, u, lo, hi;
+	register int u, n, d;
+	int i, lo, hi;
 
 	n = 0;
 	if (t == KNIGHT) {
@@ -961,7 +965,8 @@ int eval_noise;     /* level 1 adds randomness */
 int eval(alpha, beta)
 int alpha, beta;
 {
-	int mg[2], eg[2], ph, s, t, c, f, r, rr, i, n, j;
+	register int s, j, f;
+	int mg[2], eg[2], ph, t, c, r, rr, i, n;
 	int pcnt[2][10], pmax[2][10], pmin[2][10];
 	int bishops[2], minors[2], majors[2], pawns[2];
 	int sc, kf, kr, dir, own;
@@ -1231,12 +1236,14 @@ unsigned ttm;
 unsigned pick(i, ply)
 int i, ply;
 {
-	int j, b, bs, ts;
+	register int j, bs, b;
+	int ts, e;
 	unsigned tm;
 
 	b = i;
 	bs = mscore[i];
-	for (j = i + 1; j < first[ply + 1]; j++) {
+	e = first[ply + 1];
+	for (j = i + 1; j < e; j++) {
 		if (mscore[j] > bs) {
 			bs = mscore[j];
 			b = j;

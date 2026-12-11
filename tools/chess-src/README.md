@@ -19,7 +19,7 @@ keys and uploads screenshots.
 ## Playing
 
 Run `chess` at the Coherent shell (hi-res system). You play White
-against the computer at level 3.
+against the computer at level 4.
 
 | Key | Action |
 |---|---|
@@ -31,13 +31,15 @@ against the computer at level 3.
 | `t` | Hint: the computer suggests a move and puts the cursor on it |
 | `s` | Swap sides: the computer plays the side to move |
 | `r` | Rotate the board |
-| `-` `=` | Lower or raise the level (1 to 6) |
+| `-` `=` | Lower or raise the level (1 to 8) |
 | `n` | New game |
 | `q` | Quit |
 
 Levels: 1 and 2 are for beginners (shallow search with some randomness);
-3 to 6 think for 3, 8, 20 and 45 seconds a move. The computer plays from a
-small opening book for the first few moves.
+3 to 8 think for 3 s, 10 s, 30 s, 1 min, 2 min and 5 min a move. These are
+C900 seconds: the emulator's clock follows the emulated machine, so on a
+fast host an unthrottled emulator gets through them much quicker. The
+computer plays from a small opening book for the first few moves.
 
 ## Engine
 
