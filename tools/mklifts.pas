@@ -765,6 +765,153 @@ begin
   end;
 end;
 
+{ Approximate Z8001 cycle cost of the instruction at the pc, from the
+  Z8000 CPU technical manual timing tables (segmented mode, no wait
+  states); copied from tools/mzrun.pas on maze/bench. The emulator counts
+  instructions, not cycles, so this is an ESTIMATE [TBD: no hardware
+  measurement]. }
+function EstCycles(Op, W2: Word): LongInt;
+var
+  M: TMnem;
+  Md: Integer;
+  N: Integer;
+begin
+  M := TMnem(OpMnem[Op]);
+  Md := Op shr 14;
+  case M of
+    mnLd, mnLdb, mnAdd, mnAddb, mnSub, mnSubb, mnCp, mnCpb, mnAnd, mnAndb,
+    mnOr, mnOrb, mnXor, mnXorb, mnAdc, mnAdcb, mnSbc, mnSbcb, mnTest, mnTestb:
+      case Md of 2: Result := 4; 0: Result := 7; else Result := 12; end;
+    mnLdl, mnAddl, mnSubl, mnCpl, mnTestl:
+      case Md of 2: Result := 8; 0: Result := 14; else Result := 17; end;
+    mnInc, mnIncb, mnDec, mnDecb:
+      case Md of 2: Result := 4; 0: Result := 11; else Result := 14; end;
+    mnClr, mnClrb, mnNeg, mnNegb, mnCom, mnComb:
+      case Md of 2: Result := 7; 0: Result := 12; else Result := 15; end;
+    mnBit, mnBitb, mnSet, mnSetb, mnRes, mnResb:
+      case Md of 2: Result := 4; 0: Result := 11; else Result := 14; end;
+    mnLdk, mnTcc, mnTccb, mnNop, mnSetflg, mnResflg, mnComflg: Result := 5;
+    mnEx, mnExb: Result := 6;
+    mnExts, mnExtsb, mnExtsl: Result := 11;
+    mnJr: Result := 6;
+    mnDjnz, mnDbjnz: Result := 11;
+    mnJp: Result := 10;
+    mnCall: Result := 20;
+    mnCalr: Result := 15;
+    mnRet: Result := 13;
+    mnIret: Result := 16;
+    mnSc: Result := 39;
+    mnPush: Result := 11;
+    mnPushl: Result := 14;
+    mnPop: Result := 12;
+    mnPopl: Result := 14;
+    mnLdm: Result := 14 + 3 * (((W2 and $F)) + 1);
+    mnLda, mnLdar: Result := 15;
+    mnLdr, mnLdrb, mnLdrl: Result := 14;
+    mnMult: Result := 70;
+    mnMultl: Result := 282;
+    mnDiv: Result := 107;
+    mnDivl: Result := 744;
+    mnSla, mnSlab, mnSll, mnSllb, mnSlal, mnSlll:
+      begin
+        N := SmallInt(W2);
+        if N < 0 then N := -N;
+        if N > 32 then N := 32;
+        Result := 13 + 3 * N;
+      end;
+    mnSda, mnSdab, mnSdal, mnSdl, mnSdlb, mnSdll: Result := 30;
+    mnRl, mnRlb, mnRr, mnRrb, mnRlc, mnRlcb, mnRrc, mnRrcb: Result := 7;
+    mnLdi, mnLdib, mnLdd, mnLddb: Result := 9;   { per element of LDIR }
+    mnCpi, mnCpib, mnCpd, mnCpdb, mnCpir, mnCpirb, mnCpdr, mnCpdrb: Result := 11;
+    mnIn, mnInb, mnOut, mnOutb, mnSin, mnSinb, mnSout, mnSoutb: Result := 12;
+    mnLdctl, mnLdctlb, mnDi, mnEi: Result := 7;
+    mnLdps: Result := 16;
+  else
+    Result := 8;
+  end;
+end;
+
+{ cycles SPEC: SPEC = "STEPS LO HI": run STEPS steps and estimate real
+  cycles, leaving out the pc range LO..HI (hex, seg:off as one number,
+  the game's frame-pacing busy wait) and counting frames as entries to LO. }
+procedure Cycles(S: TSession; const Spec: string);
+var
+  L: TStringList;
+  N, T, Cyc, CycIdle, Frames: Int64;
+  Lo, Hi, Pc: LongWord;
+  Op1, Op2: Word;
+  C1: LongInt;
+  H: array of Int64;
+  SysC: Int64;
+  I, Best, K: LongInt;
+begin
+  SetLength(H, 65536 div 16);
+  SysC := 0;
+  L := TStringList.Create;
+  L.Delimiter := ' ';
+  L.DelimitedText := Spec;
+  N := StrToInt64(L[0]);
+  Lo := StrToInt('$' + L[1]);
+  Hi := StrToInt('$' + L[2]);
+  L.Free;
+  Cyc := 0; CycIdle := 0; Frames := 0; T := 0;
+  while T < N do
+  begin
+    Inc(T);
+    if S.Cpu.Halt then
+    begin
+      S.TapStep;
+      Continue;
+    end;
+    Pc := S.Cpu.Pc;
+    try
+      Op1 := S.Cpu.FetchW;
+      Op2 := S.Cpu.FetchW;
+    except
+      Op1 := 0; Op2 := 0;
+    end;
+    S.Cpu.Pc := Pc;
+    C1 := EstCycles(Op1, Op2);
+    if (not S.Cpu.SysMode) and (Pc >= Lo) and (Pc < Hi) then
+    begin
+      if Pc = Lo then
+        Inc(Frames);
+      Inc(CycIdle, C1);
+    end
+    else
+    begin
+      Inc(Cyc, C1);
+      if S.Cpu.SysMode then
+        Inc(SysC, C1)
+      else if ((Pc shr 16) and 127) = ((Lo shr 16) and 127) then
+        Inc(H[(Pc and $FFFF) shr 4], C1);
+    end;
+    S.TapStep;
+  end;
+  WriteLn('  cycles: ', N, ' steps, ', Cyc + CycIdle, ' est. cycles (',
+    (Cyc + CycIdle) * 100 div N / 100:0:2, ' per step), pacing wait ', CycIdle,
+    ', frames ', Frames);
+  if Frames > 0 then
+    WriteLn('  cycles: work per frame ', Cyc div Frames, ' cycles = ',
+      10000000.0 * Frames / Cyc:0:1, ' fps at 10 MHz, ',
+      6000000.0 * Frames / Cyc:0:1, ' fps at 6 MHz');
+  if Cyc > 0 then
+  begin
+    WriteLn('  cyc system ', SysC * 1000 div Cyc / 10:0:1, '%');
+    for K := 1 to 40 do
+    begin
+      Best := 0;
+      for I := 1 to High(H) do
+        if H[I] > H[Best] then
+          Best := I;
+      if H[Best] = 0 then
+        Break;
+      WriteLn('  cyc ', IntToHex(Best * 16, 4), ' ', H[Best] * 1000 div Cyc / 10:0:1, '%');
+      H[Best] := 0;
+    end;
+  end;
+end;
+
 procedure DumpPbm(S: TSession; const Name: string);
 var
   Fs: TFileStream;
@@ -867,6 +1014,8 @@ begin
         DumpPbm(S, Arg)
       else if Cmd = 'profile' then
         Profile(S, StrToInt64(Arg))
+      else if Cmd = 'cycles' then
+        Cycles(S, Arg)
       else
         Die('script line ' + IntToStr(I + 1) + ': unknown command ' + Cmd);
       if S.Verbose then

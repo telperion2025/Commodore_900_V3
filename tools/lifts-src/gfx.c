@@ -123,20 +123,15 @@ int x, y, w, h;
 	g_rect(x + w - 1, y, 1, h, 1);
 }
 
-/*
- * Sprites: 32 pixels wide, Juno's eight frames (48 rows) are images
- * 0-7 and the robots' (32 rows) 8-15. g_init turns the word bitmaps
- * into byte rows, facing both ways, each with a one-pixel halo mask,
- * so drawing a row is a shift and a masked store per byte.
- */
-#define SPRB	(8 * 48 * 4 + 8 * 32 * 4)
+#define SPRW	6	/* bytes a row: a zero, the four sprite bytes, a zero */
+#define SPRB	(8 * 48 * SPRW + 8 * 32 * SPRW)
 static char sdat[2][SPRB], smsk[2][SPRB];
 
 static int
 spoff(img)
 int img;
 {
-	return img < 8 ? img * 192 : 1536 + (img - 8) * 128;
+	return img < 8 ? img * (48 * SPRW) : 8 * 48 * SPRW + (img - 8) * (32 * SPRW);
 }
 
 static void
@@ -150,7 +145,7 @@ sp_init()
 		h = img < 8 ? 48 : 32;
 		src = img < 8 ? plspr + img * 96 : rbspr + (img - 8) * 64;
 		o = spoff(img);
-		for (r = 0; r < h; r++, o += 4) {
+		for (r = 0; r < h; r++, o += SPRW) {
 			b[0] = (src[r * 2] >> 8) & 0xFF;
 			b[1] = src[r * 2] & 0xFF;
 			b[2] = (src[r * 2 + 1] >> 8) & 0xFF;
@@ -160,23 +155,33 @@ sp_init()
 			hv = v | (v << 1) | ((v >> 1) & 0x7FFFFFFFL);
 			for (j = 0; j < 4; j++)
 				m[j] = (int)(hv >> (24 - 8 * j)) & 0xFF;
+			for (j = 0; j < SPRW; j++) {
+				sdat[0][o + j] = smsk[0][o + j] = 0;
+				sdat[1][o + j] = smsk[1][o + j] = 0;
+			}
 			for (j = 0; j < 4; j++) {
-				sdat[0][o + j] = b[j];
-				smsk[0][o + j] = m[j];
-				sdat[1][o + j] = revtab[b[3 - j]];
-				smsk[1][o + j] = revtab[m[3 - j]];
+				sdat[0][o + 1 + j] = b[j];
+				smsk[0][o + 1 + j] = m[j];
+				sdat[1][o + 1 + j] = revtab[b[3 - j]];
+				smsk[1][o + 1 + j] = revtab[m[3 - j]];
 			}
 		}
 	}
 }
 
-/* flags: 1 face left (mirror), 2 clear a halo first */
+/*
+ * Sprites: 32 pixels wide, Juno's eight frames (48 rows) are images
+ * 0-7 and the robots' (32 rows) 8-15. Rows are kept as bytes, facing
+ * both ways, each with a one-pixel halo mask; output byte j of a row
+ * is made from source bytes j-1 and j (the padding makes both exist).
+ * flags: 1 face left (mirror), 2 clear the halo first.
+ */
 void
 g_spr(x, y, img, flags)
 int x, y, img, flags;
 {
-	int h, ya, yb, r, bx, sh, rs, ja, jb, j, c0, c1, m0, m1;
-	char *d, *m, *p;
+	int h, ya, yb, r, bx, sh, rs, ja, n, j, c, k, pc, pk, o, km;
+	char *d, *m, *p, *dd, *mm;
 
 	h = img < 8 ? 48 : 32;
 	ya = y < gby0 ? gby0 : y;
@@ -189,24 +194,30 @@ int x, y, img, flags;
 	ja = gbx0 - bx;
 	if (ja < 0)
 		ja = 0;
-	jb = gbx1 - bx;
-	if (jb > 5)
-		jb = 5;
-	if (ja >= jb)
+	n = gbx1 - bx;
+	if (n > 5)
+		n = 5;
+	n -= ja;
+	if (n <= 0)
 		return;
-	d = sdat[flags & 1] + spoff(img) + (ya - y) * 4;
-	m = (flags & 2) ? smsk[flags & 1] + spoff(img) + (ya - y) * 4 : d;
-	for (r = ya; r < yb; r++, d += 4, m += 4) {
-		p = gband + (r - gby0) * PITCH + bx;
-		for (j = ja; j < jb; j++) {
-			c0 = j > 0 ? d[j - 1] & 0xFF : 0;
-			c1 = j < 4 ? d[j] & 0xFF : 0;
-			m0 = j > 0 ? m[j - 1] & 0xFF : 0;
-			m1 = j < 4 ? m[j] & 0xFF : 0;
-			c1 = ((c1 >> sh) | (c0 << rs)) & 0xFF;
-			m1 = ((m1 >> sh) | (m0 << rs)) & 0xFF;
-			if (m1)
-				p[j] = (p[j] & ~m1) | c1;
+	d = sdat[flags & 1] + spoff(img) + (ya - y) * SPRW + ja;
+	m = (flags & 2) ? smsk[flags & 1] + spoff(img) + (ya - y) * SPRW + ja : d;
+	p = gband + (ya - gby0) * PITCH + bx + ja;
+	for (r = yb - ya; r > 0; r--, d += SPRW, m += SPRW, p += PITCH) {
+		dd = d;
+		mm = m;
+		pc = *dd++ & 0xFF;
+		pk = *mm++ & 0xFF;
+		for (j = 0; j < n; j++) {
+			c = *dd++ & 0xFF;
+			k = *mm++ & 0xFF;
+			km = ((k >> sh) | (pk << rs)) & 0xFF;
+			if (km) {
+				o = (c >> sh) | (pc << rs);
+				p[j] = (p[j] & ~km) | o;
+			}
+			pc = c;
+			pk = k;
 		}
 	}
 }
@@ -290,27 +301,33 @@ int v, w;
 void
 g_tiles()
 {
-	int y, ya, yb, r, py, bx, t;
+	int y, ya, yb, py, bx, e, t;
 	char *p, *row;
 	unsigned w;
-	unsigned *tp;
+	unsigned *tp, *tp0;
 
 	ya = gby0 < PY0 ? PY0 : gby0;
 	yb = gby1 > PY0 + PLH ? PY0 + PLH : gby1;
 	for (y = ya; y < yb; y++) {
-		r = (y - PY0) >> 5;
 		py = (y - PY0) & 31;
-		p = gband + (y - gby0) * PITCH + gbx0;
-		row = wmap[r];
-		for (bx = gbx0; bx < gbx1; bx++) {
+		p = gband + (y - gby0) * PITCH;
+		row = wmap[(y - PY0) >> 5];
+		tp0 = tiles + (py << 1);
+		for (bx = gbx0; bx < gbx1; ) {
 			t = row[bx >> 2];
+			e = (bx | 3) + 1;
+			if (e > gbx1)
+				e = gbx1;
 			if (!t) {
-				*p++ = 0;
+				for (; bx < e; bx++)
+					p[bx] = 0;
 				continue;
 			}
-			tp = tiles + (t << 6) + (py << 1) + ((bx >> 1) & 1);
-			w = *tp;
-			*p++ = (bx & 1) ? (w & 0xFF) : ((w >> 8) & 0xFF);
+			tp = tp0 + (t << 6);
+			for (; bx < e; bx++) {
+				w = tp[(bx >> 1) & 1];
+				p[bx] = (bx & 1) ? w : (w >> 8);
+			}
 		}
 	}
 }
@@ -351,6 +368,9 @@ int bx0, bx1, y0, y1;
 		if (gbw < PITCH)
 			pl_get(off, gband, n);
 		for (r = 0; r < gby1 - gby0; r++) {
+			/* a room's tiles cover the play area whole */
+			if (gview == V_ROOM && gby0 + r >= PY0 && gby0 + r < PY0 + PLH)
+				continue;
 			p = gband + r * PITCH + bx0;
 			for (w = gbw; w > 0; w--)
 				*p++ = 0;
