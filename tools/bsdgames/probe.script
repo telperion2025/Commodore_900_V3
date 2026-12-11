@@ -17,9 +17,6 @@ mark probe: runprobe
 type sh runprobe
 prompt 20000000000
 dump after-runprobe
-type ./sl s
-look after sleep 100000000
-dump sleep-interactive
 type cd /
 prompt
 type sync
