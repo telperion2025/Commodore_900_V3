@@ -104,7 +104,7 @@ end;
 { Repaint the video screen like a monitor, using raw ANSI escapes (crt's
   own window vars are unreliable on some platforms - avoid ClrScr/GotoXY).
   Lines are right-trimmed and clipped to TermCols; ESC[K clears each row. }
-procedure PaintScreen(const T: string);
+procedure PaintScreen(const T: string; CurRow, CurCol: Integer);
 var
   Lines: TStringList;
   R, First, Last: Integer;
@@ -144,6 +144,11 @@ begin
         SetLength(Line, MaxX);
       Write(#27'[', IntToStr(R + 1), ';1H', Line, #27'[K');
     end;
+    { park the terminal cursor on the guest's cursor cell, when known }
+    if (CurRow >= First) and (CurRow - First < MaxY) and (CurCol >= 0) then
+      if CurCol < MaxX then
+        Write(#27'[', IntToStr(CurRow - First + 1), ';',
+          IntToStr(CurCol + 1), 'H');
     Flush(Output);
   finally
     Lines.Free;
@@ -215,6 +220,8 @@ var
   Mode: string;
   Ch: Char;
   Ev: TKeyEvents;
+  CurRow, CurCol: Integer;
+  LCols, LAddr, LStart: LongWord;
   J: LongWord;
   T: string;
   LastLen: LongInt;
@@ -301,6 +308,8 @@ begin
     begin
       { monitor display: full-screen repaint of the video console }
       T := '';
+      CurRow := -1;
+      CurCol := -1;
       if Vid is THiResConsole then
       begin
         { re-scan every chunk: an early scan can latch a wrong base, and
@@ -313,13 +322,23 @@ begin
       end
       else if Vid is TLoresConsole then
       begin
+        { 6545 cursor address R14/R15, in the same cell units as the start
+          address R12/R13 [S: Rockwell R6545 data sheet] }
+        LCols := TLoresConsole(Vid).Crtc.Regs[1];
+        LAddr := TLoresConsole(Vid).Crtc.CursorAddress;
+        LStart := TLoresConsole(Vid).Crtc.StartAddress;
+        if (LCols > 0) and (LAddr >= LStart) then
+        begin
+          CurRow := (LAddr - LStart) div LCols;
+          CurCol := (LAddr - LStart) mod LCols;
+        end;
         { Coherent writes the console in its own cell order (the suites'
           ConsoleTextJoined); before the kernel runs, show the ROM's }
         T := TLoresConsole(Vid).ConsoleTextJoined;
         if Trim(T) = '' then
           T := TLoresConsole(Vid).TextJoined;
       end;
-      PaintScreen(T);
+      PaintScreen(T, CurRow, CurCol);
     end
     else if B.SccConsole <> nil then
     begin
