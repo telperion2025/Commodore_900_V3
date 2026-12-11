@@ -865,4 +865,15 @@ begin
   DumpScreen(S, 'D-exit');
   Shot(S, 'tw-9-exit');
   WriteLn('PASS: TIDEWATCH compiled by Coherent cc and played to ENDING 1');
+
+  WriteLn('[5] SESSION C - boot the flushed disk the way a player will');
+  S.Free;
+  S := TSession.Create(RomLo, RomHi, OutPath, '', VerboseFlag);
+  S.Run(60000000);
+  if THiResConsole(S.Board.Video).LoadKernelFont(S.Cpu.Mem, $A3AE6) =
+    $FFFFFFFF then
+    Die('kernel font table not found in RAM (player boot)');
+  S.Run(60000000);
+  DumpScreen(S, 'E-boot');
+  Shot(S, 'tw-10-boot');
 end.
