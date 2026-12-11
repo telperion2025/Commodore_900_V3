@@ -1266,7 +1266,7 @@ begin
   DumpScreen(S, 'D-play');
   { every wall's parameter block in the window view, for a diff
     against the host's C wall() }
-  S.TypeLine('coldrelay x > wdbg.txt');
+  TypeAny(S, 'coldrelay x > wdbg.txt');
   S.Run(40000000);
   Keys := 'aaaaaaaa';
   for I := 1 to Length(Keys) do
