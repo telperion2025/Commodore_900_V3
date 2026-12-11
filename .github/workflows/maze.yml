@@ -13,13 +13,13 @@ name: maze
 on:
   workflow_dispatch:
   push:
-    branches: ['maze/**']
-    paths: ['tools/mkmaze.pas', 'tools/maze-src/**', '.github/workflows/maze.yml']
+    branches: ['rommatrix/**']   # ROM matrix test branch
 
 permissions:
   contents: read
 
 env:
+  SYNTHROM_REF: claude/root-dir-from-inode   # ROM matrix test: synthetic ROM with the root-dir fix
   LOG: ci-run.log
   VOL3: assets/Coherent.0.7.3.Vol3.bin
   VOL3_MD5: 27f66963b11a255d6e75d8947a71fc10   # pinned from run 48598722314
@@ -27,7 +27,13 @@ env:
 jobs:
   maze:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        rom: [real, synthetic]
     timeout-minutes: 120
+    env:
+      C900_ROM: ${{ matrix.rom }}   # tools/fetch_roms.sh: real or synthetic boot ROM
     steps:
       - uses: actions/checkout@v4
       - name: Install FPC >= 3.2.2
@@ -99,7 +105,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: maze-${{ github.run_id }}
+          name: maze-${{ matrix.rom }}-${{ github.run_id }}
           path: out/
           retention-days: 14
           if-no-files-found: warn
