@@ -20,7 +20,7 @@ uses
   C900P.Cio, C900P.Scc, C900P.Hdc, C900P.Video.Hires;
 
 const
-  DEMO_FRAMES = 100;
+  DEMO_FRAMES = 300;
   KERNEL_PARK_PC = $300FC2;      { kernel idle HALT (logical) [C] }
   PARK_STABLE    = 300000;       { pc samples unchanged -> parked [C] }
   MIN_BOOT_STEPS = 3000000;      { ignore parks before this [C] }
@@ -1034,13 +1034,13 @@ begin
   DumpScreen(S, 'C-wc');
   { gate: Coherent must read back every injected byte (blocks past
     the floppy driver's limit read as EOF - pinned in this campaign) }
-  if Pos(' ' + IntToStr(HostSize('tools/firebreak-src/art.h')) + ' ',
+  if Pos(' ' + IntToStr(HostSize('sw/own/firebreak/art.h')) + ' ',
     THiResConsole(S.Board.Video).KernelText) = 0 then
     Die('Coherent does not read back the whole art.h (see wc above)');
-  if Pos(' ' + IntToStr(HostSize('tools/firebreak-src/fbasm.s')) + ' ',
+  if Pos(' ' + IntToStr(HostSize('sw/own/firebreak/fbasm.s')) + ' ',
     THiResConsole(S.Board.Video).KernelText) = 0 then
     Die('Coherent does not read back the whole fbasm.s (see wc above)');
-  if Pos(' ' + IntToStr(HostSize('tools/firebreak-src/firebreak.c')) + ' ',
+  if Pos(' ' + IntToStr(HostSize('sw/own/firebreak/firebreak.c')) + ' ',
     THiResConsole(S.Board.Video).KernelText) = 0 then
     Die('Coherent does not read back the whole firebreak.c (see wc above)');
   Mark := S.Cpu.StepCount;

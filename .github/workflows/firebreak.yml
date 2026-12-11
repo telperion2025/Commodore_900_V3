@@ -1,9 +1,11 @@
 name: firebreak
 
 # FIREBREAK (games campaign): an original vertically scrolling
-# run-and-gun for the C900 hi-res screen, written in K&R C.
+# run-and-gun for the C900 hi-res screen, written in K&R C. The game's
+# source lives in Commodore_900_software own/firebreak (with its host
+# gate); this workflow is the in-emulator build.
 # 1. tools/mkcoherent.pas builds a blank Coherent filesystem image,
-# 2. tools/inject_wump.py injects firebreak.c + art.h into it offline,
+# 2. tools/inject_wump.py injects the game's sources into it offline,
 # 3. tools/mkfirebreak.pas runs the real Coherent `build` (hi-res dev
 #    system), compiles the game with Coherent's OWN cc (cc -i), runs the
 #    scripted benchmark, plays it from the shell with keys, quits, and
@@ -14,10 +16,13 @@ name: firebreak
 
 on:
   workflow_dispatch:
+    inputs:
+      game_ref:
+        description: Commodore_900_software ref with own/firebreak
+        default: own/firebreak
   push:
     branches: [main, 'claude/firebreak']
-    paths: ['tools/mkfirebreak.pas', 'tools/firebreak-src/**',
-            '.github/workflows/firebreak.yml']
+    paths: ['tools/mkfirebreak.pas', '.github/workflows/firebreak.yml']
 
 permissions:
   contents: read
@@ -26,6 +31,7 @@ env:
   LOG: ci-run.log
   VOL3: assets/Coherent.0.7.3.Vol3.bin
   VOL3_MD5: 27f66963b11a255d6e75d8947a71fc10   # pinned from run 48598722314
+  GAME_REF: ${{ github.event.inputs.game_ref || 'own/firebreak' }}
 
 jobs:
   firebreak:
@@ -33,6 +39,12 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+      - name: Check out the game sources
+        uses: actions/checkout@v4
+        with:
+          repository: telperion2025/Commodore_900_software
+          ref: ${{ env.GAME_REF }}
+          path: sw
       - name: Install FPC >= 3.2.2
         run: |
           set -o pipefail
@@ -53,25 +65,6 @@ jobs:
               "http://ftp.zimmers.net/anonftp/pub/cbm/firmware/computers/c900/Coherent.0.7.3.Vol3.bin"
             echo "$VOL3_MD5  $VOL3" | md5sum -c -
           } 2>&1 | tee -a "$LOG"
-      - name: Host gate (the same source under gcc, 16-bit-safe K&R)
-        run: |
-          set -o pipefail
-          cd tools/firebreak-src
-          python3 mkart.py | cmp - art.h
-          gcc -std=gnu89 -DHOST -w -o /tmp/fbhost firebreak.c
-          /tmp/fbhost -d 600 2>&1 | tee -a "../../$LOG"
-          # partial redraws and the map-to-screen fast path must draw
-          # exactly what a full redraw through the playfield draws
-          F="-d 1500 -G $(seq -f '-p %g' 37 47 1499 | tr '\n' ' ')"
-          mkdir -p /tmp/ga /tmp/gb /tmp/gc
-          (cd /tmp/ga && /tmp/fbhost $F > /dev/null)
-          (cd /tmp/gb && FBNOFUSE=1 /tmp/fbhost $F > /dev/null)
-          (cd /tmp/gc && FBNOFUSE=1 FBFULL=1 /tmp/fbhost $F > /dev/null)
-          for f in /tmp/ga/*.pbm; do
-            cmp "$f" "/tmp/gb/${f##*/}"
-            cmp "$f" "/tmp/gc/${f##*/}"
-          done
-          echo "host gate: fast paths match full redraws" | tee -a "../../$LOG"
       - name: Build the tools
         run: |
           set -o pipefail
@@ -87,7 +80,7 @@ jobs:
         run: |
           set -o pipefail
           python3 tools/inject_wump.py coherent-fd.img firebreak-src.img \
-            tools/firebreak-src/firebreak.c tools/firebreak-src/art.h tools/firebreak-src/fbasm.s 2>&1 | tee -a "$LOG"
+            sw/own/firebreak/firebreak.c sw/own/firebreak/art.h sw/own/firebreak/fbasm.s 2>&1 | tee -a "$LOG"
       - name: Real build, compile with Coherent cc, benchmark and play
         timeout-minutes: 90
         run: |
