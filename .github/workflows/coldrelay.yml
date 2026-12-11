@@ -46,7 +46,7 @@ jobs:
       - name: Install FPC >= 3.2.2
         run: |
           set -o pipefail
-          { sudo apt-get update; sudo apt-get install -y fp-compiler-3.2.2; fpc -iV; } 2>&1 | tee -a "$LOG"
+          { sudo rm -f /etc/apt/sources.list.d/microsoft*; sudo apt-get update || true; sudo apt-get install -y fp-compiler-3.2.2; fpc -iV; } 2>&1 | tee -a "$LOG"
       - name: Fetch boot EPROMs (runtime only, pinned MD5, never published)
         timeout-minutes: 10
         run: |
