@@ -288,9 +288,13 @@ begin
     end;
     if (Same > 300000) and (C.StepCount > 4000000) then
       Break;
-    if (not Prompt) and (C.StepCount > 6000000) then
-      Prompt := Pos('Coherent login', Scc.Text) > 0;
   end;
+  { The SCC transcript only grows, so the prompt is checked once after
+    the boot loop. (Polling it only past StepCount 6M tied the check to
+    the real ROM's ~7M-step boot: StepCount does not advance in HALT,
+    and the synthetic ROM reaches the kernel's multi-user park at ~2.3M,
+    so the old guard could never fire there.) }
+  Prompt := Pos('Coherent login', Scc.Text) > 0;
   Check('multi-user boot: getty prompt on the serial line', Prompt,
     Copy(Scc.Text, Length(Scc.Text) - 59, 60));
   Text := Scc.Text;
@@ -336,17 +340,21 @@ begin
   begin
     B.Step;
     Text := Scc.Text;
-    if (Length(Text) > 0) and (Text[Length(Text)] = '#') then
-    begin
-      Logged := True;
-      Break;
-    end;
+    { nested if: under $B+ the index would be evaluated on an empty
+      string too (access violation) }
+    if Length(Text) > 0 then
+      if Text[Length(Text)] = '#' then
+      begin
+        Logged := True;
+        Break;
+      end;
   end;
   Text := Scc.Text;
   Check('''Coherent login: root'' echoed on the serial line',
     Pos('Coherent login: root', Text) > 0, Copy(Text, Length(Text) - 59, 60));
   Check('login -> shell chain: shell prompt on the serial line',
-    Logged and (Text[Length(Text)] = '#'), Copy(Text, Length(Text) - 39, 40));
+    Logged and (Copy(Text, Length(Text), 1) = '#'),
+    Copy(Text, Length(Text) - 39, 40));
   C.Free;
 end;
 
