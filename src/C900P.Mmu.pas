@@ -289,6 +289,9 @@ begin
 
   if Flags <> 0 then
   begin
+    if NsNormal and (GetEnvironmentVariable('C900_TRAPLOG') <> '') then
+      WriteLn(StdErr, Format('[mmu] violation seg=%02x off=%04x write=%d status=%02x flags=%02x base=%04x limit=%02x attr=%02x',
+        [Seg, Off, Ord(IsWrite), Status, Flags, D.Base, D.Limit, D.Attr]));
     VtrFlags := LatchViolation(Seg, Off, Flags, NsNormal, IsWrite, Status);
     Result := Phys(D.Base, Off);
     Suppress := True;
