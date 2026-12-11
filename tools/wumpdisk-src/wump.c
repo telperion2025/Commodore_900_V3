@@ -61,9 +61,10 @@
  * - the instructions() pager replaced with a plain open/read/write dump -
  *   stock Coherent has no pager to exec
  */
+/* No stdlib.h/string.h on Coherent 0.7.3 (Vol3 /usr/include has neither);
+   the only non-stdio libc calls are atoi/exit/time, declared old-style
+   below - implicit declarations are legal K&R anyway. */
 #include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 #include "pathnames.h"
 
 /* some defines to spec out what our wumpus cave should look like */
@@ -140,12 +141,14 @@ long	wump_rand();
 void	wump_seed();
 char	*tok();
 
-/* libc entry points not declared in stdio/stdlib/string headers on Coherent */
+/* libc entry points not declared by the Coherent headers */
 int	open();
 int	read();
 int	write();
 int	close();
 long	time();
+int	atoi();
+void	exit();
 
 /* house linear-congruential generator (Coherent libc random not verified) */
 static unsigned long wseed = 1;
