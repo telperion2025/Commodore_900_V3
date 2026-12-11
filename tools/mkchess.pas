@@ -696,6 +696,54 @@ begin
   WriteLn('  screen dumped: ', Name);
 end;
 
+{ print a dumped screen into the log as base64 (artifact storage is not
+  reachable from every reviewer's sandbox; the job log is) }
+function B64(const Raw: string): string;
+const
+  A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+var
+  I, N, V: LongInt;
+begin
+  Result := '';
+  I := 1;
+  N := Length(Raw);
+  while I <= N do
+  begin
+    V := Ord(Raw[I]) shl 16;
+    if I + 1 <= N then V := V or (Ord(Raw[I + 1]) shl 8);
+    if I + 2 <= N then V := V or Ord(Raw[I + 2]);
+    Result := Result + A[((V shr 18) and 63) + 1] + A[((V shr 12) and 63) + 1];
+    if I + 1 <= N then Result := Result + A[((V shr 6) and 63) + 1] else Result := Result + '=';
+    if I + 2 <= N then Result := Result + A[(V and 63) + 1] else Result := Result + '=';
+    Inc(I, 3);
+  end;
+end;
+
+procedure LogPbm(const Name: string);
+var
+  Fs: TFileStream;
+  Raw, Enc: string;
+  I: LongInt;
+begin
+  Fs := TFileStream.Create(Name, fmOpenRead);
+  try
+    SetLength(Raw, Fs.Size);
+    if Fs.Size > 0 then
+      Fs.ReadBuffer(Raw[1], Fs.Size);
+  finally
+    Fs.Free;
+  end;
+  Enc := B64(Raw);
+  WriteLn('PBM-BEGIN ', Name);
+  I := 1;
+  while I <= Length(Enc) do
+  begin
+    WriteLn('PBM ', Copy(Enc, I, 200));
+    Inc(I, 200);
+  end;
+  WriteLn('PBM-END ', Name);
+end;
+
 { like WaitScreenBudget, but reports instead of dying }
 function WaitScreenSoft(S: TSession; const Needle: string;
   Budget: Int64): Boolean;
@@ -895,14 +943,16 @@ begin
   S.TypeLine('f1c4');
   S.Run(200000000);
   DumpPbm(S, 'chess-3-bc4.pbm');
-  { cursor: e1 is the cursor's start square after the moves above? no -
-    the cursor starts on e2; walk it to b1 and pick the knight up }
+  LogPbm('chess-3-bc4.pbm');
+  { cursor: it starts on e2; k j j j walks it to b1, Space picks up
+    the knight, i i l walks to c3, Space drops it there (Nc3) }
   S.TypeLine('kjjj ');
   S.Run(20000000);
   DumpPbm(S, 'chess-4-cursor.pbm');
   S.TypeLine('iil ');
   S.Run(200000000);
   DumpPbm(S, 'chess-5-nc3.pbm');
+  LogPbm('chess-5-nc3.pbm');
   S.TypeLine('q');
   if WaitScreenSoft(S, 'Thanks for playing', 200000000) then
     WriteLn('  PASS: the game ran and quit cleanly')
