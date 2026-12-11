@@ -36,7 +36,7 @@ int botkeys();
 #define RPW    1024             /* room size in pixels */
 #define RPH    768
 #define FPS    12
-#define NSTRIP 100              /* 8-row strips on the screen */
+#define NSTRIP 200              /* 4-row strips on the screen */
 #define MAXSP  96
 #define STALW  8          /* frames a stalactite shakes before it drops */
 #define MAXEN  32
@@ -60,6 +60,9 @@ void exit();
 int atoi();
 int psprite();
 void crumble();
+void blitslow();
+void rowtile();
+void rowand();
 
 /* ------------------------------------------------------------ state */
 
@@ -127,6 +130,8 @@ char dirty[NSTRIP];
 short bbufw[GK_PITCH * 16];     /* compose buffer: one 32-row band, */
 char *bbuf = (char *)bbufw;     /* word aligned for fast copies */
 short tilew[NTILE * 64];        /* the tiles again, word aligned */
+unsigned char shr_t[8][256];    /* b >> sh, for blit */
+unsigned char shl_t[8][256];    /* b << (8 - sh), low byte */
 
 int sl_y0[NSLOT], sl_y1[NSLOT];
 long sl_key[NSLOT];
@@ -286,7 +291,7 @@ int y0, y1;
 		y0 = PFY;
 	if (y1 > GK_H)
 		y1 = GK_H;
-	for (s = y0 >> 3; s <= (y1 - 1) >> 3 && s < NSTRIP; s++)
+	for (s = y0 >> 2; s <= (y1 - 1) >> 2 && s < NSTRIP; s++)
 		dirty[s] = 1;
 }
 
@@ -295,7 +300,7 @@ markall()
 {
 	int s;
 
-	for (s = PFY >> 3; s < NSTRIP; s++)
+	for (s = PFY >> 2; s < NSTRIP; s++)
 		dirty[s] = 1;
 }
 
@@ -344,8 +349,10 @@ blit(buf, y0, n, sx, sy, si)
 char *buf;
 int y0, n, sx, sy, si;
 {
-	int r, r0, r1, col, sh, k, c, m, l;
-	char *sp, *row;
+	int r0, r1, col, sh;
+	register unsigned char *sp, *tr, *tl;
+	register char *row;
+	int r;
 
 	r0 = y0 - sy;
 	if (r0 < 0)
@@ -359,6 +366,49 @@ int y0, n, sx, sy, si;
 	if (sx < 0)
 		col = -((-sx + 7) >> 3);
 	sh = sx - col * 8;
+	if (col < 0 || col + 4 >= GK_PITCH) {
+		blitslow(buf, y0, r0, r1, col, sh, sy, si);
+		return;
+	}
+	sp = (unsigned char *)g_spr + si * 256 + r0 * 8;
+	row = buf + (sy + r0 - y0) * GK_PITCH + col;
+	r = r1 - r0;
+	if (sh == 0) {
+		for (; r > 0; r--) {
+			row[0] = (row[0] | sp[0]) & ~sp[4];
+			row[1] = (row[1] | sp[1]) & ~sp[5];
+			row[2] = (row[2] | sp[2]) & ~sp[6];
+			row[3] = (row[3] | sp[3]) & ~sp[7];
+			sp += 8;
+			row += GK_PITCH;
+		}
+		return;
+	}
+	tr = shr_t[sh];
+	tl = shl_t[sh];
+	for (; r > 0; r--) {
+		row[0] = (row[0] | tr[sp[0]]) & ~tr[sp[4]];
+		row[1] = (row[1] | tl[sp[0]] | tr[sp[1]]) &
+		    ~(tl[sp[4]] | tr[sp[5]]);
+		row[2] = (row[2] | tl[sp[1]] | tr[sp[2]]) &
+		    ~(tl[sp[5]] | tr[sp[6]]);
+		row[3] = (row[3] | tl[sp[2]] | tr[sp[3]]) &
+		    ~(tl[sp[6]] | tr[sp[7]]);
+		row[4] = (row[4] | tl[sp[3]]) & ~tl[sp[7]];
+		sp += 8;
+		row += GK_PITCH;
+	}
+}
+
+/* blit near the screen edges, byte by byte with clipping */
+void
+blitslow(buf, y0, r0, r1, col, sh, sy, si)
+char *buf;
+int y0, r0, r1, col, sh, sy, si;
+{
+	int r, k, c, m, l;
+	char *sp, *row;
+
 	for (r = r0; r < r1; r++) {
 		sp = g_spr + si * 256 + r * 8;
 		row = buf + (sy + r - y0) * GK_PITCH;
@@ -377,6 +427,35 @@ int y0, n, sx, sy, si;
 			}
 		}
 	}
+}
+
+/* one scanline of 32 tiles: tile pointers p[], row ty of each */
+void
+rowtile(d, p, ty)
+register GKL *d;
+register GKL **p;
+int ty;
+{
+	d[0] = p[0][ty]; d[1] = p[1][ty]; d[2] = p[2][ty]; d[3] = p[3][ty];
+	d[4] = p[4][ty]; d[5] = p[5][ty]; d[6] = p[6][ty]; d[7] = p[7][ty];
+	d[8] = p[8][ty]; d[9] = p[9][ty]; d[10] = p[10][ty]; d[11] = p[11][ty];
+	d[12] = p[12][ty]; d[13] = p[13][ty]; d[14] = p[14][ty]; d[15] = p[15][ty];
+	d[16] = p[16][ty]; d[17] = p[17][ty]; d[18] = p[18][ty]; d[19] = p[19][ty];
+	d[20] = p[20][ty]; d[21] = p[21][ty]; d[22] = p[22][ty]; d[23] = p[23][ty];
+	d[24] = p[24][ty]; d[25] = p[25][ty]; d[26] = p[26][ty]; d[27] = p[27][ty];
+	d[28] = p[28][ty]; d[29] = p[29][ty]; d[30] = p[30][ty]; d[31] = p[31][ty];
+}
+
+/* AND a scanline with a repeating 32-bit pattern (the flood) */
+void
+rowand(d, m)
+register GKL *d;
+register GKL m;
+{
+	register int k;
+
+	for (k = 32; k > 0; k--)
+		*d++ &= m;
 }
 
 /* a rope from global (ax, ay) to (bx, by): two lit pixels a row */
@@ -437,42 +516,36 @@ void
 compose(y0, n)
 int y0, n;
 {
-	int r, py, tr, ty, c, k, ri, i, ox;
-	int toff[RW];
-	char *row;
-	short *dw, *sw;
-	long gy, d;
+	int r, py, tr, ty, c, ri, i, k;
 	struct ent *e;
+	GKL *tp[RW];
+	GKL *row;
+	long gy, d;
 
 	ri = rm_r * cv_w + rm_c;
 	tr = -1;
 	for (r = 0; r < n; r++) {
 		py = y0 + r - PFY;
-		row = bbuf + r * GK_PITCH;
+		row = (GKL *)(bbuf + r * GK_PITCH);
 		if ((py >> 5) != tr) {
 			tr = py >> 5;
 			for (c = 0; c < RW; c++)
-				toff[c] = tilebm(cmap[ri][tr][c], c, tr) * 64;
+				tp[c] = (GKL *)tilew +
+				    tilebm(cmap[ri][tr][c], c, tr) * 32;
 		}
-		ty = (py & 31) * 2;
-		dw = (short *)row;
-		for (c = 0; c < RW; c++) {
-			sw = tilew + toff[c] + ty;
-			*dw++ = *sw++;
-			*dw++ = *sw;
-		}
+		ty = py & 31;
+		rowtile(row, tp, ty);
 		/* flood water */
 		gy = (long)py + vw_y;
 		if (gy >= wlev) {
 			d = gy - wlev;
 			if (d < 2) {
 				/* the surface: a two-row wave */
-				ox = (int)((frame >> 2) & 1) + (int)d;
-				for (k = 0; k < GK_PITCH; k++)
-					row[k] &= ((k + ox) & 1) ? 0xC3 : 0x3C;
+				rowand(row, ((frame >> 2) + d) & 1 ?
+				    0xC33CC33CL : 0x3CC33CC3L);
 			} else if ((d & 7) == 4) {
-				for (k = ((int)(d >> 3)) & 1; k < GK_PITCH; k += 2)
-					row[k] &= 0x81;
+				rowand(row, (d >> 3) & 1 ?
+				    0xFF81FF81L : 0x81FF81FFL);
 			}
 		}
 	}
@@ -559,19 +632,19 @@ flush()
 {
 	int s, t;
 
-	s = PFY >> 3;
+	s = PFY >> 2;
 	while (s < NSTRIP) {
 		if (!dirty[s]) {
 			s++;
 			continue;
 		}
 		t = s;
-		while (t < NSTRIP && dirty[t] && t - s < 4) {
+		while (t < NSTRIP && dirty[t] && t - s < 8) {
 			dirty[t] = 0;
 			t++;
 		}
-		compose(s * 8, (t - s) * 8);
-		gk_band(s * 8, (t - s) * 8, bbuf);
+		compose(s * 4, (t - s) * 4);
+		gk_band(s * 4, (t - s) * 4, bbuf);
 		s = t;
 	}
 }
@@ -1711,6 +1784,11 @@ char *argv[];
 		tp = (char *)tilew;
 		for (c = 0; c < NTILE * 128; c++)
 			tp[c] = g_tile[c];
+		for (c = 0; c < 8; c++)
+			for (r = 0; r < 256; r++) {
+				shr_t[c][r] = r >> c;
+				shl_t[c][r] = (r << (8 - c)) & 0xFF;
+			}
 	}
 	hiscore = 0;
 	if (bench) {

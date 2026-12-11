@@ -22,6 +22,13 @@
 #ifndef GKINC
 #define GKINC
 
+/* a 32-bit word for fast copies: long on the C900, int on a 64-bit host */
+#ifdef GKHOST
+#define GKL int
+#else
+#define GKL long
+#endif
+
 #define GK_W     1024
 #define GK_H     800
 #define GK_PITCH 128
