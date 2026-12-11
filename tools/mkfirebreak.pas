@@ -971,6 +971,18 @@ begin
     DumpScreen(S, 'FAIL-cc');
     Die('cc firebreak.c produced no l.out (see the cc output above)');
   end;
+  S.TypeLine('cc -S -O loops.c');
+  S.WaitFor('# ', 'cc -S loops.c', CC_TIMEOUT);
+  S.TypeLine('wc loops.s');
+  S.WaitFor('# ', 'wc loops.s', 200000000);
+  DumpScreen(S, 'A-wc');
+  for I := 0 to 4 do
+  begin
+    S.TypeLine('sed -n ' + IntToStr(I * 44 + 1) + ',' + IntToStr(I * 44 + 44) +
+      'p loops.s');
+    S.WaitFor('# ', 'asm page', 200000000);
+    DumpScreen(S, 'A-' + IntToStr(I));
+  end;
   S.TypeLine('size /bin/firebreak');
   S.WaitFor('# ', 'size', 200000000);
   DumpScreen(S, 'C-size');
@@ -982,18 +994,6 @@ begin
   WriteLn('[4] benchmark + PC-sampling profile: firebreak -d ', DEMO_FRAMES);
   ProfDemo(S);
   DumpScreen(S, 'D-demo');
-  S.TypeLine('nm /bin/firebreak >/tmp/nm.txt');
-  S.WaitFor('# ', 'nm', 400000000);
-  S.TypeLine('wc /tmp/nm.txt');
-  S.WaitFor('# ', 'wc nm', 200000000);
-  DumpScreen(S, 'N-wc');
-  for I := 0 to 7 do
-  begin
-    S.TypeLine('sed -n ' + IntToStr(I * 44 + 1) + ',' + IntToStr(I * 44 + 44) +
-      'p /tmp/nm.txt');
-    S.WaitFor('# ', 'nm page', 200000000);
-    DumpScreen(S, 'N-' + IntToStr(I));
-  end;
 
   WriteLn('[5] play from the shell with keys');
   S.TypeLine('firebreak');
