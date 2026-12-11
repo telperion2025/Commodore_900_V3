@@ -1,7 +1,7 @@
 {$mode objfpc}{$H+}{$B+}
 program mkchess;
 
-{ Chess gate: build, test and play-test tools/chess-src/chess.c on
+{ Chess gate: build, test and play-test own/chess900/chess.c (Commodore_900_software) on
   real Coherent 0.7.3. Derived from tools/mkgemmouse.pas (same
   session/typing machinery and the same real Coherent `build` of a
   hi-res dev system). After the build it mounts the sources floppy,
@@ -31,7 +31,7 @@ uses
   C900P.Cio, C900P.Scc, C900P.Hdc, C900P.Video.Hires;
 
 const
-  WUMP_HOST_SRC = 'tools/chess-src/chess.c';
+  { sources come from telperion2025/Commodore_900_software own/chess900 }
   KERNEL_PARK_PC = $300FC2;      { kernel idle HALT (logical) [C] }
   PARK_STABLE    = 300000;       { pc samples unchanged -> parked [C] }
   MIN_BOOT_STEPS = 3000000;      { ignore parks before this [C] }
@@ -973,21 +973,6 @@ begin
     WriteLn('  FAIL: chess -b 1 20 did not finish');
     Inc(Fails);
   end;
-
-  WriteLn('[4a] speed of evaluation variants (3000-node search)');
-  S.TypeLine('cc -i -DNOMOB -DNOMOBN -o chess-nm chess.c');
-  S.WaitFor('# ', 'cc variant nomob', CC_TIMEOUT);
-  S.TypeLine('cc -i -DNOMOBN -o chess-nn chess.c');
-  S.WaitFor('# ', 'cc variant nomobn', CC_TIMEOUT);
-  S.TypeLine('chess -b 1 30');
-  S.WaitFor('# ', 'speed base', 3000000000);
-  WriteLn('  SPEED base:  ', ScreenLine(S, 'bestmove'));
-  S.TypeLine('./chess-nm -b 1 30');
-  S.WaitFor('# ', 'speed nomob', 3000000000);
-  WriteLn('  SPEED nomob: ', ScreenLine(S, 'bestmove'));
-  S.TypeLine('./chess-nn -b 1 30');
-  S.WaitFor('# ', 'speed nomobn', 3000000000);
-  WriteLn('  SPEED nomobn: ', ScreenLine(S, 'bestmove'));
 
   WriteLn('[4b] profile');
   ProfileSearch(S);

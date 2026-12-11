@@ -1,9 +1,10 @@
 name: chess
 
 # C900 Chess: an original chess game for Coherent 0.7.3 on the C900.
-# Job "host": builds tools/chess-src/chess.c with gcc (-DHOST) and runs
-#   the self-test and deep perft counts.
-# Job "coherent":
+# The source lives in telperion2025/Commodore_900_software (own/chess900),
+# which also runs the host-side gates. This shared harness checks it out
+# (the branch of the same name if it exists there, else main; or the
+# software_ref input) and:
 # 1. tools/mkcoherent.pas builds a blank Coherent filesystem image,
 # 2. tools/inject_wump.py injects chess.c and its two headers into it,
 # 3. tools/mkchess.pas runs the real Coherent `build` (hi-res dev
@@ -18,11 +19,16 @@ name: chess
 
 on:
   workflow_dispatch:
+    inputs:
+      software_ref:
+        description: Branch or commit of Commodore_900_software to build
+        required: false
+        default: ''
   push:
     branches: [main, 'chess/**']
-    paths: ['tools/mkchess.pas', 'tools/chess-src/**', '.github/workflows/chess.yml']
+    paths: ['tools/mkchess.pas', '.github/workflows/chess.yml']
   pull_request:
-    paths: ['tools/mkchess.pas', 'tools/chess-src/**', '.github/workflows/chess.yml']
+    paths: ['tools/mkchess.pas', '.github/workflows/chess.yml']
 
 permissions:
   contents: read
@@ -33,39 +39,27 @@ env:
   VOL3_MD5: 27f66963b11a255d6e75d8947a71fc10   # pinned from run 48598722314
 
 jobs:
-  host:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build the host version
-        run: |
-          cd tools/chess-src
-          gcc -O2 -DHOST -std=gnu89 -Wall -Wno-implicit-int -Wno-char-subscripts -o chess-host chess.c
-      - name: Self-test and perft
-        run: |
-          cd tools/chess-src
-          ./chess-host -t
-          test "$(./chess-host -p 5 1)" = "perft 4865609"
-          test "$(./chess-host -p 4 2)" = "perft 4085603"
-          test "$(./chess-host -p 6 3)" = "perft 11030083"
-          test "$(./chess-host -p 5 4)" = "perft 15833292"
-          test "$(./chess-host -p 4 5)" = "perft 2103487"
-          echo "perft ok"
-      - name: Check the generated headers are current
-        run: |
-          pip install pillow chess >/dev/null
-          cd tools/chess-src
-          python3 genart.py /tmp/chessart.h
-          diff -q /tmp/chessart.h chessart.h
-          python3 genbook.py book.txt /tmp/chessbook.h
-          diff -q /tmp/chessbook.h chessbook.h
-
   coherent:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+      - name: Check out the chess source from Commodore_900_software
+        env:
+          WANT: ${{ inputs.software_ref }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          set -o pipefail
+          url=https://github.com/telperion2025/Commodore_900_software
+          ref="$WANT"
+          if [ -z "$ref" ]; then
+            if git ls-remote --exit-code --heads "$url" "$BRANCH" >/dev/null; then ref="$BRANCH"; else ref=main; fi
+          fi
+          git init -q sw && cd sw
+          git fetch -q --depth 1 "$url" "$ref"
+          git checkout -q FETCH_HEAD
+          echo "chess source: Commodore_900_software $ref $(git rev-parse --short HEAD)" | tee -a "../$LOG"
+          test -f own/chess900/chess.c
       - name: Install FPC >= 3.2.2
         run: |
           set -o pipefail
@@ -92,7 +86,7 @@ jobs:
           mkdir -p bin lib
           fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkcoherent.pas 2>&1 | tee -a "$LOG"
           fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkchess.pas 2>&1 | tee -a "$LOG"
-          gcc -O2 -DHOST -std=gnu89 -w -o bin/chess-host tools/chess-src/chess.c
+          gcc -O2 -DHOST -std=gnu89 -w -o bin/chess-host sw/own/chess900/chess.c
       - name: Host reference search (2000 nodes)
         run: |
           set -o pipefail
@@ -109,8 +103,8 @@ jobs:
         run: |
           set -o pipefail
           python3 tools/inject_wump.py coherent-fd.img chess-src.img \
-            tools/chess-src/chess.c tools/chess-src/chessart.h \
-            tools/chess-src/chessbook.h 2>&1 | tee -a "$LOG"
+            sw/own/chess900/chess.c sw/own/chess900/chessart.h \
+            sw/own/chess900/chessbook.h 2>&1 | tee -a "$LOG"
       - name: Real build, compile chess.c, run the gates, play-test
         timeout-minutes: 90
         run: |
