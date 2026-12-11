@@ -83,7 +83,7 @@ jobs:
         run: |
           set -o pipefail
           python3 tools/inject_wump.py coherent-fd.img coldrelay-src.img \
-            sw/own/coldrelay/*.c sw/own/coldrelay/*.h 2>&1 | tee -a "$LOG"
+            sw/own/coldrelay/*.c sw/own/coldrelay/*.h sw/own/coldrelay/*.s 2>&1 | tee -a "$LOG"
       - name: Real build, compile with Coherent cc, benchmark and play
         timeout-minutes: 90
         run: |
