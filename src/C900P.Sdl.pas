@@ -44,6 +44,10 @@ type
 
 implementation
 
+{ external 'SDL2' alone does not add -lSDL2 on Darwin (undefined _SDL_*
+  at link); ask for the library explicitly. }
+{$linklib SDL2}
+
 const
   SDL_INIT_VIDEO = $00000020;
   SDL_WINDOWPOS_CENTERED = $2FFF0000;
