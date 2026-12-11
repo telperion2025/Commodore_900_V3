@@ -60,9 +60,11 @@ type
     Profiling: Boolean;        { sample the user-mode pc every step }
     Hist: array of LongWord;   { 64K buckets by pc offset }
     KernelSteps: Int64;        { steps in system mode while profiling }
+    MulDiv: array[0..3] of Int64;  { MULTL MULT DIVL DIV executed }
     constructor Create(const ARomLo, ARomHi, AHdPath, AFloppyPath: string;
       AVerbose: Boolean);
     procedure TapStep;
+    procedure CountMulDiv;
     procedure Run(N: LongWord);
     procedure BootToShell;
     procedure TypeLine(const S: string);
@@ -232,6 +234,28 @@ begin
   end;
 end;
 
+{ the Z8000's multiply and divide take tens to hundreds of cycles
+  where most instructions take 4-14: count them so the benchmark can
+  give a cycle estimate, not just instructions. Opcode high byte with
+  the addressing-mode bits masked: $18 MULTL, $19 MULT, $1A DIVL,
+  $1B DIV. }
+procedure TSession.CountMulDiv;
+var
+  Phys: LongWord;
+  Sup: Boolean;
+  Hi: Byte;
+begin
+  if Cpu.Halt then
+    Exit;
+  Sup := False;
+  Phys := Board.Xlate(Cpu.Pc, True, False, Sup);
+  if Sup or (Phys >= MEM_SIZE) then
+    Exit;
+  Hi := Cpu.Mem^[Phys] and $3F;
+  if (Hi >= $18) and (Hi <= $1B) then
+    Inc(MulDiv[Hi - $18]);
+end;
+
 procedure TSession.TapStep;
 begin
   { tap user-mode write(4) before the step that delivers the trap:
@@ -260,6 +284,7 @@ begin
       Inc(KernelSteps)
     else
       Inc(Hist[Cpu.Pc and $FFFF]);
+    CountMulDiv;
   end;
   Board.Step;
 end;
@@ -780,15 +805,26 @@ end;
 function Bench(S: TSession; const Mode, Label_: string; N: LongInt): Int64;
 var
   First, I, Frames: LongInt;
-  D, Mn, Mx, Sum, Avg, T0: Int64;
+  D, Mn, Mx, Sum, Avg, T0, Md, Cyc: Int64;
+  WasProf: Boolean;
   Line: string;
 begin
   First := Length(S.Marks);
   T0 := S.Steps;
+  for I := 0 to 3 do
+    S.MulDiv[I] := 0;
+  WasProf := S.Profiling;
+  if not WasProf then
+  begin
+    SetLength(S.Hist, 65536);
+    S.Profiling := True;
+  end;
   S.TypeLine('coldrelay ' + Mode + ' ' + IntToStr(N));
   S.WaitFor('# ', 'the ' + Label_ + ' benchmark', 3000000000);
   { marks: start, N frame ends, run end (and possibly closes from
     exit after that) }
+  if not WasProf then
+    S.Profiling := False;
   Frames := Length(S.Marks) - First - 2;
   WriteLn('  [bench ', Label_, '] close traps seen: ',
     Length(S.Marks) - First, ' (want ', N + 2, '), run took ',
@@ -821,6 +857,19 @@ begin
     Line := Line + ' ' + Fmt(D);
   end;
   Avg := Sum div N;
+  { cycles: Z8000 data-sheet register-mode times for multiply/divide
+    (MULTL 282, MULT 70, DIVL 744, DIV 107, worst cases), 7.5 cycles
+    for everything else (a mix of 4-cycle register and 7-14-cycle
+    memory instructions). Counts cover the whole run incl. startup,
+    so they are spread over the frames as an upper bound. }
+  Md := (S.MulDiv[0] + S.MulDiv[1] + S.MulDiv[2] + S.MulDiv[3]) div N;
+  Cyc := (Avg - Md) * 15 div 2 + (S.MulDiv[0] * 282 + S.MulDiv[1] * 70 +
+    S.MulDiv[2] * 744 + S.MulDiv[3] * 107) div N;
+  WriteLn('CYCLES ', Label_, ' per frame: multl=', S.MulDiv[0] div N,
+    ' mult=', S.MulDiv[1] div N, ' divl=', S.MulDiv[2] div N,
+    ' div=', S.MulDiv[3] div N, ' est cycles=', Cyc, '; fps at 6 MHz = ',
+    FormatFloat('0.00', 6000000.0 / Cyc), ', at 10 MHz = ',
+    FormatFloat('0.00', 10000000.0 / Cyc));
   WriteLn('  [bench ', Label_, '] steps per frame:', Line);
   WriteLn('BENCH ', Label_, ' frames=', N, ' avg=', Avg, ' min=', Mn,
     ' max=', Mx, ' steps/frame; at 1.0 MIPS = ',
