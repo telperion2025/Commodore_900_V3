@@ -12,6 +12,8 @@ dump ls
 mark lantern: compile with coherent cc
 type sh build.sh
 prompt 30000000000
+type df
+prompt
 type cat cc.log
 prompt
 dump cclog

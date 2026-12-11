@@ -960,6 +960,15 @@ begin
     SwapFloppy(S, Vol3);
     S.TypeLine('');
     S.WaitFor('# ', 'the Vol3 read and build completion', 3000000000);
+    { write Coherent's buffer cache out first, or the cached image
+      boots with a stale free list and cc's temporary files fail }
+    S.TypeLine('sync');
+    S.WaitFor('# ', 'sync', 200000000);
+    S.TypeLine('sync');
+    S.WaitFor('# ', 'sync', 200000000);
+    S.TypeLine('df');
+    S.WaitFor('# ', 'df', 200000000);
+    DumpScreen(S, 'devsys-df');
     FlushHd(S, 'devsys-hd.img');
   end
   else
