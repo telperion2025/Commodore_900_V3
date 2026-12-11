@@ -86,7 +86,7 @@ jobs:
           # block 2384, and the full commented sources ran past it
           mkdir -p crsrc
           for f in sw/own/coldrelay/*.c sw/own/coldrelay/*.h; do
-            gcc -fpreprocessed -dD -E -P "$f" > "crsrc/$(basename "$f")"
+            gcc -fpreprocessed -dD -E -P "$f" | sed 's/^[ \t]*//' > "crsrc/$(basename "$f")"
           done
           for f in sw/own/coldrelay/*.s; do
             sed '/^\//d' "$f" > "crsrc/$(basename "$f")"
