@@ -7,16 +7,9 @@ do
 	cc -c -O $f >>$L 2>&1
 	echo "status $?" >>$L
 done
-echo "== link" >>$L
+echo "== link (separate I and D: code and data get 64 KB each)" >>$L
 rm -f l.out
-cc game.o play.o puzzle.o room.o gfx.o plat.o art.o world.o >>$L 2>&1
-if test -f l.out
-then
-	echo "linked small model" >>$L
-else
-	echo "== link with separate I and D" >>$L
-	cc -i game.o play.o puzzle.o room.o gfx.o plat.o art.o world.o >>$L 2>&1
-fi
+cc -i game.o play.o puzzle.o room.o gfx.o plat.o art.o world.o >>$L 2>&1
 ls -l *.o l.out >>$L 2>&1
 mv l.out lifts
 size lifts >>$L 2>&1

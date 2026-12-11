@@ -86,6 +86,17 @@ jobs:
           if [ -f lifts-hd.img ]; then
             python3 tools/games_report.py lifts-hd.img '*/lifts/build.log' 2>&1 | tee -a "$LOG"
           fi
+      - name: The built game binary (base64 in the log)
+        if: always()
+        run: |
+          if [ -f lifts-hd.img ]; then
+            python3 tools/games_report.py lifts-hd.img --extract hdfiles '*/lifts/build.log' >/dev/null 2>&1 || true
+            f=$(find hdfiles -path '*/work/lifts/lifts' -type f | head -1)
+            if [ -n "$f" ]; then
+              md5sum "$f"
+              echo "==BIN lifts"; base64 -w 0 "$f"; echo; echo "==END"
+            fi
+          fi
       - name: Screenshots (PNG, base64 in the log)
         if: always()
         run: |
