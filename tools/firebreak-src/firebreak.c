@@ -58,7 +58,8 @@ int strcmp();
 #define LH      384             /* logical playfield rows */
 #define PXW     512
 #define PFTOP   32              /* first screen row of the playfield */
-#define CHROWS  8               /* logical rows per blit chunk */
+#define CHROWS  32              /* logical rows per blit chunk */
+#define CHBYTES (CHROWS * 2 * PITCH)
 
 #define QPX(q)  ((((q) + 4096) >> 2) - 1024)    /* quarter px -> px */
 #define TCOL(x) ((((x) + 512) >> 3) - 64)       /* px -> tile column */
@@ -96,7 +97,7 @@ int strcmp();
 
 /* ------------------------------------------------------------ state */
 char pf[LW * LH];               /* logical playfield */
-UW cbw[1024];                   /* blit chunk: 16 screen rows */
+UW cbw[CHBYTES / 2];            /* blit chunk: 2*CHROWS screen rows */
 UW dblt[256];                   /* byte -> doubled word, memory order */
 char ring[64 * 64];             /* tile rows, indexed by world row & 63 */
 char tflag[NTILE];
@@ -424,6 +425,8 @@ int mktabs()
 }
 
 /* blit the logical playfield, pixel-doubled, into the frame buffer */
+int nowrite;
+
 int blitpf()
 {
 	register char *s;
@@ -439,8 +442,9 @@ int blitpf()
 				*o1++ = *o2++ = dblt[*s++ & 0xFF];
 			o1 = o2;
 		}
-		fbwrite(FB_BASE + (long)(PFTOP + k * CHROWS * 2) * PITCH,
-			(char *)cbw, 2048);
+		if (!nowrite)
+			fbwrite(FB_BASE + (long)(PFTOP + k * CHROWS * 2) * PITCH,
+				(char *)cbw, CHBYTES);
 	}
 	return 0;
 }
@@ -1852,7 +1856,7 @@ int clrstage()
 	return 0;
 }
 
-int jump, stage0, benchb, bencht;
+int jump, stage0, benchb, bencht, benchw;
 
 int stagein()
 {
@@ -2100,6 +2104,11 @@ char *argv[];
 				benchb = atoi(argv[i + 1]);
 			else if (argv[i][1] == 't')
 				bencht = atoi(argv[i + 1]);
+			else if (argv[i][1] == 'c') {
+				benchb = atoi(argv[i + 1]);
+				nowrite = 1;
+			} else if (argv[i][1] == 'w')
+				benchw = atoi(argv[i + 1]);
 			i++;
 		}
 #endif
@@ -2110,7 +2119,7 @@ char *argv[];
 	if (demo)
 		rs = 0x1234;
 	mktabs();
-	if (benchb || bencht) {
+	if (benchb || bencht || benchw) {
 		/* profiling: n blits, or n tile renders, then exit */
 		memfd = open("/dev/mem", 2);
 		stage = 0;
@@ -2119,6 +2128,8 @@ char *argv[];
 			blitpf();
 		for (i = 0; i < bencht; i++)
 			drawtiles();
+		for (i = 0; i < benchw * (LH / CHROWS); i++)
+			fbwrite(FB_BASE + (long)PFTOP * PITCH, (char *)cbw, CHBYTES);
 		printf("firebreak bench done\n");
 		exit(0);
 	}

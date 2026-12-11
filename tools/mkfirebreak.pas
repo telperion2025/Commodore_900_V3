@@ -735,6 +735,29 @@ begin
   end;
 end;
 
+function BenchSteps(S: TSession; const Cmd: string): Int64;
+var
+  M: Int64;
+begin
+  M := S.Cpu.StepCount;
+  S.TypeLine(Cmd);
+  WaitScreenBudget(S, 'firebreak bench done', Cmd, 2000000000);
+  Result := S.Cpu.StepCount - M;
+  S.WaitFor('# ', 'prompt after ' + Cmd, 200000000);
+  S.TypeLine('clear');
+  S.WaitFor('# ', 'clear', 200000000);
+end;
+
+procedure Prof(S: TSession; const F, What: string);
+var
+  A, B: Int64;
+begin
+  A := BenchSteps(S, 'firebreak -' + F + ' 1');
+  B := BenchSteps(S, 'firebreak -' + F + ' 11');
+  WriteLn('  PROFILE ', What, ': ', (B - A) div 10, ' steps each (startup ~',
+    A - (B - A) div 10, ')');
+end;
+
 procedure KeyCode(S: TSession; Code: Integer);
 var
   N: LongInt;
@@ -830,7 +853,7 @@ begin
     THiResConsole(S.Board.Video).KernelText) = 0 then
     Die('Coherent does not read back the whole firebreak.c (see wc above)');
   Mark := S.Cpu.StepCount;
-  S.TypeLine('cc -i firebreak.c');
+  S.TypeLine('cc -i -O firebreak.c');
   S.WaitFor('# ', 'the Coherent cc compile of firebreak.c', CC_TIMEOUT);
   WriteLn('  cc took ', S.Cpu.StepCount - Mark, ' steps');
   DumpScreen(S, 'C-cc');
@@ -849,22 +872,11 @@ begin
   S.TypeLine('/etc/umount /dev/fd1');
   S.WaitFor('# ', 'umount', 200000000);
 
-  WriteLn('[4a] profile: 20 blits, then 20 tile renders');
-  Mark := S.Cpu.StepCount;
-  S.TypeLine('firebreak -b 20');
-  WaitScreenBudget(S, 'firebreak bench done', 'blit bench', 2000000000);
-  WriteLn('  PROFILE blit: ', (S.Cpu.StepCount - Mark) div 20, ' steps per blit (incl. startup/20)');
-  S.WaitFor('# ', 'prompt after blit bench', 200000000);
-  Mark := S.Cpu.StepCount;
-  S.TypeLine('firebreak -b 1');
-  WaitScreenBudget(S, 'firebreak bench done', 'blit bench 1', 2000000000);
-  WriteLn('  PROFILE startup+1 blit: ', S.Cpu.StepCount - Mark, ' steps');
-  S.WaitFor('# ', 'prompt after blit bench 1', 200000000);
-  Mark := S.Cpu.StepCount;
-  S.TypeLine('firebreak -t 20');
-  WaitScreenBudget(S, 'firebreak bench done', 'tile bench', 2000000000);
-  WriteLn('  PROFILE startup+20 tile renders: ', S.Cpu.StepCount - Mark, ' steps');
-  S.WaitFor('# ', 'prompt after tile bench', 200000000);
+  WriteLn('[4a] profile (cost of N=11 minus N=1, per op)');
+  Prof(S, 'b', 'blit (double + write)');
+  Prof(S, 'c', 'double only');
+  Prof(S, 'w', 'write only (whole playfield)');
+  Prof(S, 't', 'tile render');
   WriteLn('[4] benchmark: firebreak -d ', DEMO_FRAMES);
   Mark := S.Cpu.StepCount;
   S.TypeLine('firebreak -d ' + IntToStr(DEMO_FRAMES));
