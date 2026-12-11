@@ -189,6 +189,7 @@ int kseen;
 char kb[34];
 #ifdef HOST
 char hostfb[PITCH * 800];
+int memfd;
 int hkf[256], hkk[256], nhk, hki;
 int hsnap[64], nhs;
 int hmax = 2000;
@@ -1851,7 +1852,7 @@ int clrstage()
 	return 0;
 }
 
-int jump, stage0;
+int jump, stage0, benchb, bencht;
 
 int stagein()
 {
@@ -2092,8 +2093,15 @@ char *argv[];
 	hifile = "firebreak.hi";
 #else
 	for (i = 1; i < argc; i++)
-		if (argv[i][0] == '-' && argv[i][1] == 'd' && i + 1 < argc)
-			demo = atoi(argv[++i]);
+		if (argv[i][0] == '-' && i + 1 < argc) {
+			if (argv[i][1] == 'd')
+				demo = atoi(argv[i + 1]);
+			else if (argv[i][1] == 'B')
+				benchb = atoi(argv[i + 1]);
+			else if (argv[i][1] == 'T')
+				bencht = atoi(argv[i + 1]);
+			i++;
+		}
 #endif
 	t = time((long *)0);
 	rs = (UW)(t ^ (t >> 16)) & 0xFFFF;
@@ -2102,6 +2110,18 @@ char *argv[];
 	if (demo)
 		rs = 0x1234;
 	mktabs();
+	if (benchb || bencht) {
+		/* profiling: n blits, or n tile renders, then exit */
+		memfd = open("/dev/mem", 2);
+		stage = 0;
+		stagein();
+		for (i = 0; i < benchb; i++)
+			blitpf();
+		for (i = 0; i < bencht; i++)
+			drawtiles();
+		printf("firebreak bench done\n");
+		exit(0);
+	}
 	hiload();
 	pinit();
 	fbclear();

@@ -754,7 +754,7 @@ begin
 end;
 
 const
-  DEMO_FRAMES = 300;
+  DEMO_FRAMES = 100;
 
 var
   SrcPath, OutPath, RomLo, RomHi, Vol1, Vol2, Vol3: string;
@@ -849,6 +849,22 @@ begin
   S.TypeLine('/etc/umount /dev/fd1');
   S.WaitFor('# ', 'umount', 200000000);
 
+  WriteLn('[4a] profile: 20 blits, then 20 tile renders');
+  Mark := S.Cpu.StepCount;
+  S.TypeLine('firebreak -B 20');
+  WaitScreenBudget(S, 'firebreak bench done', 'blit bench', 2000000000);
+  WriteLn('  PROFILE blit: ', (S.Cpu.StepCount - Mark) div 20, ' steps per blit (incl. startup/20)');
+  S.WaitFor('# ', 'prompt after blit bench', 200000000);
+  Mark := S.Cpu.StepCount;
+  S.TypeLine('firebreak -B 1');
+  WaitScreenBudget(S, 'firebreak bench done', 'blit bench 1', 2000000000);
+  WriteLn('  PROFILE startup+1 blit: ', S.Cpu.StepCount - Mark, ' steps');
+  S.WaitFor('# ', 'prompt after blit bench 1', 200000000);
+  Mark := S.Cpu.StepCount;
+  S.TypeLine('firebreak -T 20');
+  WaitScreenBudget(S, 'firebreak bench done', 'tile bench', 2000000000);
+  WriteLn('  PROFILE startup+20 tile renders: ', S.Cpu.StepCount - Mark, ' steps');
+  S.WaitFor('# ', 'prompt after tile bench', 200000000);
   WriteLn('[4] benchmark: firebreak -d ', DEMO_FRAMES);
   Mark := S.Cpu.StepCount;
   S.TypeLine('firebreak -d ' + IntToStr(DEMO_FRAMES));
