@@ -863,6 +863,7 @@ end;
 procedure ProfDemo(S: TSession);
 var
   Hist: array[0..4095] of Int64;
+  Hist2: array[0..255] of Int64;
   CycU, CycS, StU, StS, M, N, Best, C1: Int64;
   I, J, K: LongInt;
   Done: Boolean;
@@ -872,6 +873,7 @@ begin
   { every step is charged its estimated real Z8001 cycles, so the report
     gives both the emulator's view (steps) and real-hardware time }
   FillChar(Hist, SizeOf(Hist), 0);
+  FillChar(Hist2, SizeOf(Hist2), 0);
   CycU := 0; CycS := 0; StU := 0; StS := 0;
   M := S.Cpu.StepCount;
   S.TypeLine('firebreak -d ' + IntToStr(DEMO_FRAMES));
@@ -900,6 +902,7 @@ begin
         begin
           Inc(CycU, C1); Inc(StU);
           Inc(Hist[(SavePc shr 4) and 4095], C1);
+          Inc(Hist2[(SavePc shr 8) and 255], C1);
         end;
       end;
       S.TapStep;
@@ -946,6 +949,15 @@ begin
     WriteLn('  PROFILE user pc=', IntToHex(J * 16, 4), ' ',
       (Best * 1000) div (CycU + CycS), ' permille of cycles');
     Hist[J] := 0;
+  end;
+  { every 256-byte stretch of code with at least 0.5% of the cycles
+    (the top-30 buckets above are already zeroed: add them back) }
+  for I := 0 to 255 do
+  begin
+    Best := Hist2[I];
+    if Best * 1000 >= 5 * (CycU + CycS) then
+      WriteLn('  PROFILE code ', IntToHex(I * 256, 4), '-', IntToHex(I * 256 + 255, 4),
+        ' ', (Best * 1000) div (CycU + CycS), ' permille of cycles');
   end;
 end;
 
@@ -1066,6 +1078,14 @@ begin
   WriteLn('[4] benchmark + PC-sampling profile: firebreak -d ', DEMO_FRAMES);
   ProfDemo(S);
   DumpScreen(S, 'D-demo');
+  { function addresses, a page at a time, to read the profile by name }
+  for I := 0 to 2 do
+  begin
+    S.TypeLine('firebreak -a ' + IntToStr(I));
+    S.WaitFor('# ', 'firebreak -a', 200000000);
+    WriteLn('  [addresses page ', I, ']');
+    WriteLn(THiResConsole(S.Board.Video).KernelText);
+  end;
 
   WriteLn('[5] play from the shell with keys');
   S.TypeLine('firebreak');
