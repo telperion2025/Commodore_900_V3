@@ -45,19 +45,19 @@ jobs:
           md5sum assets/roms/*.bin
       - name: Build
         run: ./build.sh release
-      - name: Run suites on the synthetic ROM (report, debug build for line info)
-        continue-on-error: true
+      # Gate: every suite must pass on the synthetic ROM. Checks that pin
+      # Commodore EPROM bytes or addresses (interleave anchors, reset PC
+      # 0x38, RAM_check / vector-loop addresses, the chargen dump words)
+      # skip when the slots hold another image (HaveRealRoms in
+      # tests/z8001_kit.pas); ci.yml keeps running them on the real ROMs.
+      # Covers the lores multi-user login (aux-scc, synthrom S13) and the
+      # video-console diagnostics with the ROM's own font (video-lores,
+      # video-hires, hires; synthrom S14). Debug build for line info.
+      - name: All suites on the synthetic ROM (gate)
         run: |
+          set -o pipefail
           ./build.sh debug
           ./bin/run_all 2>&1 | tee suites.log
-      # Gate: the lores multi-user login (getty on the serial line, Rx
-      # interrupts armed, serial root login) must work on the synthetic
-      # ROM too (synthrom S13). Runs only this suite; the full report
-      # above still includes suites that pin real-ROM bytes.
-      - name: aux-scc suite on the synthetic ROM (gate)
-        run: |
-          ./build.sh debug
-          ./bin/run_all aux-scc
       - name: Build the floppy-image factory
         run: |
           mkdir -p lib/tools

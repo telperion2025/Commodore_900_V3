@@ -3,8 +3,10 @@ unit C900P.Video.Hires;
 
 { Hi-resolution bitmap card, Tier 1 (spec 01 section 6.4; ports
   c900/video/hires.py). 1024x800 1bpp bitmap at physical 0x3E0000
-  (0x19000 bytes); ROM chargen templates (66-byte records at image
-  0x45FE, word 4 = (code<<8)|0x0010, pixel words 9..30) with a strict
+  (0x19000 bytes); boot-ROM glyph templates (66-byte records, word 4 =
+  (code<<8)|0x0010, pixel words 9..30; at image 0x45FE in the Commodore
+  EPROMs, found by a structural scan of the 95 record tags in any other
+  boot image, e.g. the clean-room synthetic ROM's own font) with a strict
   template-match text renderer (64 cols x 24 rows, rows at 0x1200 +
   n*0x1000, 128-byte scanlines); kernel font signature scan + 85x32
   kernel renderer with inverted polarity.
@@ -62,6 +64,7 @@ type
     KernelValid: array[$20..$7F] of Boolean;
     KRev: array of TKernRevEntry;
     KernelFontBase: LongWord;
+    ChargenBase: LongWord;   { image offset of the glyph records found }
     constructor Create;
     destructor Destroy; override;
     procedure LoadChargen(const Rom: array of Byte);
@@ -100,6 +103,7 @@ begin
     KernelValid[C] := False;
   SetLength(KRev, 0);
   KernelFontBase := $FFFFFFFF;
+  ChargenBase := $FFFFFFFF;
 end;
 
 destructor THiResConsole.Destroy;
@@ -108,24 +112,60 @@ begin
   inherited Destroy;
 end;
 
+function ChargenAt(const Rom: array of Byte; Base: LongWord): Boolean;
+var
+  Code: Integer;
+  B: LongWord;
+begin
+  Result := False;
+  if Base + LongWord(GLYPH_BYTES) * $7F > LongWord(Length(Rom)) then
+    Exit;
+  for Code := $20 to $7E do
+  begin
+    B := Base + LongWord(Code) * GLYPH_BYTES;
+    if (Rom[B + 8] <> Code) or (Rom[B + 9] <> $10) then
+      Exit;
+  end;
+  Result := True;
+end;
+
+function FindChargen(const Rom: array of Byte): LongInt;
+var
+  B: LongWord;
+begin
+  if ChargenAt(Rom, CHARGEN) then
+    Exit(CHARGEN);
+  B := 0;
+  while B + LongWord(GLYPH_BYTES) * $7F <= LongWord(Length(Rom)) do
+  begin
+    if ChargenAt(Rom, B) then
+      Exit(B);
+    Inc(B);
+  end;
+  Result := -1;
+end;
+
 procedure THiResConsole.LoadChargen(const Rom: array of Byte);
 var
   Code, I: Integer;
-  Base, Head: LongWord;
+  Base: LongWord;
+  Found: LongInt;
 begin
-  if Length(Rom) < CHARGEN + GLYPH_BYTES * $7F then
+  if Length(Rom) < GLYPH_BYTES * $7F then
     raise EMachineError.Create('boot image too small for the chargen');
+  Found := FindChargen(Rom);
+  if Found < 0 then
+    raise EMachineError.Create(
+      'boot image has no chargen (no 95 records tagged (code<<8)|0x10)');
+  ChargenBase := Found;
+  SetLength(Rev, 0);
   for Code := $20 to $7E do
   begin
-    Base := CHARGEN + Code * GLYPH_BYTES;
+    Base := LongWord(Found) + LongWord(Code) * GLYPH_BYTES;
     for I := 0 to TPL_ROWS - 1 do
       Templates[Code][I] := (Word(Rom[Base + 2 * (TPL_FIRST + I)]) shl 8) or
                             Rom[Base + 2 * (TPL_FIRST + I) + 1];
     TemplateValid[Code] := True;
-    Head := (Word(Rom[Base + 8]) shl 8) or Rom[Base + 9];
-    if Head <> ((Code shl 8) or $0010) then
-      raise EMachineError.CreateFmt(
-        'chargen record %d has unexpected header %06x', [Code, Head]);
     SetLength(Rev, Length(Rev) + 1);
     Rev[High(Rev)].Code := Code;
     Rev[High(Rev)].Words := Templates[Code];

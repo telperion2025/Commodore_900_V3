@@ -253,12 +253,12 @@ var
 begin
   if not HaveRoms then
   begin
-    Skip('real-ROM chargen round-trip');
+    Skip('boot-ROM chargen round-trip');
     Exit;
   end;
   if not InterleaveBootRoms(RomLoPath, RomHiPath, Img) then
   begin
-    Skip('real-ROM chargen round-trip');
+    Skip('boot-ROM chargen round-trip');
     Exit;
   end;
   HiResInit(Con);
@@ -268,7 +268,7 @@ begin
   HiResStamp(Con, 0, 2, Ord('0'));
   HiResStamp(Con, 0, 3, Ord('0'));
   S := HiResText(Con);
-  Check('real-ROM chargen round-trip decodes C900',
+  Check('boot-ROM chargen round-trip decodes C900',
     Copy(S[0], 1, 4) = 'C900', Copy(S[0], 1, 8));
 end;
 

@@ -301,7 +301,12 @@ begin
     end;
   end;
   Check('400k board steps without core error', not Raised, ErrMsg);
-  Check('reached the RAM_check loop', SeenRamCheck, 'RAM_check not seen');
+  { 0x0DC0..0x0DCC is the Commodore EPROM's RAM_check loop: an address
+    pin that only applies to that image (any other ROM skips it) }
+  if HaveRealRoms then
+    Check('reached the RAM_check loop', SeenRamCheck, 'RAM_check not seen')
+  else
+    Skip('RAM_check loop address (Commodore EPROM pin)');
   Check('ROM enabled translation (MSEN seen)', (Mmu.Mode and $80) <> 0,
     Hex8(Mmu.Mode));
   Check('no spurious violation on the way to the getchar gate',

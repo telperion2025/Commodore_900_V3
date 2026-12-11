@@ -3,9 +3,11 @@ unit test_video_hires;
 
 { Hi-res bitmap card suite (ports tests/test_video_hires.py): pinned
   card constants, screen geometry, VRAM window through device-memory
-  regions, template-match renderer with synthetic chargen, ROM
+  regions, template-match renderer with synthetic chargen, boot-ROM
   chargen extraction, and the hires boot gate. 32 checks + 2 ROM-gated
-  skips fresh-clone (48 with ROMs).
+  skips fresh-clone. With the Commodore EPROMs the chargen pins (0x45FE,
+  'a' dump words) run; with the synthetic ROM in the slots its own font
+  is found by tag scan and the dump pin skips.
 }
 
 interface
@@ -145,6 +147,34 @@ begin
   C.Free;
 end;
 
+function TemplateBlank(const W: TGlyphWords): Boolean;
+var
+  I: Integer;
+begin
+  Result := True;
+  for I := 0 to TPL_ROWS - 1 do
+    if W[I] <> 0 then
+      Result := False;
+end;
+
+function TemplatesDistinct(V: THiResConsole): Boolean;
+var
+  A, B, I: Integer;
+  Same: Boolean;
+begin
+  Result := True;
+  for A := $20 to $7D do
+    for B := A + 1 to $7E do
+    begin
+      Same := True;
+      for I := 0 to TPL_ROWS - 1 do
+        if V.Templates[A][I] <> V.Templates[B][I] then
+          Same := False;
+      if Same then
+        Result := False;
+    end;
+end;
+
 procedure TestChargen;
 var
   Img, Bad, Short: TByteDyn;
@@ -173,19 +203,37 @@ begin
   Check('95 printable templates extracted', NValid = 95, IntToStr(NValid));
   Check('space template extracted', V.TemplateValid[$20], '');
   Check('template for ''A'' extracted', V.TemplateValid[Ord('A')], '');
-  Want[0] := $0FF0; Want[1] := $0FF0; Want[2] := $003C; Want[3] := $003C;
-  Want[4] := $0FFC; Want[5] := $0FFC; Want[6] := $3C3C; Want[7] := $3C3C;
-  Want[8] := $3C3C; Want[9] := $3C3C; Want[10] := $0FCF; Want[11] := $0FCF;
-  AOk := True;
-  for I := 0 to 11 do
-    if V.Templates[Ord('a')][6 + I] <> Want[I] then
-      AOk := False;
-  Check('''a'' pixel words 15..26 match the dump', AOk, '');
+  if HaveRealRoms then
+  begin
+    { Commodore EPROM pins: chargen at 0x45FE, 'a' as in the dump }
+    Check('EPROM chargen found at 0x45FE', V.ChargenBase = CHARGEN,
+      IntToHex(V.ChargenBase, 4));
+    Want[0] := $0FF0; Want[1] := $0FF0; Want[2] := $003C; Want[3] := $003C;
+    Want[4] := $0FFC; Want[5] := $0FFC; Want[6] := $3C3C; Want[7] := $3C3C;
+    Want[8] := $3C3C; Want[9] := $3C3C; Want[10] := $0FCF; Want[11] := $0FCF;
+    AOk := True;
+    for I := 0 to 11 do
+      if V.Templates[Ord('a')][6 + I] <> Want[I] then
+        AOk := False;
+    Check('''a'' pixel words 15..26 match the dump', AOk, '');
+  end
+  else
+  begin
+    { any other boot image (the synthetic ROM's own font): the records
+      are found by their tags, away from the EPROM offset }
+    Check('own glyph records found by tag scan',
+      (V.ChargenBase <> $FFFFFFFF) and (V.ChargenBase <> CHARGEN),
+      IntToHex(V.ChargenBase, 8));
+    Skip('''a'' pixel words (Commodore chargen dump pin)');
+  end;
+  Check('space template is blank', TemplateBlank(V.Templates[$20]), '');
+  Check('95 templates pairwise distinct (decodable)',
+    TemplatesDistinct(V), '');
   SetLength(Bad, Length(Img));
   for I := 0 to High(Img) do
     Bad[I] := Img[I];
-  Bad[CHARGEN + $20 * GLYPH_BYTES + 8] :=
-    Bad[CHARGEN + $20 * GLYPH_BYTES + 8] xor $FF;
+  Bad[V.ChargenBase + $20 * GLYPH_BYTES + 8] :=
+    Bad[V.ChargenBase + $20 * GLYPH_BYTES + 8] xor $FF;
   Raised := False;
   try
     V.LoadChargen(Bad);
