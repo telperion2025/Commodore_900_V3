@@ -806,6 +806,14 @@ begin
   S.TypeLine('ls -l');
   S.WaitFor('# ', 'ls -l', 200000000);
   DumpScreen(S, 'C-ls');
+  S.TypeLine('wc art.h firebreak.c t.c');
+  S.WaitFor('# ', 'wc', 200000000);
+  S.TypeLine('sed -n 60,70p art.h');
+  S.WaitFor('# ', 'sed art.h a', 200000000);
+  DumpScreen(S, 'C-arta');
+  S.TypeLine('sed -n 395,420p art.h');
+  S.WaitFor('# ', 'sed art.h b', 200000000);
+  DumpScreen(S, 'C-artb');
   S.TypeLine('cc -i t.c');
   S.WaitFor('# ', 'cc t.c', CC_TIMEOUT);
   S.TypeLine('l.out');

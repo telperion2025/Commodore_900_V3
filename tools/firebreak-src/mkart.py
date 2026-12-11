@@ -591,12 +591,14 @@ def main():
     for i, n in enumerate(tnames):
         out.write('#define T_%-7s %d\n' % (n.upper(), i))
     out.write('#define NTILE %d\n' % len(tnames))
-    out.write('static int sprofs[NSPR] = {%s};\n' %
-              ','.join(str(t[1]) for t in tab))
-    out.write('static char sprw[NSPR] = {%s};\n' %
-              ','.join(str(t[2]) for t in tab))
-    out.write('static char sprh[NSPR] = {%s};\n' %
-              ','.join(str(t[3]) for t in tab))
+    def arr(decl, vals):
+        out.write(decl + ' = {\n')
+        for i in range(0, len(vals), 12):
+            out.write(','.join(str(v) for v in vals[i:i + 12]) + ',\n')
+        out.write('};\n')
+    arr('static int sprofs[NSPR]', [t[1] for t in tab])
+    arr('static char sprw[NSPR]', [t[2] for t in tab])
+    arr('static char sprh[NSPR]', [t[3] for t in tab])
     out.write('static UW sprd[%d] = {\n' % len(data))
     for i in range(0, len(data), 10):
         out.write(','.join('0x%04x' % v for v in data[i:i + 10]) + ',\n')
