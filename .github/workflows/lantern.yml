@@ -1,0 +1,124 @@
+name: lantern
+
+# Lantern Line, a hi-res action game for Coherent on the C900, built by
+# Coherent itself:
+# 1. tools/mkcoherent.pas makes a blank Coherent floppy filesystem,
+# 2. tools/games/pack_lantern.sh packs the game and gamekit sources onto it,
+# 3. tools/mkgamekit.pas runs the real Coherent `build` (Vol1 -> hd, then
+#    Vol2 + Vol3; cached between runs), mounts the floppy, compiles the
+#    game with Coherent's own cc, starts it, presses keys and saves the
+#    hi-res screen as PBM files, quits, and saves the floppy,
+# 4. the screens (PNG), the run log and the game disk are pushed as one
+#    commit to the branch lantern-out, because the run artifacts are not
+#    reachable from every place the results are read.
+# Boot EPROMs are fetched at runtime with pinned MD5s and never published.
+# The dev-system image is cached inside Actions only and never published.
+# NOTE: step names must never contain an unquoted 'colon+space'.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['games/**']
+    paths: ['tools/mkgamekit.pas', 'tools/cofs_pack.py', 'tools/games/**',
+            'tools/games-src/**', '.github/workflows/lantern.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: lantern
+  cancel-in-progress: true
+
+env:
+  LOG: ci-run.log
+  VOL3: assets/Coherent.0.7.3.Vol3.bin
+  VOL3_MD5: 27f66963b11a255d6e75d8947a71fc10
+
+jobs:
+  lantern:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install FPC >= 3.2.2
+        run: |
+          set -o pipefail
+          { sudo apt-get update; sudo apt-get install -y fp-compiler-3.2.2; fpc -iV; } 2>&1 | tee -a "$LOG"
+      - name: Fetch boot EPROMs (runtime only, pinned MD5, never published)
+        timeout-minutes: 10
+        run: |
+          set -o pipefail
+          bash tools/fetch_roms.sh 2>&1 | tee -a "$LOG"
+      - name: Fetch Coherent Vol3 (pinned MD5, fatal on mismatch)
+        timeout-minutes: 5
+        run: |
+          set -o pipefail
+          {
+            curl -fsSL -o "$VOL3" \
+              "https://bozimmerman.com/anonftp/pub/cbm/firmware/computers/c900/Coherent.0.7.3.Vol3.bin" \
+              || curl -fsSL -o "$VOL3" \
+              "http://ftp.zimmers.net/anonftp/pub/cbm/firmware/computers/c900/Coherent.0.7.3.Vol3.bin"
+            echo "$VOL3_MD5  $VOL3" | md5sum -c -
+          } 2>&1 | tee -a "$LOG"
+      - name: Build the factories
+        run: |
+          set -o pipefail
+          mkdir -p bin lib
+          fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkcoherent.pas 2>&1 | tee -a "$LOG"
+          fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkgamekit.pas 2>&1 | tee -a "$LOG"
+      - name: Restore the built dev system
+        id: devsys
+        uses: actions/cache/restore@v4
+        with:
+          path: devsys-hd.img
+          key: c900-devsys-v1-${{ env.VOL3_MD5 }}
+      - name: Make a blank Coherent floppy filesystem
+        timeout-minutes: 30
+        run: |
+          set -o pipefail
+          ./bin/mkcoherent blank-fd.img --verify 2>&1 | grep -v '\[trace\]' | tee -a "$LOG"
+      - name: Pack the game sources
+        run: |
+          set -o pipefail
+          bash tools/games/pack_lantern.sh blank-fd.img lantern-fd.img 2>&1 | tee -a "$LOG"
+      - name: Compile and play in Coherent
+        timeout-minutes: 150
+        run: |
+          set -o pipefail
+          FROM=""
+          if [ -f devsys-hd.img ]; then cp devsys-hd.img devsys-cached.img; FROM="--from-hd devsys-cached.img"; fi
+          ./bin/mkgamekit tools/games/lantern.script games-hd.img --verbose $FROM 2>&1 \
+            | grep -v '\[trace\]' | tee -a "$LOG"
+      - name: Keep the built dev system for the next run
+        if: always() && steps.devsys.outputs.cache-hit != 'true' && hashFiles('devsys-hd.img') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: devsys-hd.img
+          key: c900-devsys-v1-${{ env.VOL3_MD5 }}
+      - name: Publish screens, log and game disk to lantern-out
+        if: always()
+        run: |
+          set +e
+          mkdir -p out
+          for f in lantern-*.pbm; do
+            [ -f "$f" ] && python3 -c "import sys;from PIL import Image;Image.open(sys.argv[1]).save(sys.argv[2])" "$f" "out/${f%.pbm}.png"
+          done
+          [ -f lantern-disk.img ] && gzip -9c lantern-disk.img > out/lantern-disk.img.gz
+          [ -f screens.txt ] && cp screens.txt out/
+          grep -v '\[trace\]' "$LOG" | tail -c 400000 > out/ci-run.log
+          echo "run ${{ github.run_id }} of ${{ github.sha }}" > out/RUN.txt
+          cd out
+          git init -q -b lantern-out
+          git config user.name "lantern-ci"
+          git config user.email "lantern-ci@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Lantern Line CI outputs, run ${{ github.run_id }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" lantern-out:lantern-out
+      - name: Upload outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lantern-${{ github.run_id }}
+          path: out/
+          retention-days: 14
+          if-no-files-found: warn

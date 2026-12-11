@@ -1,0 +1,41 @@
+go 736
+fall
+shot c1
+go 462
+ham
+go 430
+ham
+go 150
+fall
+shot c2
+go 860
+fall
+shot c3
+go 130
+fall
+go 832
+expect crew
+shot c4
+go 128
+wait 6
+fire
+up 870
+off r
+shot c5
+go 864
+wait 6
+fire
+up 600
+off l
+go 160
+wait 6
+fire
+up 370
+off r
+go 736
+wait 6
+fire
+up 150
+off l
+go 152
+wait 5

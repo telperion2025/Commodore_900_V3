@@ -1,0 +1,49 @@
+# Lantern Line: compile with Coherent's own cc, then play a little.
+# The sources floppy is lantern-fd.img (made by tools/games/pack_lantern.sh).
+mark lantern: mount the sources floppy
+floppy lantern-fd.img
+type /etc/mount /dev/fd1 /f0
+prompt 100000000
+type cd /f0/lantern
+prompt
+type ls -l
+prompt
+dump ls
+mark lantern: compile with coherent cc
+type sh build.sh
+prompt 30000000000
+type cat cc.log
+prompt
+dump cclog
+mark lantern: play
+type ./lantern
+run 80000000
+dump title-decode
+pbm lantern-0-title
+keys _ 40000000
+pbm lantern-1-cavern
+keys x 80000000
+pbm lantern-2-start
+keys dddddddddddddddddddd 2000000
+run 20000000
+pbm lantern-3-walk
+keys dddddddddddddddddddd 2000000
+run 40000000
+pbm lantern-4-fell
+keys _ 2000000
+run 20000000
+pbm lantern-5-rope
+keys wwwwwwwwwwwwwwwwwwww 2000000
+run 20000000
+pbm lantern-6-climb
+keys q 60000000
+prompt 200000000
+dump after-quit
+mark lantern: save the floppy with the binary
+type cd /
+prompt
+type /etc/umount /dev/fd1
+prompt 100000000
+type sync
+prompt 100000000
+flushfd lantern-disk.img
