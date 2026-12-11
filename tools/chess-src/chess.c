@@ -138,6 +138,8 @@ unsigned prevbest;
 
 int start_from_initial;     /* book only applies to normal games */
 
+void rebuild();
+
 /* ------------------------------------------------------------------ */
 /* Portable 16-bit random numbers                                      */
 
@@ -288,6 +290,7 @@ char *f;
 	}
 	hply = 0;
 	hkey = zkey_calc();
+	rebuild();
 	start_from_initial = 0;
 	return 1;
 }
@@ -318,6 +321,117 @@ void new_game()
 	for (i = 0; i < 12; i++)
 		for (j = 0; j < 64; j++)
 			hist[i][j] = 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* Piece lists and incrementally kept material + piece-square score     */
+
+int val_mg[7] = { 0, 90, 310, 330, 480, 950, 0 };
+int val_eg[7] = { 0, 110, 300, 320, 530, 980, 0 };
+int phase_w[7] = { 0, 0, 1, 1, 2, 4, 0 };
+int pass_mg[8] = { 0, 2, 5, 10, 18, 30, 50, 0 };
+int pass_eg[8] = { 0, 8, 14, 24, 40, 65, 100, 0 };
+
+int pst_mg[7][64];
+int pst_eg[7][64];
+
+int plist[2][16];       /* squares of each side's pieces */
+int pnum[2];
+int pindex[128];        /* square -> index in its side's list */
+int smg[2], seg[2];     /* material + PST, middlegame / endgame */
+int sph;                /* game phase: 0 (bare) .. 24 (all pieces) */
+int h_sc[MAXHIST][5];
+
+void pl_add(s)
+int s;
+{
+	int c;
+
+	c = COLOR(board[s]);
+	pindex[s] = pnum[c];
+	plist[c][pnum[c]++] = s;
+}
+
+void pl_del(s, c)
+int s, c;
+{
+	int i, last;
+
+	i = pindex[s];
+	last = plist[c][--pnum[c]];
+	plist[c][i] = last;
+	pindex[last] = i;
+}
+
+void pl_move(f, t, c)
+int f, t, c;
+{
+	int i;
+
+	i = pindex[f];
+	plist[c][i] = t;
+	pindex[t] = i;
+}
+
+void sc_add(p, s)
+int p, s;
+{
+	int t, c, sq;
+
+	t = TYPE(p);
+	c = COLOR(p);
+	sq = SQ64(s);
+	if (c)
+		sq ^= 56;
+	smg[c] += val_mg[t] + pst_mg[t][sq];
+	seg[c] += val_eg[t] + pst_eg[t][sq];
+	sph += phase_w[t];
+}
+
+void sc_sub(p, s)
+int p, s;
+{
+	int t, c, sq;
+
+	t = TYPE(p);
+	c = COLOR(p);
+	sq = SQ64(s);
+	if (c)
+		sq ^= 56;
+	smg[c] -= val_mg[t] + pst_mg[t][sq];
+	seg[c] -= val_eg[t] + pst_eg[t][sq];
+	sph -= phase_w[t];
+}
+
+/* rebuild lists and scores from the board */
+void rebuild()
+{
+	int s;
+
+	pnum[0] = 0;
+	pnum[1] = 0;
+	smg[0] = smg[1] = 0;
+	seg[0] = seg[1] = 0;
+	sph = 0;
+	for (s = 0; s < 120; s++) {
+		if (OFFB(s)) {
+			s += 7;
+			continue;
+		}
+		if (board[s]) {
+			pl_add(s);
+			sc_add(board[s], s);
+		}
+	}
+}
+
+void save_sc()
+{
+	h_sc[hply][0] = smg[0];
+	h_sc[hply][1] = smg[1];
+	h_sc[hply][2] = seg[0];
+	h_sc[hply][3] = seg[1];
+	h_sc[hply][4] = sph;
 }
 
 /* ------------------------------------------------------------------ */
@@ -387,6 +501,24 @@ int c;
 	return attacked(ksq[c], c ^ 1);
 }
 
+#ifdef CHECKPL
+void checkpl(where, m)
+char *where; unsigned m;
+{
+	int c, j, n, s;
+	for (c = 0; c < 2; c++) for (j = 0; j < pnum[c]; j++) {
+		s = plist[c][j];
+		if (!board[s] || COLOR(board[s]) != c || pindex[s] != j) { printf("PL BAD %s move %x c%d j%d s%x hply %d board %d pindex %d ep %d hmove-1 %x\n", where, m, c, j, s, hply, board[s], pindex[s], h_ep[hply-1], h_move[hply-2]); exit(1); }
+	}
+	n = 0;
+	for (s = 0; s < 120; s++) if (!OFFB(s) && board[s]) n++;
+	if (n != pnum[0] + pnum[1]) { printf("PL COUNT %s move %x\n", where, m); exit(1); }
+}
+#define CHK(w, m) checkpl(w, m)
+#else
+#define CHK(w, m)
+#endif
+
 /* ------------------------------------------------------------------ */
 /* Move generation                                                     */
 
@@ -421,18 +553,14 @@ int f, t, caps;
 void gen(ply, caps)
 int ply, caps;
 {
-	int s, p, t, d, i, dir, r, c;
+	int s, p, t, d, i, dir, r, c, j;
 
+	CHK("gen", 0);
 	mcnt = first[ply];
 	c = side;
-	for (s = 0; s < 120; s++) {
-		if (OFFB(s)) {
-			s += 7;
-			continue;
-		}
+	for (j = 0; j < pnum[c]; j++) {
+		s = plist[c][j];
 		p = board[s];
-		if (!p || COLOR(p) != c)
-			continue;
 		switch (TYPE(p)) {
 		case PAWN:
 			dir = c == WHITE ? 16 : -16;
@@ -536,6 +664,7 @@ unsigned m;
 {
 	int f, t, p, capt, np, cs;
 
+	CHK("makestart", m);
 	f = MFROM(m);
 	t = MTO(m);
 	p = board[f];
@@ -546,6 +675,7 @@ unsigned m;
 	h_ep[hply] = ep;
 	h_fifty[hply] = fifty;
 	h_key[hply] = hkey;
+	save_sc();
 
 	hkey ^= zcas[castle];
 	if (ep >= 0)
@@ -555,12 +685,17 @@ unsigned m;
 		cs = (COLOR(p) == WHITE) ? t - 16 : t + 16;
 		capt = board[cs];
 		hkey ^= zob[ZI(capt)][SQ64(cs)];
+		sc_sub(capt, cs);
+		pl_del(cs, COLOR(capt));
 		board[cs] = EMPTY;
 		h_capt[hply] = capt | 32;
 	} else {
 		h_capt[hply] = capt;
-		if (capt)
+		if (capt) {
 			hkey ^= zob[ZI(capt)][SQ64(t)];
+			sc_sub(capt, t);
+			pl_del(t, COLOR(capt));
+		}
 	}
 
 	np = p;
@@ -569,6 +704,9 @@ unsigned m;
 
 	hkey ^= zob[ZI(p)][SQ64(f)];
 	hkey ^= zob[ZI(np)][SQ64(t)];
+	sc_sub(p, f);
+	sc_add(np, t);
+	pl_move(f, t, COLOR(p));
 	board[t] = np;
 	board[f] = EMPTY;
 
@@ -579,11 +717,17 @@ unsigned m;
 			board[f + 3] = EMPTY;
 			hkey ^= zob[ZI(board[f + 1])][SQ64(f + 3)];
 			hkey ^= zob[ZI(board[f + 1])][SQ64(f + 1)];
+			sc_sub(board[f + 1], f + 3);
+			sc_add(board[f + 1], f + 1);
+			pl_move(f + 3, f + 1, COLOR(p));
 		} else if (f - t == 2) {
 			board[f - 1] = board[f - 4];
 			board[f - 4] = EMPTY;
 			hkey ^= zob[ZI(board[f - 1])][SQ64(f - 4)];
 			hkey ^= zob[ZI(board[f - 1])][SQ64(f - 1)];
+			sc_sub(board[f - 1], f - 4);
+			sc_add(board[f - 1], f - 1);
+			pl_move(f - 4, f - 1, COLOR(p));
 		}
 	}
 
@@ -607,6 +751,7 @@ unsigned m;
 	side ^= 1;
 	hkey ^= zside;
 	hply++;
+	CHK("make", m);
 	if (attacked(ksq[side ^ 1], side)) {
 		unmake();
 		return 0;
@@ -626,6 +771,11 @@ void unmake()
 	ep = h_ep[hply];
 	fifty = h_fifty[hply];
 	hkey = h_key[hply];
+	smg[0] = h_sc[hply][0];
+	smg[1] = h_sc[hply][1];
+	seg[0] = h_sc[hply][2];
+	seg[1] = h_sc[hply][3];
+	sph = h_sc[hply][4];
 	if (m == 0)
 		return;     /* null move */
 	f = MFROM(m);
@@ -633,23 +783,30 @@ void unmake()
 	p = h_piece[hply];
 	capt = h_capt[hply];
 	board[f] = p;
+	pl_move(t, f, COLOR(p));
 	if (capt & 32) {
 		board[t] = EMPTY;
 		cs = (COLOR(p) == WHITE) ? t - 16 : t + 16;
 		board[cs] = capt & 31;
+		pl_add(cs);
 	} else {
 		board[t] = capt;
+		if (capt)
+			pl_add(t);
 	}
 	if (TYPE(p) == KING) {
 		ksq[COLOR(p)] = f;
 		if (t - f == 2) {
 			board[f + 3] = board[f + 1];
 			board[f + 1] = EMPTY;
+			pl_move(f + 1, f + 3, COLOR(p));
 		} else if (f - t == 2) {
 			board[f - 4] = board[f - 1];
 			board[f - 1] = EMPTY;
+			pl_move(f - 1, f - 4, COLOR(p));
 		}
 	}
+	CHK("unmake", m);
 }
 
 void make_null()
@@ -661,6 +818,7 @@ void make_null()
 	h_ep[hply] = ep;
 	h_fifty[hply] = fifty;
 	h_key[hply] = hkey;
+	save_sc();
 	if (ep >= 0)
 		hkey ^= zep[FILEOF(ep)];
 	ep = -1;
@@ -673,14 +831,6 @@ void make_null()
 /* ------------------------------------------------------------------ */
 /* Evaluation                                                          */
 
-int val_mg[7] = { 0, 90, 310, 330, 480, 950, 0 };
-int val_eg[7] = { 0, 110, 300, 320, 530, 980, 0 };
-int phase_w[7] = { 0, 0, 1, 1, 2, 4, 0 };
-int pass_mg[8] = { 0, 2, 5, 10, 18, 30, 50, 0 };
-int pass_eg[8] = { 0, 8, 14, 24, 40, 65, 100, 0 };
-
-int pst_mg[7][64];
-int pst_eg[7][64];
 
 int iabs(x)
 int x;
@@ -790,18 +940,45 @@ int s, t, c;
 
 int eval_noise;     /* level 1 adds randomness */
 
-/* static evaluation from the side to move's view */
-int eval()
+#define LAZY 260
+
+/* static evaluation from the side to move's view; when the material
+   + PST score is already more than LAZY outside (alpha, beta) the
+   slow terms are skipped */
+int eval(alpha, beta)
+int alpha, beta;
 {
-	int mg[2], eg[2], ph, s, p, t, c, f, r, rr, i, n, sq;
+	int mg[2], eg[2], ph, s, t, c, f, r, rr, i, n, j;
 	int pcnt[2][10], pmax[2][10], pmin[2][10];
 	int bishops[2], minors[2], majors[2], pawns[2];
-	int sc, kf, kr, dir;
+	int sc, kf, kr, dir, own;
 	long tot;
 
+#ifdef CHECKSC
+	{
+		int a0 = smg[0], a1 = smg[1], b0 = seg[0], b1 = seg[1], c0 = sph, k;
+		int sv[2][16], sn[2];
+		for (k = 0; k < 2; k++) { sn[k] = pnum[k]; for (j = 0; j < 16; j++) sv[k][j] = plist[k][j]; }
+		rebuild();
+		if (a0 != smg[0] || a1 != smg[1] || b0 != seg[0] || b1 != seg[1] || c0 != sph || sn[0] != pnum[0] || sn[1] != pnum[1]) { printf("SC MISMATCH\n"); exit(1); }
+		for (k = 0; k < 2; k++) for (j = 0; j < sn[k]; j++) if (board[sv[k][j]] == 0 || COLOR(board[sv[k][j]]) != k) { printf("LIST MISMATCH\n"); exit(1); }
+		for (k = 0; k < 2; k++) { pnum[k] = sn[k]; for (j = 0; j < 16; j++) { plist[k][j] = sv[k][j]; if (j < sn[k]) pindex[sv[k][j]] = j; } }
+	}
+#endif
+	ph = sph > 24 ? 24 : sph;
+	if (ph >= 6) {
+		tot = (long)(smg[0] - smg[1]) * ph + (long)(seg[0] - seg[1]) * (24 - ph);
+		sc = (int)(tot / 24);
+		if (side == BLACK)
+			sc = -sc;
+		sc += 10;
+		if (sc - LAZY >= beta || sc + LAZY <= alpha)
+			return sc;
+	}
+
 	for (c = 0; c < 2; c++) {
-		mg[c] = 0;
-		eg[c] = 0;
+		mg[c] = smg[c];
+		eg[c] = seg[c];
 		bishops[c] = 0;
 		minors[c] = 0;
 		majors[c] = 0;
@@ -812,39 +989,27 @@ int eval()
 			pmin[c][f] = 8;
 		}
 	}
-	ph = 0;
 
-	/* pass 1: material, PST, pawn files */
-	for (s = 0; s < 120; s++) {
-		if (OFFB(s)) {
-			s += 7;
-			continue;
-		}
-		p = board[s];
-		if (!p)
-			continue;
-		t = TYPE(p);
-		c = COLOR(p);
-		sq = SQ64(s);
-		if (c == BLACK)
-			sq ^= 56;
-		mg[c] += val_mg[t] + pst_mg[t][sq];
-		eg[c] += val_eg[t] + pst_eg[t][sq];
-		ph += phase_w[t];
-		if (t == PAWN) {
-			f = FILEOF(s) + 1;
-			r = RANKOF(s);
-			pawns[c]++;
-			pcnt[c][f]++;
-			if (r > pmax[c][f]) pmax[c][f] = r;
-			if (r < pmin[c][f]) pmin[c][f] = r;
-		} else if (t == BISHOP) {
-			bishops[c]++;
-			minors[c]++;
-		} else if (t == KNIGHT) {
-			minors[c]++;
-		} else if (t == ROOK || t == QUEEN) {
-			majors[c]++;
+	/* pass 1: counts and pawn files */
+	for (c = 0; c < 2; c++) {
+		for (j = 0; j < pnum[c]; j++) {
+			s = plist[c][j];
+			t = TYPE(board[s]);
+			if (t == PAWN) {
+				f = FILEOF(s) + 1;
+				r = RANKOF(s);
+				pawns[c]++;
+				pcnt[c][f]++;
+				if (r > pmax[c][f]) pmax[c][f] = r;
+				if (r < pmin[c][f]) pmin[c][f] = r;
+			} else if (t == BISHOP) {
+				bishops[c]++;
+				minors[c]++;
+			} else if (t == KNIGHT) {
+				minors[c]++;
+			} else if (t == ROOK || t == QUEEN) {
+				majors[c]++;
+			}
 		}
 	}
 
@@ -854,91 +1019,78 @@ int eval()
 		return 0;
 
 	/* pass 2: pawn structure and piece activity */
-	for (s = 0; s < 120; s++) {
-		if (OFFB(s)) {
-			s += 7;
-			continue;
-		}
-		p = board[s];
-		if (!p)
-			continue;
-		t = TYPE(p);
-		c = COLOR(p);
-		f = FILEOF(s) + 1;
-		r = RANKOF(s);
-		rr = c == WHITE ? r : 7 - r;
-		switch (t) {
-		case PAWN:
-			if (pcnt[c][f] > 1) {
-				mg[c] -= 6;
-				eg[c] -= 12;
-			}
-			if (pcnt[c][f - 1] == 0 && pcnt[c][f + 1] == 0) {
-				mg[c] -= 10;
-				eg[c] -= 12;
-			}
-			/* passed? */
-			if (c == WHITE) {
-				n = pmax[1][f - 1] <= r && pmax[1][f] <= r && pmax[1][f + 1] <= r;
-			} else {
-				n = pmin[0][f - 1] >= r && pmin[0][f] >= r && pmin[0][f + 1] >= r;
-			}
-			if (n) {
-				mg[c] += pass_mg[rr];
-				eg[c] += pass_eg[rr];
-				/* blocked passer is worth less */
-				dir = c == WHITE ? 16 : -16;
-				if (!OFFB(s + dir) && board[s + dir] != EMPTY)
-					eg[c] -= pass_eg[rr] / 3;
-			}
-			break;
-		case KNIGHT:
-			n = mobility(s, t, c);
-			mg[c] += (n - 4) * 4;
-			eg[c] += (n - 4) * 4;
-			break;
-		case BISHOP:
-			n = mobility(s, t, c);
-			mg[c] += (n - 6) * 4;
-			eg[c] += (n - 6) * 5;
-			break;
-		case ROOK:
-			n = mobility(s, t, c);
-			mg[c] += (n - 7) * 2;
-			eg[c] += (n - 7) * 4;
-			if (pcnt[c][f] == 0) {
-				if (pcnt[c ^ 1][f] == 0) {
-					mg[c] += 20;
-					eg[c] += 10;
-				} else {
-					mg[c] += 10;
-					eg[c] += 5;
+	for (c = 0; c < 2; c++) {
+		own = PAWN | (c ? BLK : 0);
+		for (j = 0; j < pnum[c]; j++) {
+			s = plist[c][j];
+			t = TYPE(board[s]);
+			f = FILEOF(s) + 1;
+			r = RANKOF(s);
+			rr = c == WHITE ? r : 7 - r;
+			switch (t) {
+			case PAWN:
+				if (pcnt[c][f] > 1) {
+					mg[c] -= 6;
+					eg[c] -= 12;
 				}
-			}
-			break;
-		case QUEEN:
-			n = mobility(s, t, c);
-			mg[c] += (n - 13);
-			eg[c] += (n - 13) * 2;
-			break;
-		case KING:
-			/* shelter: own pawns in front of a castled-ish king */
-			if (rr <= 1) {
-				dir = c == WHITE ? 16 : -16;
-				for (i = -1; i <= 1; i++) {
-					kf = FILEOF(s) + i;
-					if (kf < 0 || kf > 7)
-						continue;
-					kr = s + i + dir;
-					if (board[kr] == (PAWN | (c ? BLK : 0)))
-						mg[c] += 12;
-					else if (!OFFB(kr + dir) && board[kr + dir] == (PAWN | (c ? BLK : 0)))
-						mg[c] += 6;
-					else if (pcnt[c][kf + 1] == 0)
-						mg[c] -= 15;
+				if (pcnt[c][f - 1] == 0 && pcnt[c][f + 1] == 0) {
+					mg[c] -= 10;
+					eg[c] -= 12;
 				}
+				if (c == WHITE)
+					n = pmax[1][f - 1] <= r && pmax[1][f] <= r && pmax[1][f + 1] <= r;
+				else
+					n = pmin[0][f - 1] >= r && pmin[0][f] >= r && pmin[0][f + 1] >= r;
+				if (n) {
+					mg[c] += pass_mg[rr];
+					eg[c] += pass_eg[rr];
+					dir = c == WHITE ? 16 : -16;
+					if (!OFFB(s + dir) && board[s + dir] != EMPTY)
+						eg[c] -= pass_eg[rr] / 3;
+				}
+				break;
+			case KNIGHT:
+				n = mobility(s, t, c);
+				mg[c] += (n - 4) * 4;
+				eg[c] += (n - 4) * 4;
+				break;
+			case BISHOP:
+				n = mobility(s, t, c);
+				mg[c] += (n - 6) * 4;
+				eg[c] += (n - 6) * 5;
+				break;
+			case ROOK:
+				n = mobility(s, t, c);
+				mg[c] += (n - 7) * 2;
+				eg[c] += (n - 7) * 4;
+				if (pcnt[c][f] == 0) {
+					if (pcnt[c ^ 1][f] == 0) {
+						mg[c] += 20;
+						eg[c] += 10;
+					} else {
+						mg[c] += 10;
+						eg[c] += 5;
+					}
+				}
+				break;
+			case KING:
+				if (rr <= 1) {
+					dir = c == WHITE ? 16 : -16;
+					for (i = -1; i <= 1; i++) {
+						kf = FILEOF(s) + i;
+						if (kf < 0 || kf > 7)
+							continue;
+						kr = s + i + dir;
+						if (board[kr] == own)
+							mg[c] += 12;
+						else if (!OFFB(kr + dir) && board[kr + dir] == own)
+							mg[c] += 6;
+						else if (pcnt[c][kf + 1] == 0)
+							mg[c] -= 15;
+					}
+				}
+				break;
 			}
-			break;
 		}
 	}
 
@@ -965,8 +1117,6 @@ int eval()
 		}
 	}
 
-	if (ph > 24)
-		ph = 24;
 	tot = (long)(mg[0] - mg[1]) * ph + (long)(eg[0] - eg[1]) * (24 - ph);
 	sc = (int)(tot / 24);
 
@@ -1018,15 +1168,11 @@ int repetition()
 int has_pieces(c)
 int c;
 {
-	int s, p;
+	int j, p;
 
-	for (s = 0; s < 120; s++) {
-		if (OFFB(s)) {
-			s += 7;
-			continue;
-		}
-		p = board[s];
-		if (p && COLOR(p) == c && TYPE(p) != PAWN && TYPE(p) != KING)
+	for (j = 0; j < pnum[c]; j++) {
+		p = TYPE(board[plist[c][j]]);
+		if (p != PAWN && p != KING)
 			return 1;
 	}
 	return 0;
@@ -1105,7 +1251,7 @@ int alpha, beta, ply;
 		check_limits();
 	if (stopped)
 		return 0;
-	stand = eval();
+	stand = eval(alpha, beta);
 	if (ply >= MAXPLY - 1)
 		return stand;
 	if (stand >= beta)
@@ -1178,7 +1324,7 @@ int alpha, beta, depth, ply, donull;
 	if (stopped)
 		return 0;
 	if (ply >= MAXPLY - 2)
-		return eval();
+		return eval(-INF, INF);
 
 	/* mate distance pruning */
 	if (ply) {
@@ -1212,7 +1358,7 @@ int alpha, beta, depth, ply, donull;
 
 	ev = 0;
 	if (!incheck) {
-		ev = eval();
+		ev = eval(alpha, beta);
 		if (!pv && ply) {
 			/* reverse futility */
 			if (depth <= 3 && ev - 100 * depth >= beta && beta < MATEIN && beta > -MATEIN)
@@ -1220,6 +1366,7 @@ int alpha, beta, depth, ply, donull;
 			/* null move */
 			if (donull && depth >= 3 && ev >= beta && has_pieces(side)) {
 				r = depth > 6 ? 3 : 2;
+				first[ply + 1] = first[ply];    /* child list starts here */
 				make_null();
 				s = -search(-beta, -beta + 1, depth - 1 - r, ply + 1, 0);
 				unmake();
@@ -2578,44 +2725,8 @@ char *argv[];
 		exit(0);
 	}
 	init_tables();
-	if (argc > 1 && argv[1][0] == '-' && argv[1][1] == 'w') {
-		write(1, "tables ok\n", 10);
-		init_pst();
-		write(1, "pst ok\n", 7);
-		exit(0);
-	}
 	init_pst();
 	quiet = 1;
-	if (argc > 1 && argv[1][0] == '-' && argv[1][1] == 'm') {
-		int loc;
-		printf("text main=%lx\n", (long)main);
-		printf("board=%lx mlist=%lx hkey=%lx zob=%lx\n", (long)board,
-		       (long)mlist, (long)&hkey, (long)zob);
-		printf("tt=%lx pc_s=%lx font=%lx stack=%lx\n", (long)tt_lock,
-		       (long)pc_s, (long)font16, (long)&loc);
-		printf("sizes int=%d long=%d ptr=%d char=%d\n", (int)sizeof(int),
-		       (int)sizeof(long), (int)sizeof(char *), (int)((char)200 < 0));
-		fflush(stdout);
-		exit(0);
-	}
-	if (argc > 1 && argv[1][0] == '-' && argv[1][1] == 'q') {
-		set_fen(test_fens[0]);
-		write(1, "fen ok\n", 7);
-		first[0] = 0;
-		gen(0, 0);
-		write(1, "gen ok\n", 7);
-		printf("moves %d first %d\n", first[1], first[0]);
-		fflush(stdout);
-		d = make(mlist[0]);
-		write(1, "make ok\n", 8);
-		unmake();
-		write(1, "unmake ok\n", 10);
-		n = perft(1, 0);
-		write(1, "perft ok\n", 9);
-		printf("n %ld\n", n);
-		fflush(stdout);
-		exit(0);
-	}
 	if (argc > 1 && argv[1][0] == '-') {
 		switch (argv[1][1]) {
 		case 'p':

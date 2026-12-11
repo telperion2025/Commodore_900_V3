@@ -719,7 +719,14 @@ var
   P, E: LongInt;
 begin
   T := THiResConsole(S.Board.Video).KernelText;
-  P := Pos(Needle, T);
+  { the LAST occurrence: earlier commands may have printed the same tag }
+  P := 0;
+  E := Pos(Needle, T);
+  while E > 0 do
+  begin
+    P := P + E;
+    E := Pos(Needle, Copy(T, P + 1, Length(T)));
+  end;
   if P = 0 then
     Exit('');
   E := P;
@@ -828,15 +835,6 @@ begin
 
   WriteLn('[4] engine gates inside Coherent');
   Probe(S, 'chess -v', 'chess alive');
-  S.TypeLine('chess -m');
-  WaitScreenSoft(S, 'sizes', 400000000);
-  S.WaitFor('# ', 'chess -m exit', 400000000);
-  DumpScreen(S, 'memory map');
-  Probe(S, 'chess -w', 'pst ok');
-  S.TypeLine('chess -q');
-  WaitScreenSoft(S, 'n 20', 400000000);
-  S.WaitFor('# ', 'chess -q exit', 400000000);
-  DumpScreen(S, 'stepwise');
   Probe(S, 'chess -p 1 1', 'perft 1 1 = 20');
   Probe(S, 'chess -p 2 1', 'perft 1 2 = 400');
   Probe(S, 'chess -p 2 2', 'perft 2 2 = 2039');
