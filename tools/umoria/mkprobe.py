@@ -118,88 +118,43 @@ main()
 	exit(0);
 }}
 ''')
-    w(f'{d}/runsyn', RUNSYN)
-    w(f'{d}/runum', RUNUM)
+    w(f'{d}/runsyn', runsyn())
 
-RUNSYN = r'''# Umoria memory-fit probe, part 1: synthetic tests (Coherent sh)
-L=/work/um/syn.log
-cd /work/um
-echo "== ccx" > $L
-/bin/ccx < /dev/null >> $L 2>&1
-echo "== sizes" >> $L
-cc sizes.c >> $L 2>&1
-./l.out >> $L 2>&1
-for t in dbss dhuge di1 di2 mtest
-do
-	echo "== $t" >> $L
-	rm l.out 2>/dev/null
-	cc $t.c >> $L 2>&1
-	echo "cc $?" >> $L
-	if test -f l.out
-	then
-		size l.out >> $L 2>&1
-		./l.out >> $L 2>&1
-		echo "run $?" >> $L
-	fi
-done
-echo "== modules" >> $L
-for m in k1 k2 k3 k4 k5 k6
-do
-	cc -c $m.c >> $L 2>&1
-	size $m.o >> $L 2>&1
-done
-cc -c cm1.c cm2.c cm3.c cm4.c cm5.c cm6.c >> $L 2>&1
-for n in 1 2 3 4 5 6
-do
-	echo "-- set $n" >> $L
-	rm l.out 2>/dev/null
-	case $n in
-	1) cc cm1.o k1.o >> $L 2>&1 ;;
-	2) cc cm2.o k1.o k2.o >> $L 2>&1 ;;
-	3) cc cm3.o k1.o k2.o k3.o >> $L 2>&1 ;;
-	4) cc cm4.o k1.o k2.o k3.o k4.o >> $L 2>&1 ;;
-	5) cc cm5.o k1.o k2.o k3.o k4.o k5.o >> $L 2>&1 ;;
-	6) cc cm6.o k1.o k2.o k3.o k4.o k5.o k6.o >> $L 2>&1 ;;
-	esac
-	echo "cc $?" >> $L
-	if test -f l.out
-	then
-		size l.out >> $L 2>&1
-		./l.out >> $L 2>&1
-		echo "run $?" >> $L
-	fi
-done
-sync
-echo SYN DONE
-'''
+def runsyn():
+    """Coherent sh: ':' comments only (a '#' line is a syntax error),
+    no case, no backticks - everything unrolled on the host."""
+    o = [': Umoria probe part 1, synthetic tests', 'L=/work/um/syn.log', 'cd /work/um',
+         'echo "== ccx" > $L', '/bin/ccx < /dev/null >> $L 2>&1',
+         'echo "== sizes" >> $L', 'cc sizes.c >> $L 2>&1', './l.out >> $L 2>&1']
+    def build(tag, cmd):
+        o.extend([f'echo "== {tag}" >> $L', 'rm l.out', f'{cmd} >> $L 2>&1',
+                  'echo "cc $?" >> $L', 'size l.out >> $L 2>&1',
+                  './l.out >> $L 2>&1', 'echo "run $?" >> $L'])
+    for t in ['dbss', 'dhuge', 'di1', 'di2', 'mtest']:
+        build(t, f'cc {t}.c')
+    o.append('echo "== modules" >> $L')
+    for m in ['k1', 'k2', 'k3', 'k4', 'k5', 'k6']:
+        o.extend([f'cc -c {m}.c >> $L 2>&1', f'size {m}.o >> $L 2>&1'])
+    o.append('cc -c cm1.c cm2.c cm3.c cm4.c cm5.c cm6.c >> $L 2>&1')
+    for n in range(1, 7):
+        build(f'set {n}', f'cc cm{n}.o ' + ' '.join(f'k{i}.o' for i in range(1, n+1)))
+    o.extend(['sync', 'echo SYN DONE'])
+    return '\n'.join(o) + '\n'
 
-RUNUM = r'''# Umoria memory-fit probe, part 2: compile each Umoria file (Coherent sh)
-L=/work/um/um.log
-echo "== umoria" > $L
-for d in src1 src2
-do
-	cd /work/um/$d
-	for f in *.c
-	do
-		b=`basename $f .c`
-		cc -c $f > /work/um/err.txt 2>&1
-		echo "-- $b cc $?" >> $L
-		sed -n 1,3p /work/um/err.txt >> $L
-		if test -f $b.o
-		then
-			size $b.o >> $L 2>&1
-		fi
-		sync
-	done
-done
-echo "== link" >> $L
-cd /work/um
-cc src1/*.o src2/*.o > err.txt 2>&1
-echo "cc $?" >> $L
-sed -n 1,12p err.txt >> $L
-sync
-echo UM DONE
-'''
+def runum(names1, names2):
+    o = [': Umoria probe part 2, per-file compile', 'L=/work/um/um.log', 'echo "== umoria" > $L']
+    for d, names in (('src1', names1), ('src2', names2)):
+        o.append(f'cd /work/um/{d}')
+        for n in names:
+            b = n[:-2]
+            o.extend([f'cc -c {n} > /work/um/err.txt 2>&1', f'echo "-- {b} cc $?" >> $L',
+                      'sed -n 1,3p /work/um/err.txt >> $L', f'size {b}.o >> $L 2>&1', 'sync'])
+    o.extend(['echo "== link" >> $L', 'cd /work/um',
+              'cc ' + ' '.join(f'src1/{n[:-2]}.o' for n in names1) + ' ' +
+              ' '.join(f'src2/{n[:-2]}.o' for n in names2) + ' > err.txt 2>&1',
+              'echo "cc $?" >> $L', 'sed -n 1,12p err.txt >> $L', 'sync', 'echo UM DONE'])
+    return '\n'.join(o) + '\n'
+
 
 STUBS = {
     'string.h': 'char *strcpy(), *strncpy(), *strcat(), *strncat(), *strchr(), *strrchr();\n'
@@ -272,12 +227,15 @@ def sources(src, d, sysroot):
     if bad:
         raise SystemExit(f'host cpp failed on {bad}')
     # two floppies' worth: the expanded headers make ~1.2 MB in all
+    parts = {1: [], 2: []}
     half = sum(len(t) for _, t in outs) / 2
     acc = 0
     for name, text in outs:
         part = 1 if acc < half else 2
         acc += len(text)
         w(f'{d}{part}/src/{name}', text)
+        parts[part].append(name)
+    w(os.path.join(os.path.dirname(d), 'umsyn', 'runum'), runum(parts[1], parts[2]))
 
 def main():
     if len(sys.argv) != 4:
