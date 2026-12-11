@@ -79,7 +79,7 @@ jobs:
           d=tools/tidewatch-src
           python3 tools/inject_wump.py coherent-fd.img tidewatch-src.img \
             $d/tw.h $d/tw.c $d/term.c $d/gfx.c $d/schem.c $d/scope.c \
-            $d/twfont.c $d/tidewatch.dat 2>&1 | tee -a "$LOG"
+            $d/twfont.c $d/tidewatch.dat $d/alarmt.c 2>&1 | tee -a "$LOG"
       - name: Real build, compile with Coherent cc, play to ending 1
         timeout-minutes: 90
         run: |

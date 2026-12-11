@@ -797,6 +797,17 @@ begin
   end;
   S.TypeLine('ls -l /bin/tidewatch');
   S.WaitFor('# ', 'ls the binary', 200000000);
+  S.TypeLine('size /bin/tidewatch');
+  S.WaitFor('# ', 'size the binary', 200000000);
+  S.TypeLine('cc alarmt.c');
+  S.WaitFor('# ', 'cc alarmt.c', CC_TIMEOUT);
+  S.TypeLine('mv l.out /bin/alarmt');
+  S.WaitFor('# ', 'mv alarmt', 200000000);
+  S.TypeLine('alarmt');
+  S.WaitFor('# ', 'alarmt', 400000000);
+  S.TypeLine('alarmt s');
+  S.WaitFor('# ', 'alarmt s', 400000000);
+  DumpScreen(S, 'C-probe');
   S.TypeLine('mkdir /usr/games/lib');
   S.WaitFor('# ', 'mkdir', 200000000);
   S.TypeLine('cp tidewatch.dat /usr/games/lib/tidewatch.dat');
