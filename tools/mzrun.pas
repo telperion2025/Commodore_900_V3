@@ -592,6 +592,73 @@ begin
   DumpScreen(S, Tag);
 end;
 
+{ Approximate Z8001 cycle cost of the instruction at the pc, from the
+  Z8000 CPU technical manual timing tables (segmented mode, no memory
+  wait states). The emulator itself counts instructions, not cycles;
+  this is an ESTIMATE for real-speed frame rates [TBD: no hardware
+  measurement]. Mode bits 15-14 of the opcode: 10 register, 00
+  indirect/immediate, 01 direct/indexed. }
+function EstCycles(Op, W2: Word): LongInt;
+var
+  M: TMnem;
+  Md: Integer;
+  N: Integer;
+begin
+  M := TMnem(OpMnem[Op]);
+  Md := Op shr 14;
+  case M of
+    mnLd, mnLdb, mnAdd, mnAddb, mnSub, mnSubb, mnCp, mnCpb, mnAnd, mnAndb,
+    mnOr, mnOrb, mnXor, mnXorb, mnAdc, mnAdcb, mnSbc, mnSbcb, mnTest, mnTestb:
+      case Md of 2: Result := 4; 0: Result := 7; else Result := 12; end;
+    mnLdl, mnAddl, mnSubl, mnCpl, mnTestl:
+      case Md of 2: Result := 8; 0: Result := 14; else Result := 17; end;
+    mnInc, mnIncb, mnDec, mnDecb:
+      case Md of 2: Result := 4; 0: Result := 11; else Result := 14; end;
+    mnClr, mnClrb, mnNeg, mnNegb, mnCom, mnComb:
+      case Md of 2: Result := 7; 0: Result := 12; else Result := 15; end;
+    mnBit, mnBitb, mnSet, mnSetb, mnRes, mnResb:
+      case Md of 2: Result := 4; 0: Result := 11; else Result := 14; end;
+    mnLdk, mnTcc, mnTccb, mnNop, mnSetflg, mnResflg, mnComflg: Result := 5;
+    mnEx, mnExb: Result := 6;
+    mnExts, mnExtsb, mnExtsl: Result := 11;
+    mnJr: Result := 6;
+    mnDjnz, mnDbjnz: Result := 11;
+    mnJp: Result := 10;
+    mnCall: Result := 20;
+    mnCalr: Result := 15;
+    mnRet: Result := 13;
+    mnIret: Result := 16;
+    mnSc: Result := 39;
+    mnPush: Result := 11;
+    mnPushl: Result := 14;
+    mnPop: Result := 12;
+    mnPopl: Result := 14;
+    mnLdm: Result := 14 + 3 * (((W2 and $F)) + 1);
+    mnLda, mnLdar: Result := 15;
+    mnLdr, mnLdrb, mnLdrl: Result := 14;
+    mnMult: Result := 70;
+    mnMultl: Result := 282;
+    mnDiv: Result := 107;
+    mnDivl: Result := 744;
+    mnSla, mnSlab, mnSll, mnSllb, mnSlal, mnSlll:
+      begin
+        N := SmallInt(W2);
+        if N < 0 then N := -N;
+        if N > 32 then N := 32;
+        Result := 13 + 3 * N;
+      end;
+    mnSda, mnSdab, mnSdal, mnSdl, mnSdlb, mnSdll: Result := 30;
+    mnRl, mnRlb, mnRr, mnRrb, mnRlc, mnRlcb, mnRrc, mnRrcb: Result := 7;
+    mnLdi, mnLdib, mnLdd, mnLddb: Result := 9;   { per element of LDIR }
+    mnCpi, mnCpib, mnCpd, mnCpdb, mnCpir, mnCpirb, mnCpdr, mnCpdrb: Result := 11;
+    mnIn, mnInb, mnOut, mnOutb, mnSin, mnSinb, mnSout, mnSoutb: Result := 12;
+    mnLdctl, mnLdctlb, mnDi, mnEi: Result := 7;
+    mnLdps: Result := 16;
+  else
+    Result := 8;
+  end;
+end;
+
 procedure FlushHd(S: TSession; const Path: string);
 var
   Fs: TFileStream;
@@ -707,6 +774,10 @@ var
   T: Int64;
   Hist: array of Integer;
   Hits: TStringList;
+  CycU, CycS, StU, StS: Int64;
+  SavePc: LongWord;
+  Op1, Op2: Word;
+  C1: LongInt;
   K: string;
   Idx: Integer;
   Budget: Int64;
@@ -803,6 +874,56 @@ begin
       end;
       for Idx := 0 to Hits.Count - 1 do
         WriteLn('PROF ', Hits[Idx], ' ', PtrInt(Hits.Objects[Idx]));
+      Hits.Free;
+    end
+    else if Cmd = 'cyc' then
+    begin
+      { estimated cycles while a command runs; per-16-byte-pc user hot
+        spots (user mode only), kernel lumped as SYS }
+      P := Pos(' ', Arg);
+      Budget := StrToInt64(Copy(Arg, 1, P - 1));
+      S.TypeLine(Copy(Arg, P + 1, Length(Arg)));
+      Hits := TStringList.Create;
+      Hits.Sorted := True;
+      Hits.Duplicates := dupIgnore;
+      T := 0; CycU := 0; CycS := 0; StU := 0; StS := 0;
+      while T < Budget do
+      begin
+        Inc(T);
+        if S.Cpu.Halt then
+        begin
+          S.Run(1);
+          Continue;
+        end;
+        SavePc := S.Cpu.Pc;
+        try
+          Op1 := S.Cpu.FetchW;
+          Op2 := S.Cpu.FetchW;
+        except
+          Op1 := 0; Op2 := 0;
+        end;
+        S.Cpu.Pc := SavePc;
+        C1 := EstCycles(Op1, Op2);
+        if S.Cpu.SysMode then
+        begin
+          Inc(CycS, C1); Inc(StS);
+          K := 'SYS';
+        end
+        else
+        begin
+          Inc(CycU, C1); Inc(StU);
+          K := IntToHex(SavePc and $FFFFFFF0, 8);
+        end;
+        Idx := Hits.IndexOf(K);
+        if Idx < 0 then
+          Idx := Hits.AddObject(K, TObject(PtrInt(0)));
+        Hits.Objects[Idx] := TObject(PtrInt(Hits.Objects[Idx]) + C1);
+        S.Run(1);
+      end;
+      for Idx := 0 to Hits.Count - 1 do
+        WriteLn('CYC ', Hits[Idx], ' ', PtrInt(Hits.Objects[Idx]));
+      WriteLn('CYCTOTAL user steps ', StU, ' cycles ', CycU,
+        ' sys steps ', StS, ' cycles ', CycS);
       Hits.Free;
     end
     else if Cmd = 'flushfd' then
