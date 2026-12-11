@@ -8,6 +8,16 @@ unit C900P.Cio;
   0x001B / PCDATA 0x001F), the CT3 counter-timer with command-nibble
   semantics, and the machine-layer interrupt model (PA + CT3). CIO2
   attaches AROUND the MMU SIO port-lows 0xF8/0xFC.
+
+  Key release (break): Release queues a break event. The keyboard MCU
+  reports releases with bit 7 of the scan code set [S: PyReveng3
+  examples/CBM900/example_kbd.py], so PADATA hands code or $80, and
+  PCDATA bit 2 (AUX_BREAK) reads 1 while a break is latched, 0 for a
+  make [C: the Coherent kernel's Port A ISR ANDs port $001F with $04
+  for its make/break flag (kernel 3E:252E) and strips PADATA bit 7
+  (3E:2540); the ROM getchar accepts a key only with bit 2 clear].
+  How the MCU's byte reaches PA7/PC2 on the board is [TBD]; both
+  readers agree on this contract. Docs/07 s15.7 of the Python oracle.
 }
 
 interface
@@ -44,6 +54,8 @@ const
 
   KEY_READY  = $02;
   AUX_ACCEPT = $00;
+  AUX_BREAK  = $04;   { PCDATA bit 2: the latched key is a release [C] }
+  KEY_BREAK  = $80;   { break code = make code or $80 [S: PyReveng3] }
 
   KBD_STATUS = $0011;
   KBD_DATA   = $001B;
@@ -65,6 +77,7 @@ type
     Ct3Accum: LongWord;
     constructor Create(const AName: string; AKeyboard: Boolean);
     procedure Press(Key: Char);
+    procedure Release(Key: Char);
     procedure TypeStr(const S: string);
     function KeyPending: Boolean;
     procedure TickSteps(N: LongWord);
@@ -85,9 +98,11 @@ type
     procedure Write(Mode, Addr: LongWord; Value: Byte); override;
   private
     FLo, FHi: LongWord;
-    FQueue: array of Byte;
+    FQueue: array of Word;   { scan code, KEY_QUEUED_BREAK = a release }
     Latched: Byte;
     Ready: Boolean;
+    LatchedBreak: Boolean;
+    procedure Enqueue(Code: Byte; IsBreak: Boolean);
     procedure Poll;
   end;
 
@@ -97,6 +112,9 @@ implementation
 
 uses
   SysUtils, C900P.Cpu.K;
+
+const
+  KEY_QUEUED_BREAK = $100;
 
 function CioApplyCommand(Cs, V: Byte): Byte;
 var
@@ -135,6 +153,7 @@ begin
   SetLength(FQueue, 0);
   Latched := 0;
   Ready := False;
+  LatchedBreak := False;
   if AKeyboard then
   begin
     FLo := CIO1_LO;
@@ -147,13 +166,26 @@ begin
   end;
 end;
 
-procedure TZ8036CIO.Press(Key: Char);
+procedure TZ8036CIO.Enqueue(Code: Byte; IsBreak: Boolean);
 begin
   if not Keyboard then
     raise EMachineError.Create(Name + ' has no keyboard channel');
   SetLength(FQueue, Length(FQueue) + 1);
-  FQueue[High(FQueue)] := Ord(Key) and $FF;
+  if IsBreak then
+    FQueue[High(FQueue)] := (Code and $7F) or KEY_QUEUED_BREAK
+  else
+    FQueue[High(FQueue)] := Code and $7F;
   Poll;
+end;
+
+procedure TZ8036CIO.Press(Key: Char);
+begin
+  Enqueue(Ord(Key), False);
+end;
+
+procedure TZ8036CIO.Release(Key: Char);
+begin
+  Enqueue(Ord(Key), True);
 end;
 
 procedure TZ8036CIO.TypeStr(const S: string);
@@ -173,9 +205,12 @@ procedure TZ8036CIO.Poll;
 begin
   if (Length(FQueue) > 0) and (not Ready) then
   begin
+    LatchedBreak := (FQueue[0] and KEY_QUEUED_BREAK) <> 0;
     Latched := FQueue[0] and $7F;
+    if LatchedBreak then
+      Latched := Latched or KEY_BREAK;
     if Length(FQueue) > 1 then
-      Move(FQueue[1], FQueue[0], (Length(FQueue) - 1) * SizeOf(Byte));
+      Move(FQueue[1], FQueue[0], (Length(FQueue) - 1) * SizeOf(Word));
     SetLength(FQueue, Length(FQueue) - 1);
     Ready := True;
     Regs[REG_PACS] := Regs[REG_PACS] or CS_IP;
@@ -299,6 +334,7 @@ begin
       Result := Latched;
       Ready := False;
       Latched := 0;
+      LatchedBreak := False;
       Regs[REG_PACS] := Regs[REG_PACS] and not CS_IP;
       Exit;
     end;
@@ -308,7 +344,13 @@ begin
   if (Reg = REG_PCDATA) and Keyboard then
   begin
     if Ready then
-      Result := AUX_ACCEPT
+    begin
+      { bit 2: 0 = make (accept), 1 = break [C: kernel ISR] }
+      if LatchedBreak then
+        Result := AUX_BREAK
+      else
+        Result := AUX_ACCEPT;
+    end
     else
       Result := Regs[Reg];
     Exit;

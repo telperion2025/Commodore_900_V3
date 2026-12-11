@@ -5,8 +5,9 @@ unit test_cio;
   register file + reset latch, CIO1 keyboard channel, CT3 counter,
   interrupt model, CIO2 placement around the MMU SIO port-lows, Tier-3
   SCC register law, machine wiring, keyboard latch vs IP-clear and
-  single-shot CT3 edges. 60 checks + 1 ROM-gated skip fresh-clone
-  (64 with ROMs).
+  single-shot CT3 edges, key release (break) and the host keymap
+  (C900P.Keyboard). 74 checks + 1 ROM-gated skip fresh-clone (78 with
+  ROMs).
 }
 
 interface
@@ -17,7 +18,7 @@ implementation
 
 uses
   SysUtils, C900P.Cpu.K, C900P.Cpu, C900P.Bus, C900P.Board, C900P.Mmu,
-  C900P.Cio, C900P.Scc, C900P.Machine, z8001_kit;
+  C900P.Cio, C900P.Scc, C900P.Machine, C900P.Keyboard, z8001_kit;
 
 procedure TestRegisterFileAndResetLatch;
 var
@@ -86,6 +87,83 @@ begin
   Check('press on a keyboard-less CIO raises', Raised, '');
   K2.Free;
   K.Free;
+end;
+
+{ Key release (break) and the host-character keymap. Release latches
+  code or $80 and PCDATA bit 2 reads 1 for it, 0 for a make [C: the
+  kernel's Port A ISR ANDs PCDATA with $04 for its make/break flag].
+  Capitals and shifted symbols type as left-Shift make, key, left-Shift
+  break; Backspace is scan code $0E [C: kernel ktab]. }
+procedure TestKeyboardBreakAndKeymap;
+var
+  K: TZ8036CIO;
+  Ev, Ev2: TKeyEvents;
+  Raised, Ok, Ok2: Boolean;
+
+  function Is3(const E: TKeyEvents; Mod_, Code: Byte): Boolean;
+  begin
+    Result := Length(E) = 3;
+    if Result then
+      Result := (E[0].Code = Mod_) and not E[0].IsBreak and
+        (E[1].Code = Code) and not E[1].IsBreak and
+        (E[2].Code = Mod_) and E[2].IsBreak;
+  end;
+
+  function Is1(const E: TKeyEvents; Code: Byte): Boolean;
+  begin
+    Result := Length(E) = 1;
+    if Result then
+      Result := (E[0].Code = Code) and not E[0].IsBreak;
+  end;
+
+begin
+  K := TZ8036CIO.Create('C1', True);
+  K.Write(0, $0001, $00);
+  K.Press(Chr(SC_LSHIFT));
+  Check('make: PCDATA bit 2 clear', K.Read(0, KBD_AUX) = AUX_ACCEPT,
+    Hex8(K.Read(0, KBD_AUX)));
+  Check('make: PADATA hands the code', K.Read(0, KBD_DATA) = SC_LSHIFT, '');
+  K.Release(Chr(SC_LSHIFT));
+  Check('break raises the PACS IP bit', K.Read(0, KBD_STATUS) = CS_IP,
+    Hex8(K.Read(0, KBD_STATUS)));
+  Check('break: PCDATA bit 2 set (0x04)', K.Read(0, KBD_AUX) = AUX_BREAK,
+    Hex8(K.Read(0, KBD_AUX)));
+  Check('break: PADATA hands code|0x80',
+    K.Read(0, KBD_DATA) = (SC_LSHIFT or $80), '');
+  Check('break consumed: IP clear', K.Read(0, KBD_STATUS) = $00,
+    Hex8(K.Read(0, KBD_STATUS)));
+  K.Press('a');
+  Check('a make after a break reads accept on PCDATA',
+    K.Read(0, KBD_AUX) = AUX_ACCEPT, Hex8(K.Read(0, KBD_AUX)));
+  K.Free;
+  { each KeyEvents call is its own statement: under complete boolean
+    evaluation the operand order of 'and' is not guaranteed }
+  Ok := KeyEvents('A', Ev);
+  Check('''A'' types as LShift make, ''a'' key, LShift break',
+    Ok and Is3(Ev, $2A, $1E), '');
+  Ok := KeyEvents('|', Ev);
+  Check('''|'' is shifted backslash (0x2B)', Ok and Is3(Ev, $2A, $2B), '');
+  Ok := KeyEvents('>', Ev);
+  Ok2 := KeyEvents('&', Ev2);
+  Check('''>'' and ''&'' are shifted 0x34 and 0x08',
+    Ok and Ok2 and Is3(Ev, $2A, $34) and Is3(Ev2, $2A, $08), '');
+  Ok := KeyEvents(#8, Ev);
+  Ok2 := KeyEvents(#127, Ev2);
+  Check('Backspace and DEL both type scan code 0x0E',
+    Ok and Ok2 and Is1(Ev, SC_BACKSPACE) and Is1(Ev2, SC_BACKSPACE), '');
+  Ok := KeyEvents('*', Ev);
+  Check('''*'' is its own key 0x37, not right Shift 0x36',
+    Ok and Is1(Ev, $37), '');
+  Ok := KeyEvents(#3, Ev);
+  Check('Ctrl-C types as Ctrl make, c key, Ctrl break',
+    Ok and Is3(Ev, SC_CTRL, $2E), '');
+  Raised := False;
+  try
+    TextEvents(#163);
+  except
+    on E: Exception do Raised := True;
+  end;
+  Check('an untypeable character raises', Raised, '');
 end;
 
 procedure TestPacsCommandNibble;
@@ -426,6 +504,7 @@ begin
   ResetCounts;
   TestRegisterFileAndResetLatch;
   TestKeyboardChannel;
+  TestKeyboardBreakAndKeymap;
   TestPacsCommandNibble;
   TestCt3CounterTimer;
   TestInterruptModel;
