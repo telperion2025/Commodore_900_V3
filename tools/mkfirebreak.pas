@@ -877,7 +877,7 @@ begin
   S.TypeLine('firebreak -d ' + IntToStr(DEMO_FRAMES));
   N := 0;
   Done := False;
-  while (not Done) and (N < 4000000000) do
+  while (not Done) and (N < 600000000) do
   begin
     for I := 1 to 1000000 do
     begin
@@ -909,7 +909,13 @@ begin
       Done := True;
   end;
   if not Done then
+  begin
+    WriteLn('  demo did not report after ', N, ' steps; pc=',
+      IntToHex(S.Cpu.Pc, 8), ' user steps=', StU, ' system steps=', StS);
+    AsciiShot(S, 'demo-stuck');
+    DumpScreen(S, 'demo-stuck');
     Die('the demo never reported');
+  end;
   N := S.Cpu.StepCount - M;
   WriteLn('  demo: ', DEMO_FRAMES, ' frames in ', N, ' steps = ',
     N div DEMO_FRAMES, ' steps/frame (', (7000000 * DEMO_FRAMES) div N,
