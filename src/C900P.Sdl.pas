@@ -1,0 +1,241 @@
+{$mode objfpc}{$H+}{$B+}
+unit C900P.Sdl;
+
+{ Minimal hand binding of libSDL2 for the hi-res monitor window in
+  --interactive (built only with USE_SDL=1 / -dHAS_SDL).
+
+  The window shows the 1024x800 1 bpp framebuffer as monochrome.  Keys:
+  printable characters arrive as SDL_TEXTINPUT (so Shift, capitals and
+  symbols come from the host layout); Return, Backspace, Tab, Esc and
+  Ctrl+letter arrive as SDL_KEYDOWN.  F1 cycles the floppy medium;
+  closing the window quits.
+
+  SDL_Event is a 56-byte union (SDL2 SDL_events.h); it is read here from
+  a 64-byte buffer at the documented offsets rather than declared as a
+  partial record, so SDL_PollEvent can never write past it:
+    type        Uint32 @0
+    key.keysym  scancode Int32 @16, sym Int32 @20, mod Uint16 @24
+    text.text   char[32] @12 (UTF-8, NUL-terminated) }
+
+interface
+
+uses
+  SysUtils, Math;
+
+type
+  TSdlWindow = class
+  private
+    FWin, FRen, FTex: Pointer;
+    FW, FH: Integer;
+    FBuf: PByte;            { RGB24 staging buffer, W*H*3 }
+    FKeys: string;          { host chars collected by Poll }
+  public
+    constructor Create(AW, AH: Integer; const Title: string);
+    destructor Destroy; override;
+    { Blit a 1 bpp framebuffer (MSB = leftmost pixel, PitchBytes per
+      row) into the window. }
+    procedure Present1bpp(Vram: PByte; PitchBytes: Integer);
+    { Drain all pending events.  Keys typed since the last call are
+      returned in Keys, in order; DoSwap counts F1 presses; DoQuit is set
+      when the window was closed. }
+    procedure Poll(out Keys: string; out DoSwap: Integer;
+      out DoQuit: Boolean);
+  end;
+
+implementation
+
+{ external 'SDL2' alone does not add -lSDL2 on Darwin (undefined _SDL_*
+  at link); ask for the library explicitly. }
+{$linklib SDL2}
+
+const
+  SDL_INIT_VIDEO = $00000020;
+  SDL_WINDOWPOS_CENTERED = $2FFF0000;
+  SDL_WINDOW_SHOWN = $00000004;
+  SDL_PIXELFORMAT_RGB24 = $17101803;
+  SDL_TEXTUREACCESS_STREAMING = 1;
+
+  SDL_QUIT_EV = $100;
+  SDL_KEYDOWN = $300;
+  SDL_TEXTINPUT = $303;
+
+  SDLK_RETURN = $0D;
+  SDLK_BACKSPACE = $08;
+  SDLK_TAB = $09;
+  SDLK_ESCAPE = $1B;
+  SDLK_KP_ENTER = $40000058;
+  SDLK_F1 = $4000003A;
+  KMOD_CTRL = $00C0;
+
+  EV_SIZE = 64;   { >= sizeof(SDL_Event) = 56 }
+
+type
+  TEvBuf = array[0..EV_SIZE - 1] of Byte;
+
+function SDL_Init(Flags: LongWord): LongInt; cdecl; external 'SDL2';
+procedure SDL_Quit; cdecl; external 'SDL2';
+function SDL_GetError: PAnsiChar; cdecl; external 'SDL2';
+function SDL_CreateWindow(Title: PAnsiChar; X, Y, W, H: LongInt;
+  Flags: LongWord): Pointer; cdecl; external 'SDL2';
+procedure SDL_DestroyWindow(W: Pointer); cdecl; external 'SDL2';
+function SDL_CreateRenderer(W: Pointer; Index: LongInt;
+  Flags: LongWord): Pointer; cdecl; external 'SDL2';
+procedure SDL_DestroyRenderer(R: Pointer); cdecl; external 'SDL2';
+function SDL_CreateTexture(R: Pointer; Format: LongWord;
+  Access, W, H: LongInt): Pointer; cdecl; external 'SDL2';
+procedure SDL_DestroyTexture(T: Pointer); cdecl; external 'SDL2';
+function SDL_UpdateTexture(T: Pointer; Rect: Pointer; Pixels: Pointer;
+  Pitch: LongInt): LongInt; cdecl; external 'SDL2';
+function SDL_RenderClear(R: Pointer): LongInt; cdecl; external 'SDL2';
+function SDL_RenderCopy(R, T: Pointer; Src, Dst: Pointer): LongInt; cdecl;
+  external 'SDL2';
+procedure SDL_RenderPresent(R: Pointer); cdecl; external 'SDL2';
+function SDL_PollEvent(Ev: Pointer): LongInt; cdecl; external 'SDL2';
+procedure SDL_StartTextInput; cdecl; external 'SDL2';
+
+function U32(const B: TEvBuf; Off: Integer): LongWord;
+begin
+  Move(B[Off], Result, 4);
+end;
+
+function U16(const B: TEvBuf; Off: Integer): Word;
+begin
+  Move(B[Off], Result, 2);
+end;
+
+procedure SdlFail(const What: string);
+begin
+  raise Exception.Create(What + ' failed: ' + string(SDL_GetError));
+end;
+
+constructor TSdlWindow.Create(AW, AH: Integer; const Title: string);
+begin
+  inherited Create;
+  FW := AW;
+  FH := AH;
+  { FPC unmasks FPU exceptions; SDL's video and GL drivers expect the C
+    default (all masked) and trap otherwise (seen: EInvalidOp inside
+    SDL_CreateRenderer under Mesa). }
+  SetExceptionMask([exInvalidOp, exDenormalized, exZeroDivide, exOverflow,
+    exUnderflow, exPrecision]);
+  if SDL_Init(SDL_INIT_VIDEO) <> 0 then
+    SdlFail('SDL_Init');
+  FWin := SDL_CreateWindow(PAnsiChar(AnsiString(Title)),
+    SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, FW, FH,
+    SDL_WINDOW_SHOWN);
+  if FWin = nil then
+    SdlFail('SDL_CreateWindow');
+  FRen := SDL_CreateRenderer(FWin, -1, 0);
+  if FRen = nil then
+    SdlFail('SDL_CreateRenderer');
+  FTex := SDL_CreateTexture(FRen, SDL_PIXELFORMAT_RGB24,
+    SDL_TEXTUREACCESS_STREAMING, FW, FH);
+  if FTex = nil then
+    SdlFail('SDL_CreateTexture');
+  GetMem(FBuf, FW * FH * 3);
+  SDL_StartTextInput;
+end;
+
+destructor TSdlWindow.Destroy;
+begin
+  if FBuf <> nil then
+    FreeMem(FBuf);
+  if FTex <> nil then
+    SDL_DestroyTexture(FTex);
+  if FRen <> nil then
+    SDL_DestroyRenderer(FRen);
+  if FWin <> nil then
+    SDL_DestroyWindow(FWin);
+  SDL_Quit;
+  inherited Destroy;
+end;
+
+procedure TSdlWindow.Present1bpp(Vram: PByte; PitchBytes: Integer);
+var
+  X, Y: Integer;
+  Row: PByte;
+  Dst: PByte;
+  V: Byte;
+begin
+  if Vram = nil then
+    Exit;
+  Dst := FBuf;
+  for Y := 0 to FH - 1 do
+  begin
+    Row := Vram + Y * PitchBytes;
+    for X := 0 to FW - 1 do
+    begin
+      if ((Row[X shr 3] shr (7 - (X and 7))) and 1) <> 0 then
+        V := 255
+      else
+        V := 0;
+      Dst[0] := V;
+      Dst[1] := V;
+      Dst[2] := V;
+      Inc(Dst, 3);
+    end;
+  end;
+  SDL_UpdateTexture(FTex, nil, FBuf, FW * 3);
+  SDL_RenderClear(FRen);
+  SDL_RenderCopy(FRen, FTex, nil, nil);
+  SDL_RenderPresent(FRen);
+end;
+
+procedure TSdlWindow.Poll(out Keys: string; out DoSwap: Integer;
+  out DoQuit: Boolean);
+var
+  Ev: TEvBuf;
+  Sym: LongInt;
+  Md: Word;
+  I: Integer;
+begin
+  FKeys := '';
+  DoSwap := 0;
+  DoQuit := False;
+  FillChar(Ev, SizeOf(Ev), 0);
+  while SDL_PollEvent(@Ev[0]) <> 0 do
+  begin
+    case U32(Ev, 0) of
+      SDL_QUIT_EV:
+        DoQuit := True;
+      SDL_TEXTINPUT:
+        begin
+          { ASCII only; multi-byte UTF-8 has no C900 key }
+          I := 12;
+          while I < 12 + 32 do
+          begin
+            if Ev[I] = 0 then
+              Break;
+            if Ev[I] < $80 then
+              FKeys := FKeys + Chr(Ev[I]);
+            Inc(I);
+          end;
+        end;
+      SDL_KEYDOWN:
+        begin
+          Sym := LongInt(U32(Ev, 20));
+          Md := U16(Ev, 24);
+          if Sym = SDLK_F1 then
+            Inc(DoSwap)
+          else if (Sym = SDLK_RETURN) or (Sym = SDLK_KP_ENTER) then
+            FKeys := FKeys + #13
+          else if Sym = SDLK_BACKSPACE then
+            FKeys := FKeys + #8
+          else if Sym = SDLK_TAB then
+            FKeys := FKeys + #9
+          else if Sym = SDLK_ESCAPE then
+            FKeys := FKeys + #27
+          else if (Md and KMOD_CTRL) <> 0 then
+          begin
+            { Ctrl+letter makes no TEXTINPUT; send the control code }
+            if (Sym >= Ord('a')) and (Sym <= Ord('z')) then
+              FKeys := FKeys + Chr(Sym - Ord('a') + 1);
+          end;
+        end;
+    end;
+    FillChar(Ev, SizeOf(Ev), 0);
+  end;
+  Keys := FKeys;
+end;
+
+end.

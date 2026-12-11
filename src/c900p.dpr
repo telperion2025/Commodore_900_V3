@@ -35,7 +35,11 @@ uses
   C900P.Scc in 'C900P.Scc.pas',
   C900P.Hdc in 'C900P.Hdc.pas',
   C900P.Video.Hires in 'C900P.Video.Hires.pas',
-  C900P.Video.Lores in 'C900P.Video.Lores.pas';
+  C900P.Video.Lores in 'C900P.Video.Lores.pas'
+  {$IFDEF HAS_SDL}
+  , C900P.Sdl in 'C900P.Sdl.pas'
+  {$ENDIF}
+  ;
 
 const
   DefaultHd    = 'assets/Coherent.0.7.3.Vol1.Hi.Res.bin';
@@ -274,6 +278,44 @@ var
   T: string;
   LastLen: LongInt;
   Quit: Boolean;
+  {$IFDEF HAS_SDL}
+  SdlWin: TSdlWindow;
+  SdlKeys: string;
+  SdlSwaps, K: Integer;
+  SdlQuit: Boolean;
+  {$ENDIF}
+
+  { Ctrl-F (terminal) or F1 (SDL window): next --swap image into the
+    floppy drive. }
+  procedure SwapFloppy;
+  begin
+    if (Hdc = nil) or (Length(Swaps) = 0) then
+      Exit;
+    Hdc.Floppy.Load(Swaps[SwapIdx]);
+    if Vid <> nil then
+    begin
+      Write(#27'[', IntToStr(TermRows), ';1H', 'c900p: floppy <- ',
+        Swaps[SwapIdx], #27'[K');
+      Flush(Output);
+    end
+    else
+    begin
+      WriteLn;
+      WriteLn('c900p: floppy medium <- ', Swaps[SwapIdx]);
+      Flush(Output);
+    end;
+    SwapIdx := (SwapIdx + 1) mod Length(Swaps);
+  end;
+
+  { One host character to the guest: serial byte or key events. }
+  procedure InjectChar(KCh: Char);
+  begin
+    if Mode = 'scc' then
+      SccQueue := SccQueue + KCh   { paced by RunSteps }
+    else if KeyEvents(KCh, Ev) then
+      Feeder.Add(Ev);
+  end;
+
 begin
   { Input routing: on the server config there is no video console, so the
     Coherent getty listens on the serial line (main SCC chB, tty50) - feed
@@ -307,6 +349,14 @@ begin
     SccQueue := '';
     SccPos := 1;
   end;
+  {$IFDEF HAS_SDL}
+  { hires: also show the real framebuffer in a window; its keys go to the
+    same input path as the terminal's.  The terminal keeps the decoded
+    text view and the Ctrl-] quit key. }
+  SdlWin := nil;
+  if (Vid <> nil) and (Vid is THiResConsole) then
+    SdlWin := TSdlWindow.Create(1024, 800, 'Commodore 900 - hi-res monitor');
+  {$ENDIF}
   if Vid <> nil then
     EnterVideoScreen
   else
@@ -324,33 +374,25 @@ begin
       Ch := ReadKey;
       if IsHostQuitKey(Ch) then
         Quit := True
-      else if (Ch = #6) and (Hdc <> nil) then
-      begin
-        if Length(Swaps) > 0 then
-        begin
-          Hdc.Floppy.Load(Swaps[SwapIdx]);
-          if Vid <> nil then
-          begin
-            Write(#27'[', IntToStr(TermRows), ';1H', 'c900p: floppy <- ',
-              Swaps[SwapIdx], #27'[K');
-            Flush(Output);
-          end
-          else
-          begin
-            WriteLn;
-            WriteLn('c900p: floppy medium <- ', Swaps[SwapIdx]);
-            Flush(Output);
-          end;
-          SwapIdx := (SwapIdx + 1) mod Length(Swaps);
-        end;
-      end
-      else if Mode = 'scc' then
-        SccQueue := SccQueue + Ch   { paced by RunSteps }
+      else if Ch = #6 then
+        SwapFloppy
       else if Ch = #0 then
         ReadKey   { Crt extended key (arrows, F-keys): not mapped [TBD] }
-      else if KeyEvents(Ch, Ev) then
-        Feeder.Add(Ev);
+      else
+        InjectChar(Ch);
     end;
+    {$IFDEF HAS_SDL}
+    if SdlWin <> nil then
+    begin
+      SdlWin.Poll(SdlKeys, SdlSwaps, SdlQuit);
+      if SdlQuit then
+        Quit := True;
+      for K := 1 to SdlSwaps do
+        SwapFloppy;
+      for K := 1 to Length(SdlKeys) do
+        InjectChar(SdlKeys[K]);
+    end;
+    {$ENDIF}
     if Quit then
       Break;
     RunSteps(Chunk);
@@ -398,6 +440,10 @@ begin
           T := TLoresConsole(Vid).TextJoined;
       end;
       PaintScreen(T, CurRow, CurCol);
+      {$IFDEF HAS_SDL}
+      if SdlWin <> nil then
+        SdlWin.Present1bpp(PByte(THiResConsole(Vid).Vram), SCANLINE);
+      {$ENDIF}
     end
     else if B.SccConsole <> nil then
     begin
@@ -411,6 +457,9 @@ begin
       end;
     end;
   end;
+  {$IFDEF HAS_SDL}
+  FreeAndNil(SdlWin);
+  {$ENDIF}
   FreeAndNil(Feeder);
   SccIn := nil;
   if Vid <> nil then

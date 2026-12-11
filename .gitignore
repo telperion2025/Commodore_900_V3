@@ -9,3 +9,6 @@ lib/
 # assets/roms/ and kept untracked so no branch switch or sync ever carries,
 # overwrites or deletes them
 assets/roms/
+
+# local disk images built by the factories / exported by hand
+export/
