@@ -1175,6 +1175,15 @@ begin
   S.TypeLine('ls -l');
   S.WaitFor('# ', 'ls -l', 200000000);
   DumpScreen(S, 'C-ls');
+  { assembler probes (zpN.s, one instruction form each), when shipped:
+    which forms Coherent as takes. Each is assembled on its own so a
+    crash is attributed to its file. }
+  for I := 1 to 20 do
+  begin
+    S.TypeLine('cc -c zp' + IntToStr(I) + '.s');
+    S.WaitFor('# ', 'probe zp' + IntToStr(I), 300000000);
+  end;
+  DumpScreen(S, 'C-probe');
   I := Length(S.Marks);
   S.TypeLine('cc ' + Files);
   S.WaitFor('# ', 'the Coherent cc compile of Cold Relay', CC_TIMEOUT);
