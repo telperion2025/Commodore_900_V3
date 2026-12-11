@@ -62,7 +62,7 @@ jobs:
           mkdir -p frames
           python3 tools/brick-src/walkthrough.py --dumps "$PWD/frames" > keys.txt
           (cd gamedata && /tmp/brick-host < ../keys.txt) | tee host-play.txt
-          grep -q 'score 150 dead 0 won 1' host-play.txt
+          grep -q 'score 150, dead 0, won 1' host-play.txt
       - name: Prepare outputs
         if: always()
         run: |
@@ -146,6 +146,12 @@ jobs:
           for f in brick-*.pbm; do
             [ -f "$f" ] || continue
             python3 -c "import sys;from PIL import Image,ImageOps;ImageOps.invert(Image.open(sys.argv[1]).convert('L')).save(sys.argv[2])" "$f" "out/${f%.pbm}.png" || cp "$f" out/
+          done
+          # the frames also go into the log as base64 PNGs (marker
+          # lines FRAME-B64 name), for readers who cannot fetch artifacts
+          for f in out/brick-*.png; do
+            [ -f "$f" ] || continue
+            echo "FRAME-B64 $(basename "$f") $(base64 -w0 "$f")"
           done
           if [ -f brick-hd.img ]; then
             md5sum brick-hd.img > out/brick-hd.img.md5

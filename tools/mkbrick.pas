@@ -873,7 +873,7 @@ begin
         begin
           N := StrToInt(Trim(Copy(SLine, 5, Length(SLine))));
           for J := 1 to N do
-            GameKey(S, SLine[3], 1500000);
+            GameKey(S, SLine[3], 4000000);
           S.Run(20000000);
           if S.Verbose then
             WriteLn('  walked: ', SLine[3], ' x', N);
