@@ -431,6 +431,40 @@ int mktabs()
 	return 0;
 }
 
+/* parameters of the assembly inner loops (fbasm.s) */
+char *dbsrc, *trsrc, *trdst, *trlut;
+UW *dbdst;
+int dbrows;
+char tlut[8 * 32];
+
+#ifdef HOST
+int dblit()
+{
+	register char *s;
+	register UW *o1, *o2;
+	int r, j;
+
+	s = dbsrc;
+	o1 = dbdst;
+	for (r = 0; r < dbrows; r++) {
+		o2 = o1 + 64;
+		for (j = 0; j < 64; j++)
+			*o1++ = *o2++ = dblt[*s++ & 0xFF];
+		o1 = o2;
+	}
+	return 0;
+}
+
+int trow()
+{
+	int c;
+
+	for (c = 0; c < 64; c++)
+		trdst[c] = trlut[trsrc[c] & 0xFF];
+	return 0;
+}
+#endif
+
 int markrows(y, h)
 int y, h;
 {
@@ -470,15 +504,12 @@ int blitpf()
 			r1--;
 		if (r0 > r1)
 			continue;
-		s = &pf[r0 * LW];
-		o1 = cbw;
-		for (r = r0; r <= r1; r++) {
+		for (r = r0; r <= r1; r++)
 			rdirty[r] = 0;
-			o2 = o1 + 64;
-			for (j = 0; j < 64; j++)
-				*o1++ = *o2++ = dblt[*s++ & 0xFF];
-			o1 = o2;
-		}
+		dbsrc = &pf[r0 * LW];
+		dbdst = cbw;
+		dbrows = r1 - r0 + 1;
+		dblit();
 		if (!nowrite)
 			fbwrite(FB_BASE + (long)(PFTOP + r0 * 2) * PITCH,
 				(char *)cbw, (r1 - r0 + 1) * 2 * PITCH);
@@ -690,9 +721,7 @@ int id, x, y;
 /* render the visible tile rows into the playfield */
 int drawtiles()
 {
-	register char *d, *t, *g;
-	register int *to;
-	int sy, wy, c, ln, i;
+	int sy, wy, i, ln;
 
 	i = (frame >> 3) & 1;
 	tmap[T_FIRE1] = i ? T_FIRE2 : T_FIRE1;
@@ -700,21 +729,17 @@ int drawtiles()
 	i = (frame >> 4) & 1;
 	tmap[T_WATER1] = i ? T_WATER2 : T_WATER1;
 	tmap[T_WATER2] = i ? T_WATER1 : T_WATER2;
-	for (i = 0; i < NTILE; i++)
-		toff[i] = tmap[i] * 8;
-	to = toff;
-	d = pf;
+	for (ln = 0; ln < 8; ln++)
+		for (i = 0; i < NTILE; i++)
+			tlut[ln * 32 + i] = tilegfx[tmap[i] * 8 + ln];
 	for (sy = 0; sy < LH; sy++) {
-		if (!rdirty[sy]) {
-			d += LW;
+		if (!rdirty[sy])
 			continue;
-		}
 		wy = camy + sy;
-		ln = wy & 7;
-		t = &ring[((wy >> 3) & 63) * 64];
-		g = &tilegfx[ln];
-		for (c = 0; c < 64; c++)
-			*d++ = g[to[*t++]];
+		trsrc = &ring[((wy >> 3) & 63) * 64];
+		trdst = &pf[sy * LW];
+		trlut = &tlut[(wy & 7) * 32];
+		trow();
 	}
 	return 0;
 }

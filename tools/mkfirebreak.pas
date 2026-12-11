@@ -948,7 +948,7 @@ begin
   S.TypeLine('ls -l');
   S.WaitFor('# ', 'ls -l', 200000000);
   DumpScreen(S, 'C-ls');
-  S.TypeLine('wc art.h firebreak.c');
+  S.TypeLine('wc art.h firebreak.c fbasm.s');
   S.WaitFor('# ', 'wc', 200000000);
   DumpScreen(S, 'C-wc');
   { gate: Coherent must read back every injected byte (blocks past
@@ -956,11 +956,14 @@ begin
   if Pos(' ' + IntToStr(HostSize('tools/firebreak-src/art.h')) + ' ',
     THiResConsole(S.Board.Video).KernelText) = 0 then
     Die('Coherent does not read back the whole art.h (see wc above)');
+  if Pos(' ' + IntToStr(HostSize('tools/firebreak-src/fbasm.s')) + ' ',
+    THiResConsole(S.Board.Video).KernelText) = 0 then
+    Die('Coherent does not read back the whole fbasm.s (see wc above)');
   if Pos(' ' + IntToStr(HostSize('tools/firebreak-src/firebreak.c')) + ' ',
     THiResConsole(S.Board.Video).KernelText) = 0 then
     Die('Coherent does not read back the whole firebreak.c (see wc above)');
   Mark := S.Cpu.StepCount;
-  S.TypeLine('cc -i -O firebreak.c');
+  S.TypeLine('cc -i -O firebreak.c fbasm.s');
   S.WaitFor('# ', 'the Coherent cc compile of firebreak.c', CC_TIMEOUT);
   WriteLn('  cc took ', S.Cpu.StepCount - Mark, ' steps');
   DumpScreen(S, 'C-cc');
@@ -970,18 +973,6 @@ begin
   begin
     DumpScreen(S, 'FAIL-cc');
     Die('cc firebreak.c produced no l.out (see the cc output above)');
-  end;
-  S.TypeLine('cc -S -O loops.c');
-  S.WaitFor('# ', 'cc -S loops.c', CC_TIMEOUT);
-  S.TypeLine('wc loops.s');
-  S.WaitFor('# ', 'wc loops.s', 200000000);
-  DumpScreen(S, 'A-wc');
-  for I := 0 to 4 do
-  begin
-    S.TypeLine('sed -n ' + IntToStr(I * 44 + 1) + ',' + IntToStr(I * 44 + 44) +
-      'p loops.s');
-    S.WaitFor('# ', 'asm page', 200000000);
-    DumpScreen(S, 'A-' + IntToStr(I));
   end;
   S.TypeLine('size /bin/firebreak');
   S.WaitFor('# ', 'size', 200000000);
