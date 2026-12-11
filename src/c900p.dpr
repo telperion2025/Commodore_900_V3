@@ -23,7 +23,7 @@ program c900p;
   from boot-H, odd from boot-L; see C900P.Loader). }
 
 uses
-  SysUtils, Classes, Crt,
+  SysUtils, Classes, Crt, BaseUnix,
   C900P.Cpu.K in 'C900P.Cpu.K.pas',
   C900P.Cpu in 'C900P.Cpu.pas',
   C900P.Bus in 'C900P.Bus.pas',
@@ -155,10 +155,55 @@ begin
   end;
 end;
 
-procedure ClearScreen;
+{ Write straight to fd 1, past Crt: Crt's output driver parses escape
+  sequences itself and drops private modes such as ?1049h. }
+procedure RawOut(const S: string);
 begin
-  Write(#27'[2J', #27'[H');
   Flush(Output);
+  if S <> '' then
+    fpWrite(StdOutputHandle, S[1], Length(S));
+end;
+
+{ The video console runs on the terminal's alternate screen (as vi and
+  less do): nothing it paints lands in the scrollback, and quitting
+  brings back the shell screen as it was. }
+procedure EnterVideoScreen;
+begin
+  RawOut(#27'[?1049h'#27'[H'#27'[2J');
+end;
+
+{ Leave the alternate screen, then print the last guest screen (blank
+  rows at the top and bottom dropped) so the session's end is kept. }
+procedure LeaveVideoScreen(const T: string);
+var
+  Lines: TStringList;
+  R, First, Last: Integer;
+  Outs: string;
+begin
+  RawOut(#27'[?1049l');
+  Lines := TStringList.Create;
+  try
+    Lines.Text := T;
+    First := -1;
+    Last := -1;
+    for R := 0 to Lines.Count - 1 do
+    begin
+      Lines[R] := TrimRight(Lines[R]);
+      if Lines[R] <> '' then
+      begin
+        if First < 0 then
+          First := R;
+        Last := R;
+      end;
+    end;
+    Outs := '';
+    if First >= 0 then
+      for R := First to Last do
+        Outs := Outs + Lines[R] + #13#10;
+    RawOut(Outs);
+  finally
+    Lines.Free;
+  end;
 end;
 
 { Run N board steps; with --trace, report a PC parked for 1M steps
@@ -221,6 +266,7 @@ var
   Ch: Char;
   Ev: TKeyEvents;
   CurRow, CurCol: Integer;
+  NextFontScan: QWord;
   LCols, LAddr, LStart: LongWord;
   J: LongWord;
   T: string;
@@ -245,6 +291,7 @@ begin
   SwapIdx := 0;
   Vid := B.Video;
   FontBase := $FFFFFFFF;
+  NextFontScan := 0;
   if ((Mode = 'kbd') and (Kbd = nil)) or ((Mode = 'scc') and (Scc = nil)) then
   begin
     WriteLn('c900p: input device missing for --input ', Mode);
@@ -259,7 +306,7 @@ begin
     SccPos := 1;
   end;
   if Vid <> nil then
-    ClearScreen
+    EnterVideoScreen
   else
   begin
     WriteLn('c900p: interactive mode (--input ', Mode, ') - Ctrl-D quits');
@@ -312,9 +359,18 @@ begin
       CurCol := -1;
       if Vid is THiResConsole then
       begin
-        { re-scan every chunk: an early scan can latch a wrong base, and
-          the kernel font only appears once the kernel is in RAM }
-        FontBase := THiResConsole(Vid).LoadKernelFont(C.Mem, $A3AE6);
+        { The kernel font only appears once the kernel is in RAM, and an
+          early hit can be a wrong base, so keep checking.  Re-checking a
+          known base is cheap; a full memory scan is not (about a second),
+          so while no font is found scan at most every 3 s of wall time -
+          scanning every chunk slowed the hires boot ~10x. }
+        if FontBase <> $FFFFFFFF then
+          FontBase := THiResConsole(Vid).LoadKernelFont(C.Mem, FontBase)
+        else if GetTickCount64 >= NextFontScan then
+        begin
+          FontBase := THiResConsole(Vid).LoadKernelFont(C.Mem, $A3AE6);
+          NextFontScan := GetTickCount64 + 3000;
+        end;
         if FontBase <> $FFFFFFFF then
           T := THiResConsole(Vid).KernelTextJoined
         else
@@ -355,8 +411,10 @@ begin
   FreeAndNil(Feeder);
   SccIn := nil;
   if Vid <> nil then
-    ClearScreen;
-  WriteLn('final PC $', IntToHex(C.Pc, 6));
+    LeaveVideoScreen(T)
+  else
+    RawOut(#13#10);
+  RawOut('final PC $' + IntToHex(C.Pc, 6) + #13#10);
 end;
 
 var
@@ -403,8 +461,13 @@ begin
     DoTrace := HasFlag('--trace');
     DoInteractive := HasFlag('--interactive');
     DoScreen := HasFlag('--screen');
-    TermCols := StrToIntDef(NextVal('--termcols'), 80);
-    TermRows := StrToIntDef(NextVal('--termrows'), 24);
+    { default to the real terminal size (Crt reads it at start-up) }
+    if ScreenWidth > 0 then
+      TermCols := ScreenWidth;
+    if ScreenHeight > 0 then
+      TermRows := ScreenHeight;
+    TermCols := StrToIntDef(NextVal('--termcols'), TermCols);
+    TermRows := StrToIntDef(NextVal('--termrows'), TermRows);
     InputMode := NextVal('--input');
     if InputMode = '' then
       InputMode := 'auto';
