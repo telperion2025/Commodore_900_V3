@@ -41,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        session: ${{ fromJSON(inputs.session && format('["{0}"]', inputs.session) || '["probe","games"]') }}
+        session: ${{ fromJSON(inputs.session && format('["{0}"]', inputs.session) || '["sig"]') }}
     env:
       SESSION: ${{ matrix.session }}
     steps:
@@ -89,6 +89,8 @@ jobs:
           bash tools/bsdgames/pack.sh "$SESSION" sw 2>&1 | tee -a "$LOG"
       - name: Run the Coherent session
         timeout-minutes: 240
+        env:
+          C900_TRAPLOG: '1'
         run: |
           set -o pipefail
           ./bin/mkgames "tools/bsdgames/$SESSION.script" games-hd.img --verbose 2>&1 \

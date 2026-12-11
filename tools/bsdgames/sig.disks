@@ -1,0 +1,2 @@
+# IMG DIR NAME (DIR is relative to the software checkout)
+sig-fd.img ../tools/sigprobe sig

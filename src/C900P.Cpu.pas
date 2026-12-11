@@ -60,6 +60,8 @@ begin
   else if (GTrapLog > 2) and (M = mnIret) and not C.SysMode then
     WriteLn(StdErr, Format('[traplog] step=%d iret-to-user pc=%06x fcw=%04x',
       [C.StepCount, C.Pc, C.Fcw]));
+  if (C.TrapReq = TRAP_PRIVILEGED) and not C.SysMode then
+    DumpUserRing;
 end;
 
 procedure Step(C: TCore);

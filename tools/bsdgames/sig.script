@@ -1,0 +1,29 @@
+# Signal probe: compile and run sigt.c and alarmt.c with Coherent's cc.
+mark sig: mount the probe floppy
+floppy sig-fd.img
+type /etc/mount /dev/fd1 /f0
+prompt 100000000
+type mkdir /work
+prompt
+type cpdir /f0/sig /work/sig
+prompt 400000000
+type cd /work/sig
+prompt
+type cc sigt.c
+prompt 4000000000
+type mv l.out sigt
+prompt
+type cc alarmt.c
+prompt 4000000000
+type mv l.out alarmt
+prompt
+mark sig: run sigt
+type ./sigt
+prompt 1000000000
+dump sigt
+mark sig: run alarmt
+type ./alarmt
+prompt 1000000000
+type ./alarmt s
+prompt 1000000000
+dump alarmt
