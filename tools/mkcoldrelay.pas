@@ -61,10 +61,13 @@ type
     Hist: array of LongWord;   { 64K buckets by pc offset }
     KernelSteps: Int64;        { steps in system mode while profiling }
     MulDiv: array[0..3] of Int64;  { MULTL MULT DIVL DIV executed }
+    Cyc: Int64;                    { estimated cycles while profiling }
+    MarkCyc: array of Int64;       { Cyc at each close mark }
     constructor Create(const ARomLo, ARomHi, AHdPath, AFloppyPath: string;
       AVerbose: Boolean);
     procedure TapStep;
     procedure CountMulDiv;
+    procedure CountCycles;
     procedure Run(N: LongWord);
     procedure BootToShell;
     procedure TypeLine(const S: string);
@@ -234,6 +237,74 @@ begin
   end;
 end;
 
+{ Approximate Z8001 cycle cost of the instruction at the pc, from the
+  Z8000 CPU technical manual timing tables (segmented mode, no memory
+  wait states). The emulator itself counts instructions, not cycles;
+  this is an ESTIMATE (shared with the maze
+  thread's mzrun) for real-speed frame rates [TBD: no hardware
+  measurement]. Mode bits 15-14 of the opcode: 10 register, 00
+  indirect/immediate, 01 direct/indexed. }
+function EstCycles(Op, W2: Word): LongInt;
+var
+  M: TMnem;
+  Md: Integer;
+  N: Integer;
+begin
+  M := TMnem(OpMnem[Op]);
+  Md := Op shr 14;
+  case M of
+    mnLd, mnLdb, mnAdd, mnAddb, mnSub, mnSubb, mnCp, mnCpb, mnAnd, mnAndb,
+    mnOr, mnOrb, mnXor, mnXorb, mnAdc, mnAdcb, mnSbc, mnSbcb, mnTest, mnTestb:
+      case Md of 2: Result := 4; 0: Result := 7; else Result := 12; end;
+    mnLdl, mnAddl, mnSubl, mnCpl, mnTestl:
+      case Md of 2: Result := 8; 0: Result := 14; else Result := 17; end;
+    mnInc, mnIncb, mnDec, mnDecb:
+      case Md of 2: Result := 4; 0: Result := 11; else Result := 14; end;
+    mnClr, mnClrb, mnNeg, mnNegb, mnCom, mnComb:
+      case Md of 2: Result := 7; 0: Result := 12; else Result := 15; end;
+    mnBit, mnBitb, mnSet, mnSetb, mnRes, mnResb:
+      case Md of 2: Result := 4; 0: Result := 11; else Result := 14; end;
+    mnLdk, mnTcc, mnTccb, mnNop, mnSetflg, mnResflg, mnComflg: Result := 5;
+    mnEx, mnExb: Result := 6;
+    mnExts, mnExtsb, mnExtsl: Result := 11;
+    mnJr: Result := 6;
+    mnDjnz, mnDbjnz: Result := 11;
+    mnJp: Result := 10;
+    mnCall: Result := 20;
+    mnCalr: Result := 15;
+    mnRet: Result := 13;
+    mnIret: Result := 16;
+    mnSc: Result := 39;
+    mnPush: Result := 11;
+    mnPushl: Result := 14;
+    mnPop: Result := 12;
+    mnPopl: Result := 14;
+    mnLdm: Result := 14 + 3 * (((W2 and $F)) + 1);
+    mnLda, mnLdar: Result := 15;
+    mnLdr, mnLdrb, mnLdrl: Result := 14;
+    mnMult: Result := 70;
+    mnMultl: Result := 282;
+    mnDiv: Result := 107;
+    mnDivl: Result := 744;
+    mnSla, mnSlab, mnSll, mnSllb, mnSlal, mnSlll:
+      begin
+        N := SmallInt(W2);
+        if N < 0 then N := -N;
+        if N > 32 then N := 32;
+        Result := 13 + 3 * N;
+      end;
+    mnSda, mnSdab, mnSdal, mnSdl, mnSdlb, mnSdll: Result := 30;
+    mnRl, mnRlb, mnRr, mnRrb, mnRlc, mnRlcb, mnRrc, mnRrcb: Result := 7;
+    mnLdi, mnLdib, mnLdd, mnLddb: Result := 9;   { per element of LDIR }
+    mnCpi, mnCpib, mnCpd, mnCpdb, mnCpir, mnCpirb, mnCpdr, mnCpdrb: Result := 11;
+    mnIn, mnInb, mnOut, mnOutb, mnSin, mnSinb, mnSout, mnSoutb: Result := 12;
+    mnLdctl, mnLdctlb, mnDi, mnEi: Result := 7;
+    mnLdps: Result := 16;
+  else
+    Result := 8;
+  end;
+end;
+
 { the Z8000's multiply and divide take tens to hundreds of cycles
   where most instructions take 4-14: count them so the benchmark can
   give a cycle estimate, not just instructions. Opcode high byte with
@@ -256,6 +327,27 @@ begin
     Inc(MulDiv[Hi - $18]);
 end;
 
+{ every step's estimated cycles (user and kernel alike, EstCycles
+  above), so frame cost between two close marks is in cycles }
+procedure TSession.CountCycles;
+var
+  SavePc: LongWord;
+  Op1, Op2: Word;
+begin
+  if Cpu.Halt then
+    Exit;
+  SavePc := Cpu.Pc;
+  try
+    Op1 := Cpu.FetchW;
+    Op2 := Cpu.FetchW;
+  except
+    Op1 := 0;
+    Op2 := 0;
+  end;
+  Cpu.Pc := SavePc;
+  Inc(Cyc, EstCycles(Op1, Op2));
+end;
+
 procedure TSession.TapStep;
 begin
   { tap user-mode write(4) before the step that delivers the trap:
@@ -276,6 +368,8 @@ begin
     Marks[High(Marks)] := Steps;
     SetLength(MarkFd, Length(MarkFd) + 1);
     MarkFd[High(MarkFd)] := Cpu.Rw(7);
+    SetLength(MarkCyc, Length(MarkCyc) + 1);
+    MarkCyc[High(MarkCyc)] := Cyc;
   end;
   Inc(Steps);
   if Profiling then
@@ -285,6 +379,7 @@ begin
     else
       Inc(Hist[Cpu.Pc and $FFFF]);
     CountMulDiv;
+    CountCycles;
   end;
   Board.Step;
 end;
@@ -806,7 +901,7 @@ function Bench(S: TSession; const Mode, Label_: string; N: LongInt;
   Size: LongInt = -1): Int64;
 var
   First, I, Frames: LongInt;
-  D, Mn, Mx, Sum, Avg, T0, Md, Cyc: Int64;
+  D, Mn, Mx, Sum, Avg, T0, Cyc: Int64;
   WasProf: Boolean;
   Line: string;
 begin
@@ -866,12 +961,13 @@ begin
     for everything else (a mix of 4-cycle register and 7-14-cycle
     memory instructions). Counts cover the whole run incl. startup,
     so they are spread over the frames as an upper bound. }
-  Md := (S.MulDiv[0] + S.MulDiv[1] + S.MulDiv[2] + S.MulDiv[3]) div N;
-  Cyc := (Avg - Md) * 15 div 2 + (S.MulDiv[0] * 282 + S.MulDiv[1] * 70 +
-    S.MulDiv[2] * 744 + S.MulDiv[3] * 107) div N;
+  { real-hardware estimate: per-instruction Z8001 timings summed
+    between the frame marks, kernel /dev/mem copy included }
+  Cyc := (S.MarkCyc[First + N] - S.MarkCyc[First]) div N;
   WriteLn('CYCLES ', Label_, ' per frame: multl=', S.MulDiv[0] div N,
     ' mult=', S.MulDiv[1] div N, ' divl=', S.MulDiv[2] div N,
-    ' div=', S.MulDiv[3] div N, ' est cycles=', Cyc, '; fps at 6 MHz = ',
+    ' div=', S.MulDiv[3] div N, ' est cycles=', Cyc, ' (',
+    FormatFloat('0.0', Cyc / Avg), '/step); fps at 6 MHz = ',
     FormatFloat('0.00', 6000000.0 / Cyc), ', at 10 MHz = ',
     FormatFloat('0.00', 10000000.0 / Cyc));
   WriteLn('  [bench ', Label_, '] steps per frame:', Line);
