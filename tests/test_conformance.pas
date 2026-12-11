@@ -904,6 +904,54 @@ begin
   C.Free;
 end;
 
+{ Signal return in Coherent user programs: after a caught signal the
+  libc return path restores the interrupted code's flags with
+  "ldctlb flags,rl0" (8C89, seen at user pc 30F18 in the alarm()/kill()
+  probe) and reads them with "ldctlb rbd,flags". Both run in normal
+  mode, and must neither trap nor touch the control byte of the FCW.
+  LDCTL to the FCW stays privileged. }
+procedure TestSignalReturnFlags;
+var
+  C: TCore;
+  Before: Word;
+begin
+  C := Fresh;
+  C.ChangeFcw(F_SEG);
+  Before := C.Fcw;
+  C.SetRb(8, $FF);
+  { ldctlb flags,rl0 }
+  Step1(C, [$8C89], $40);
+  Check('signal return: ldctlb flags,rl0 does not trap in normal mode',
+        C.TrapReq = 0, IntToStr(C.TrapReq));
+  Check('signal return: flags byte restored, low 2 bits ignored',
+        (C.Fcw and $FF) = $FC, Hex16(C.Fcw));
+  Check('signal return: control byte unchanged (still normal mode)',
+        (C.Fcw and $FF00) = (Before and $FF00), Hex16(C.Fcw));
+  C.Free;
+
+  C := Fresh;
+  C.ChangeFcw(F_SEG or $00A8);
+  C.SetRb(8, 0);
+  { ldctlb rl0,flags }
+  Step1(C, [$8C81], $40);
+  Check('signal entry: ldctlb rl0,flags does not trap in normal mode',
+        C.TrapReq = 0, IntToStr(C.TrapReq));
+  Check('signal entry: ldctlb rl0,flags reads the flags byte',
+        C.Rb(8) = $A8, Hex16(C.Rb(8)));
+  C.Free;
+
+  C := Fresh;
+  C.ChangeFcw(F_SEG);
+  C.SetRw(4, F_SEG or F_SN);
+  { ldctl fcw,r4 : still privileged in normal mode }
+  Step1(C, [$7D4A], $40);
+  Check('ldctl fcw,r4 traps in normal mode', C.TrapReq = TRAP_PRIVILEGED,
+        IntToStr(C.TrapReq));
+  Check('ldctl fcw,r4 in normal mode leaves the FCW alone',
+        (C.Fcw and F_SN) = 0, Hex16(C.Fcw));
+  C.Free;
+end;
+
 procedure TestLdps;
 var
   C: TCore;
@@ -1070,6 +1118,7 @@ begin
   TestLdmFrame;
   TestLdmIndexedStore;
   TestLdctlbNormal;
+  TestSignalReturnFlags;
   TestCoverage;
   WriteLn('conformance: ', PassCount, ' pass, ', FailCount,
     ' fail, 0 skipped  (M1 subset; gate: 129 pass, identical to Python @ 0c58b81)');
