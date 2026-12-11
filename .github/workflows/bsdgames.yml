@@ -91,7 +91,9 @@ jobs:
         timeout-minutes: 240
         run: |
           set -o pipefail
-          ./bin/mkgames "tools/bsdgames/$SESSION.script" games-hd.img --verbose 2>&1 \
+          script="tools/bsdgames/$SESSION.script"
+          [ -f "$SESSION.gen.script" ] && script="$SESSION.gen.script"
+          ./bin/mkgames "$script" games-hd.img --verbose 2>&1 \
             | grep -v '\[trace\]' | tee -a "$LOG"
       - name: Report the logs left on the hard disk
         if: always()

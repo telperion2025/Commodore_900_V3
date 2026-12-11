@@ -13,8 +13,13 @@ case "$session" in
     python3 "$here/../cofs_pack.py" blank-fd.img probe-fd.img stage-probe kit
     ;;
   games)
+    # the sources outgrow one floppy: split the staged tree into as many
+    # floppies as it takes and write the session script that feeds them
     bash "$pool/tools/stage.sh" stage-games $(grep -v '^#' "$here/games.list")
-    python3 "$here/../cofs_pack.py" blank-fd.img games-fd.img stage-games bsdgames
+    python3 "$here/split_floppies.py" stage-games "$here/games.script" games.gen.script
+    for d in stage-split/*; do
+      python3 "$here/../cofs_pack.py" blank-fd.img "$(basename "$d").img" "$d" bsdgames
+    done
     ;;
   *)
     # one floppy per line of tools/bsdgames/SESSION.disks: IMG DIR NAME
