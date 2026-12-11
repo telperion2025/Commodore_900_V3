@@ -1,0 +1,36 @@
+# Umoria memory-fit probe: copy the two probe floppies onto the hard
+# disk, run runprobe (cc, size, run) and leave /work/um/probe.log there.
+mark umoria probe: synthetic tests floppy
+floppy umsyn-fd.img
+type /etc/mount /dev/fd1 /f0
+prompt 100000000
+type mkdir /work
+prompt
+type cpdir /f0/umsyn /work/um
+prompt 600000000
+type /etc/umount /dev/fd1
+prompt 100000000
+mark umoria probe: umoria sources floppy
+floppy umsrc-fd.img
+type /etc/mount /dev/fd1 /f0
+prompt 100000000
+type cpdir /f0/umsrc/src /work/um/src
+prompt 600000000
+type cpdir /f0/umsrc/inc /work/um/inc
+prompt 100000000
+type /etc/umount /dev/fd1
+prompt 100000000
+type ls /work/um /work/um/inc
+prompt
+dump after-copy
+type cd /work/um
+prompt
+mark umoria probe: runprobe
+type sh runprobe
+screen PROBE DONE 90000000000
+dump after-probe
+type cd /
+prompt
+type sync
+prompt 100000000
+flush
