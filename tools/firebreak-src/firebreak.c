@@ -105,6 +105,13 @@ char tmap[NTILE];
 int toff[NTILE];
 
 int camy;                       /* world y (px) of the playfield top */
+char rdirty[LH];                /* playfield rows to redraw this frame */
+char ranim[64];                 /* ring row holds animated tiles */
+int fullr = 1;                  /* redraw everything this frame */
+int lastcam = -1, lastanim = -1;
+int markp;                      /* scene pass: 1 = only mark rows */
+int spy[96], sph[96], nsp;      /* sprite row spans this frame */
+int lspy[96], lsph[96], nlsp;   /* ... and last frame */
 int gentop;                     /* lowest world tile row not generated */
 int nrows;                      /* tile rows in this stage */
 int frame;
@@ -424,7 +431,24 @@ int mktabs()
 	return 0;
 }
 
-/* blit the logical playfield, pixel-doubled, into the frame buffer */
+int markrows(y, h)
+int y, h;
+{
+	register char *p;
+	int e;
+
+	e = y + h;
+	if (y < 0)
+		y = 0;
+	if (e > LH)
+		e = LH;
+	p = &rdirty[y];
+	while (y++ < e)
+		*p++ = 1;
+	return 0;
+}
+
+/* blit the dirty playfield rows, pixel-doubled, into the frame buffer */
 int nowrite;
 
 int blitpf()
@@ -433,19 +457,41 @@ int blitpf()
 	register UW *o1, *o2;
 	int k, r, j;
 
+	int r0, r1;
+
+	if (fullr)
+		markrows(0, LH);
 	for (k = 0; k < LH / CHROWS; k++) {
-		s = &pf[k * CHROWS * LW];
+		r0 = k * CHROWS;
+		r1 = r0 + CHROWS - 1;
+		while (r0 <= r1 && !rdirty[r0])
+			r0++;
+		while (r1 >= r0 && !rdirty[r1])
+			r1--;
+		if (r0 > r1)
+			continue;
+		s = &pf[r0 * LW];
 		o1 = cbw;
-		for (r = 0; r < CHROWS; r++) {
+		for (r = r0; r <= r1; r++) {
+			rdirty[r] = 0;
 			o2 = o1 + 64;
 			for (j = 0; j < 64; j++)
 				*o1++ = *o2++ = dblt[*s++ & 0xFF];
 			o1 = o2;
 		}
 		if (!nowrite)
-			fbwrite(FB_BASE + (long)(PFTOP + k * CHROWS * 2) * PITCH,
-				(char *)cbw, CHBYTES);
+			fbwrite(FB_BASE + (long)(PFTOP + r0 * 2) * PITCH,
+				(char *)cbw, (r1 - r0 + 1) * 2 * PITCH);
 	}
+	fullr = 0;
+	return 0;
+}
+
+int blitall()
+{
+	fullr = 1;
+	blitpf();
+	fullr = 1;
 	return 0;
 }
 
@@ -574,6 +620,10 @@ char *s;
 {
 	int n, bx, r, c;
 
+	if (markp) {
+		markrows(y - 3, 8 * sc + 5);
+		return 0;
+	}
 	n = strlen(s);
 	bx = (LW - n * sc) / 2;
 	for (r = y - 3; r < y + 8 * sc + 2; r++)
@@ -597,6 +647,14 @@ int id, x, y;
 
 	nw = sprw[id];
 	h = sprh[id];
+	if (markp) {
+		markrows(y, h);
+		if (nsp < 96) {
+			spy[nsp] = y;
+			sph[nsp++] = h;
+		}
+		return 0;
+	}
 	d = &sprd[sprofs[id]];
 	sh = x & 7;
 	bx = TCOL(x);
@@ -647,6 +705,10 @@ int drawtiles()
 	to = toff;
 	d = pf;
 	for (sy = 0; sy < LH; sy++) {
+		if (!rdirty[sy]) {
+			d += LW;
+			continue;
+		}
 		wy = camy + sy;
 		ln = wy & 7;
 		t = &ring[((wy >> 3) & 63) * 64];
@@ -669,8 +731,12 @@ int wr, c;
 int tset(wr, c, t)
 int wr, c, t;
 {
-	if (c >= 0 && c < 64 && wr >= 0 && wr < nrows)
+	if (c >= 0 && c < 64 && wr >= 0 && wr < nrows) {
 		ring[(wr & 63) * 64 + c] = t;
+		if (t == T_FIRE1 || t == T_FIRE2 || t == T_WATER1 || t == T_WATER2)
+			ranim[wr & 63] = 1;
+		markrows(wr * 8 - camy, 8);
+	}
 	return 0;
 }
 
@@ -778,6 +844,8 @@ int b;
 	ty = stmap[stage][nb - 1 - b];
 	r0 = b * 8;
 	wy0 = r0 * 8;
+	for (r = r0; r < r0 + 8; r++)
+		ranim[r & 63] = 0;
 	lvl = stage + loopn * 2;
 	/* base ground */
 	for (r = r0; r < r0 + 8; r++)
@@ -1567,11 +1635,12 @@ int scroll()
 
 	if (camy <= 0 || dead)
 		return 0;
+	/* move in 4-pixel steps: frames between steps redraw only the
+	   rows sprites touch, which is far cheaper than a full redraw */
 	d = (160 * 4 - py) >> 2;
-	if (d <= 0)
+	if (d < 4)
 		return 0;
-	if (d > 2)
-		d = 2;
+	d = 4;
 	if (d > camy)
 		d = camy;
 	camy -= d;
@@ -1615,7 +1684,6 @@ int drawall()
 	int i, id, x, y, h;
 	struct ent *e;
 
-	drawtiles();
 	for (i = 0; i < NENT; i++) {
 		e = &ents[i];
 		if (e->e_ty == E_NONE)
@@ -1758,7 +1826,7 @@ int rank;
 		l[1] = nm[1];
 		l[2] = nm[2];
 		pfmsg(210, l, 3);
-		blitpf();
+		blitall();
 		if (demo)
 			k = 13;
 		else
@@ -1824,7 +1892,7 @@ int title()
 			pf[(LH - 24 + k) * LW + i] = tilegfx[(i & 3 ? T_FIRE1 : T_BRUSH) * 8 + k];
 	}
 	pfmsg(340, "PRESS SPACE TO START", 2);
-	blitpf();
+	blitall();
 	if (demo)
 		return 0;
 	for (;;) {
@@ -1911,7 +1979,7 @@ int k;
 		break;
 	case 'p':
 		pfmsg(180, "PAUSED - PRESS A KEY", 2);
-		blitpf();
+		blitall();
 		waitkey();
 		break;
 	case 27:
@@ -1973,15 +2041,9 @@ int play()
 		upexp();
 		upfire();
 		trickle();
-		drawall();
-		if (msgt) {
+		render();
+		if (msgt)
 			msgt--;
-			strcpy(l, "STAGE ");
-			l[6] = '1' + stage;
-			l[7] = 0;
-			pfmsg(120, l, 3);
-			pfmsg(160, stname[stage], 2);
-		}
 		if (clrt) {
 			if (clrt % 10 == 0)
 				boom((40 + rn(400)) * 4, (20 + rn(120)) * 4, 0);
@@ -1990,18 +2052,72 @@ int play()
 				gstate = (stage == 2) ? G_WIN : G_CLEAR;
 				hudd = 1;
 			}
-			pfmsg(180, "MACHINE WRECKED!", 2);
 		}
-		if (score > hiscore) {
+		if (score > hiscore)
 			hiscore = score;
-		}
-		blitpf();
 		if (hudd)
 			drawhud();
 #ifdef HOST
 		hosttick();
 #endif
 	}
+	return 0;
+}
+
+/* banner text over the playfield (both scene passes) */
+int banners()
+{
+	char l[40];
+
+	if (msgt) {
+			strcpy(l, "STAGE ");
+			l[6] = '1' + stage;
+			l[7] = 0;
+			pfmsg(120, l, 3);
+			pfmsg(160, stname[stage], 2);
+		}
+	if (clrt)
+		pfmsg(180, "MACHINE WRECKED!", 2);
+	return 0;
+}
+
+/* one frame of the playfield: mark, redraw dirty rows, blit */
+int render()
+{
+	int i, ph, r, r0, r1;
+
+	nsp = 0;
+	markp = 1;
+	drawall();
+	banners();
+	markp = 0;
+	if (camy != lastcam)
+		fullr = 1;
+	if (fullr)
+		markrows(0, LH);
+	else {
+		for (i = 0; i < nlsp; i++)
+			markrows(lspy[i], lsph[i]);
+		ph = ((frame >> 3) & 1) | ((frame >> 3) & 2);
+		if (ph != lastanim) {
+			r0 = camy >> 3;
+			r1 = (camy + LH - 1) >> 3;
+			for (r = r0; r <= r1; r++)
+				if (ranim[r & 63])
+					markrows(r * 8 - camy, 8);
+		}
+	}
+	lastanim = ((frame >> 3) & 1) | ((frame >> 3) & 2);
+	lastcam = camy;
+	drawtiles();
+	drawall();
+	banners();
+	blitpf();
+	for (i = 0; i < nsp; i++) {
+		lspy[i] = spy[i];
+		lsph[i] = sph[i];
+	}
+	nlsp = nsp;
 	return 0;
 }
 
@@ -2023,7 +2139,7 @@ int game()
 		if (gstate == G_CLEAR) {
 			pfmsg(140, "STAGE CLEAR", 3);
 			pfmsg(190, "RANGER BONUS AND LIFE BONUS ADDED", 1);
-			blitpf();
+			blitall();
 			drawhud();
 			for (i = 0; i < 400 && !demo; i++)
 				if (getkey() >= 0 && i > 60)
@@ -2038,7 +2154,7 @@ int game()
 			pfmsg(152, "ROAR OVER THE RIDGE AND THE RESERVE IS SAVED.", 1);
 			pfmsg(180, "BUT THE FIRE SEASON IS NOT OVER...", 1);
 			pfmsg(220, "PRESS SPACE", 2);
-			blitpf();
+			blitall();
 			drawhud();
 			if (!demo)
 				while (waitkey() != ' ')
@@ -2052,7 +2168,7 @@ int game()
 	}
 	if (gstate == G_OVER) {
 		pfmsg(150, "GAME OVER", 4);
-		blitpf();
+		blitall();
 		for (i = 0; i < 300 && !demo; i++)
 			getkey();
 	}
@@ -2125,7 +2241,7 @@ char *argv[];
 		stage = 0;
 		stagein();
 		for (i = 0; i < benchb; i++)
-			blitpf();
+			blitall();
 		for (i = 0; i < bencht; i++)
 			drawtiles();
 		for (i = 0; i < benchw * (LH / CHROWS); i++)
