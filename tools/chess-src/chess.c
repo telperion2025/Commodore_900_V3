@@ -2756,6 +2756,16 @@ char *argv[];
 	init_tables();
 	init_pst();
 	quiet = 1;
+	if (argc > 1 && argv[1][0] == '-' && argv[1][1] == 'a') {
+		printf("fa attacked=%lx gen=%lx make=%lx unmake=%lx\n", (long)attacked, (long)gen, (long)make, (long)unmake);
+		printf("fa eval=%lx mobility=%lx search=%lx quiesce=%lx\n", (long)eval, (long)mobility, (long)search, (long)quiesce);
+		printf("fa pick=%lx score_moves=%lx sc_add=%lx sc_sub=%lx\n", (long)pick, (long)score_moves, (long)sc_add, (long)sc_sub);
+		printf("fa pl_move=%lx pl_add=%lx pl_del=%lx repetition=%lx\n", (long)pl_move, (long)pl_add, (long)pl_del, (long)repetition);
+		printf("fa in_check=%lx check_limits=%lx tt_store=%lx save_sc=%lx\n", (long)in_check, (long)check_limits, (long)tt_store, (long)save_sc);
+		printf("fa has_pieces=%lx add_move=%lx add_pawn=%lx think=%lx\n", (long)has_pieces, (long)add_move, (long)add_pawn, (long)think);
+		fflush(stdout);
+		exit(0);
+	}
 	if (argc > 1 && argv[1][0] == '-') {
 		switch (argv[1][1]) {
 		case 'p':

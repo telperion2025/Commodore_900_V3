@@ -797,6 +797,50 @@ begin
   S.WaitFor('# ', Cmd + ' exit', 400000000);
 end;
 
+{ PC histogram of a 3000-node search: where the C900 spends its time }
+procedure ProfileSearch(S: TSession);
+const
+  NB = 1 shl 20;
+var
+  Hist: array of LongInt;
+  I, J, K, Best, Total: LongInt;
+  Pc: LongWord;
+  N: Int64;
+begin
+  SetLength(Hist, NB);
+  for I := 0 to NB - 1 do
+    Hist[I] := 0;
+  S.TypeLine('chess -a');
+  S.WaitFor('# ', 'chess -a', 400000000);
+  WriteLn('  function addresses:');
+  WriteLn(THiResConsole(S.Board.Video).KernelText);
+  S.TypeLine('chess -b 1 30');
+  N := 0;
+  Total := 0;
+  while N < 60000000 do
+  begin
+    S.Run(31);
+    Inc(N, 31);
+    Pc := S.Cpu.Pc;
+    I := (Pc shr 3) and (NB - 1);
+    Inc(Hist[I]);
+    Inc(Total);
+  end;
+  S.WaitFor('# ', 'chess -b 1 30 (profile)', 400000000);
+  WriteLn('  PC profile, ', Total, ' samples (8-byte buckets, pc = seg<<16|off):');
+  for K := 1 to 80 do
+  begin
+    Best := 0;
+    for J := 1 to NB - 1 do
+      if Hist[J] > Hist[Best] then
+        Best := J;
+    if Hist[Best] = 0 then
+      Break;
+    WriteLn('  PROF ', IntToHex(LongWord(Best) shl 3, 8), ' ', Hist[Best]);
+    Hist[Best] := 0;
+  end;
+end;
+
 var
   SrcPath, RomLo, RomHi, Vol1, Vol2, Vol3, Expect, Got: string;
   S: TSession;
@@ -929,6 +973,9 @@ begin
     WriteLn('  FAIL: chess -b 1 20 did not finish');
     Inc(Fails);
   end;
+
+  WriteLn('[4b] profile');
+  ProfileSearch(S);
 
   WriteLn('[5] play-test the game');
   S.TypeLine('chess');
