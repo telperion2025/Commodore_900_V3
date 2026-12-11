@@ -9,7 +9,7 @@ unit C900P.Sdl;
   printable characters arrive as SDL_TEXTINPUT (so Shift, capitals and
   symbols come from the host layout); Return, Backspace, Tab, Esc and
   Ctrl+letter arrive as SDL_KEYDOWN.  F1 cycles the floppy medium;
-  closing the window quits.
+  Ctrl-] or closing the window quits.
 
   SDL_Event is a 56-byte union (SDL2 SDL_events.h); it is read here from
   a 64-byte buffer at the documented offsets rather than declared as a
@@ -230,6 +230,8 @@ begin
             FKeys := FKeys + #9
           else if Sym = SDLK_ESCAPE then
             FKeys := FKeys + #27
+          else if ((Md and KMOD_CTRL) <> 0) and (Sym = Ord(']')) then
+            DoQuit := True   { Ctrl-], the terminal's quit key, here too }
           else if (Md and KMOD_CTRL) <> 0 then
           begin
             { Ctrl+letter makes no TEXTINPUT; send the control code }

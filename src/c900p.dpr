@@ -285,13 +285,28 @@ var
   R, Cc, Y: Integer;
   Ch, Attr, G: Byte;
   Coherent: Boolean;
+  Ev0, Od1: LongWord;
   F: TAttrFlags;
 begin
   FillChar(LoresFb, SizeOf(LoresFb), 0);
   L.ScreenGeometry(Cols, Rows, Start);
   if (Cols = 0) or (Rows = 0) then
     Exit;
-  Coherent := L.CellOrder = 'coherent';
+  { Which byte of a cell is the character: count non-blank printable
+    bytes ($21-$7E) in each half.  CellOrder counts spaces too, and the
+    ROM's blank fill puts $20 in the attribute byte, so during the boot
+    diagnostics it picked the wrong half and drew attributes as text. }
+  Ev0 := 0;
+  Od1 := 0;
+  for R := 0 to Integer(Rows * Cols) - 1 do
+  begin
+    Idx := ((Start + LongWord(R)) * 2) and (LORES_VRAM_SIZE - 1);
+    if (L.Vram^[Idx] > $20) and (L.Vram^[Idx] < $7F) then
+      Inc(Ev0);
+    if (L.Vram^[Idx + 1] > $20) and (L.Vram^[Idx + 1] < $7F) then
+      Inc(Od1);
+  end;
+  Coherent := Od1 > Ev0;
   Cur := L.Crtc.CursorAddress;
   for R := 0 to Integer(Rows) - 1 do
   begin
