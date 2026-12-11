@@ -50,7 +50,7 @@ const
 var
   Config, RomPath, RomLo, RomHi, Hd, Fd: string;
   RamKb: Integer;
-  Steps, Chunk: LongWord;
+  Steps, Chunk, Speed: LongWord;
   CpuClockMhz: Double;
   DoConsole, DoTrace, DoInteractive, DoScreen: Boolean;
   InputMode: string;
@@ -81,6 +81,8 @@ begin
   WriteLn('                 cycles the floppy medium through them');
   WriteLn('  --interactive  live input (Ctrl-] quits), console streams');
   WriteLn('  --input        auto = scc on server config, kbd on lores/hires');
+  WriteLn('  --speed N      hold the machine to N steps per wall-clock second');
+  WriteLn('                 (about 1500000 is real time on hires); default flat out');
   Halt(2);
 end;
 
@@ -350,6 +352,7 @@ end;
 
 procedure RunInteractive;
 var
+  SpeedT0, SpeedSteps, SpeedDue: QWord;
   Kbd: TZ8036CIO;
   Scc: TSccConsole;
   Hdc: THardDiskController;
@@ -458,6 +461,8 @@ begin
   end;
   LastLen := 0;
   Quit := False;
+  SpeedT0 := GetTickCount64;
+  SpeedSteps := 0;
   while not Quit do
   begin
     while KeyPressed do
@@ -487,6 +492,20 @@ begin
     if Quit then
       Break;
     RunSteps(Chunk);
+    if Speed > 0 then
+    begin
+      { --speed: sleep off whatever the chunk ran ahead of the wall clock }
+      Inc(SpeedSteps, Chunk);
+      SpeedDue := SpeedT0 + (SpeedSteps * 1000) div Speed;
+      if GetTickCount64 < SpeedDue then
+        Sleep(SpeedDue - GetTickCount64)
+      else if GetTickCount64 > SpeedDue + 500 then
+      begin
+        { far behind (a slow host): do not try to catch up in a burst }
+        SpeedT0 := GetTickCount64;
+        SpeedSteps := 0;
+      end;
+    end;
     if Vid <> nil then
     begin
       { monitor display: full-screen repaint of the video console }
@@ -583,6 +602,7 @@ begin
   RamKb := 1024;
   Steps := 100000;
   Chunk := 200000;
+  Speed := 0;
   CpuClockMhz := 6.0;
   DoConsole := False;
   DoTrace := False;
@@ -608,6 +628,11 @@ begin
     Steps := StrToIntDef(NextVal('--steps'), 100000);
     Chunk := StrToIntDef(NextVal('--chunk'), 200000);
     CpuClockMhz := StrToFloatDef(NextVal('--cpu-clock'), 6.0);
+    Speed := StrToIntDef(NextVal('--speed'), 0);
+    if (Speed > 0) and (NextVal('--chunk') = '') then
+      Chunk := Speed div 50;
+    if Chunk = 0 then
+      Chunk := 1;
     DoConsole := HasFlag('--console');
     DoTrace := HasFlag('--trace');
     DoInteractive := HasFlag('--interactive');

@@ -45,6 +45,9 @@ boot EPROMs once (`bash tools/fetch_roms.sh`, untracked, MD5-pinned), then:
   On `server` input goes to the serial line (SCC chB, where the `Coherent
   login:` getty listens); on lores/hires it goes to the console keyboard as
   scan codes.  Override with `--input scc|kbd`.
+  `--speed N` holds the machine to N steps per wall-clock second (about
+  1500000 is a real C900 on hires; the default runs flat out, several
+  times faster, which matters for games).
   `--swap PATH` (repeatable) arms extra floppy images; in interactive mode
   Ctrl-F cycles the floppy medium through them (for Coherent `build`'s
   "Insert volume N" prompts on a built hard-disk system).  Ctrl-] quits

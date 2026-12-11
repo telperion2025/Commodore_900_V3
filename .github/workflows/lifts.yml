@@ -18,6 +18,9 @@ on:
     branches: ['claude/lifts-and-robots']
     paths: ['tools/lifts-src/**', 'tools/lifts/**', 'tools/mklifts.pas',
             'tools/cofs_pack.py', '.github/workflows/lifts.yml']
+  pull_request:
+    paths: ['tools/lifts-src/**', 'tools/lifts/**', 'tools/mklifts.pas',
+            'tools/cofs_pack.py', '.github/workflows/lifts.yml']
 
 permissions:
   contents: read
