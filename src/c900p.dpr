@@ -24,7 +24,7 @@ program c900p;
   from boot-H, odd from boot-L; see C900P.Loader). }
 
 uses
-  SysUtils, Classes, Crt,
+  SysUtils, Classes, Crt, BaseUnix,
   C900P.Cpu.K in 'C900P.Cpu.K.pas',
   C900P.Cpu in 'C900P.Cpu.pas',
   C900P.Bus in 'C900P.Bus.pas',
@@ -32,7 +32,10 @@ uses
   C900P.Machine in 'C900P.Machine.pas',
   C900P.Cio in 'C900P.Cio.pas',
   C900P.Keyboard in 'C900P.Keyboard.pas',
-  C900P.Scc in 'C900P.Scc.pas';
+  C900P.Scc in 'C900P.Scc.pas',
+  C900P.Hdc in 'C900P.Hdc.pas',
+  C900P.Video.Hires in 'C900P.Video.Hires.pas',
+  C900P.Video.Lores in 'C900P.Video.Lores.pas';
 
 const
   DefaultHd    = 'assets/Coherent.0.7.3.Vol1.Hi.Res.bin';
@@ -44,20 +47,35 @@ var
   RamKb: Integer;
   Steps, Chunk: LongWord;
   CpuClockMhz: Double;
-  DoConsole, DoTrace, DoInteractive: Boolean;
+  DoConsole, DoTrace, DoInteractive, DoScreen: Boolean;
+  InputMode: string;
+  Swaps: array of string;
+  SwapIdx: Integer;
+  TermCols, TermRows: Integer;
   C: TCore;
   B: TBoard;
   I: LongWord;
   Feeder: TKeyFeeder;
+  { Host bytes for the serial line (--input scc).  The SCC model holds one
+    received byte (RxAvail), so bytes are released one at a time once the
+    kernel has read the previous one; sending a burst would overrun it. }
+  SccIn: TSccConsole;
+  SccQueue: string;
+  SccPos: Integer;
 
 procedure Usage;
 begin
   WriteLn('usage: c900p [--config server|hires|lores] [--rom PATH]');
   WriteLn('           [--rom-lo PATH --rom-hi PATH] [--hd PATH] [--fd PATH]');
   WriteLn('           [--ram-kb N] [--steps N] [--console] [--trace]');
-  WriteLn('           [--cpu-clock MHZ]');
+  WriteLn('           [--cpu-clock MHZ] [--screen]');
+  WriteLn('  --screen     batch mode: print the decoded video screen at the end');
   WriteLn('       c900p --interactive [same machine opts] [--chunk N]');
-  WriteLn('  --interactive  live keyboard (Ctrl-] quits), console streams');
+  WriteLn('           [--input auto|scc|kbd] [--swap PATH]...');
+  WriteLn('  --swap         extra floppy images; Ctrl-F in interactive mode');
+  WriteLn('                 cycles the floppy medium through them');
+  WriteLn('  --interactive  live input (Ctrl-] quits), console streams');
+  WriteLn('  --input        auto = scc on server config, kbd on lores/hires');
   Halt(2);
 end;
 
@@ -84,6 +102,111 @@ begin
       Exit(True);
 end;
 
+{ Repaint the video screen like a monitor, using raw ANSI escapes (crt's
+  own window vars are unreliable on some platforms - avoid ClrScr/GotoXY).
+  Lines are right-trimmed and clipped to TermCols; ESC[K clears each row. }
+procedure PaintScreen(const T: string; CurRow, CurCol: Integer);
+var
+  Lines: TStringList;
+  R, First, Last: Integer;
+  Line: string;
+  MaxX, MaxY: Integer;
+begin
+  MaxX := TermCols;
+  if MaxX < 1 then
+    MaxX := 80;
+  MaxY := TermRows;
+  if MaxY < 1 then
+    MaxY := 24;
+  Lines := TStringList.Create;
+  try
+    Lines.Text := T;
+    { TrimRight, not a while-loop on Line[Length(Line)]: B+ evaluates
+      both operands, so that loop reads Line[0] of an empty row and
+      crashes }
+    for R := 0 to Lines.Count - 1 do
+      Lines[R] := TrimRight(Lines[R]);
+    { the guest screen can be taller than the terminal (hires kernel
+      console 32 rows, lores 25): keep the last non-blank row - where the
+      prompt is - on screen }
+    Last := -1;
+    for R := 0 to Lines.Count - 1 do
+      if Lines[R] <> '' then
+        Last := R;
+    First := 0;
+    if Last + 1 > MaxY then
+      First := Last + 1 - MaxY;
+    for R := 0 to MaxY - 1 do
+    begin
+      Line := '';
+      if First + R < Lines.Count then
+        Line := Lines[First + R];
+      if Length(Line) > MaxX then
+        SetLength(Line, MaxX);
+      Write(#27'[', IntToStr(R + 1), ';1H', Line, #27'[K');
+    end;
+    { park the terminal cursor on the guest's cursor cell, when known }
+    if (CurRow >= First) and (CurRow - First < MaxY) and (CurCol >= 0) then
+      if CurCol < MaxX then
+        Write(#27'[', IntToStr(CurRow - First + 1), ';',
+          IntToStr(CurCol + 1), 'H');
+    Flush(Output);
+  finally
+    Lines.Free;
+  end;
+end;
+
+{ Write straight to fd 1, past Crt: Crt's output driver parses escape
+  sequences itself and drops private modes such as ?1049h. }
+procedure RawOut(const S: string);
+begin
+  Flush(Output);
+  if S <> '' then
+    fpWrite(StdOutputHandle, S[1], Length(S));
+end;
+
+{ The video console runs on the terminal's alternate screen (as vi and
+  less do): nothing it paints lands in the scrollback, and quitting
+  brings back the shell screen as it was. }
+procedure EnterVideoScreen;
+begin
+  RawOut(#27'[?1049h'#27'[H'#27'[2J');
+end;
+
+{ Leave the alternate screen, then print the last guest screen (blank
+  rows at the top and bottom dropped) so the session's end is kept. }
+procedure LeaveVideoScreen(const T: string);
+var
+  Lines: TStringList;
+  R, First, Last: Integer;
+  Outs: string;
+begin
+  RawOut(#27'[?1049l');
+  Lines := TStringList.Create;
+  try
+    Lines.Text := T;
+    First := -1;
+    Last := -1;
+    for R := 0 to Lines.Count - 1 do
+    begin
+      Lines[R] := TrimRight(Lines[R]);
+      if Lines[R] <> '' then
+      begin
+        if First < 0 then
+          First := R;
+        Last := R;
+      end;
+    end;
+    Outs := '';
+    if First >= 0 then
+      for R := First to Last do
+        Outs := Outs + Lines[R] + #13#10;
+    RawOut(Outs);
+  finally
+    Lines.Free;
+  end;
+end;
+
 { Run N board steps; with --trace, report a PC parked for 1M steps
   (CLI-side loop detection; the Python cpu.trace equivalent). }
 procedure RunSteps(N: LongWord);
@@ -98,6 +221,19 @@ begin
   begin
     if Feeder <> nil then
       Feeder.Service;
+    { nested ifs, not 'and': B+ would dereference a nil SccIn }
+    if SccIn <> nil then
+      if SccPos <= Length(SccQueue) then
+        if not SccIn.Ch[CH_B].RxAvail then
+        begin
+          SccIn.SendB(Ord(SccQueue[SccPos]));
+          Inc(SccPos);
+          if SccPos > Length(SccQueue) then
+          begin
+            SccQueue := '';
+            SccPos := 1;
+          end;
+        end;
     B.Step;
     if DoTrace then
     begin
@@ -124,23 +260,61 @@ end;
 procedure RunInteractive;
 var
   Kbd: TZ8036CIO;
+  Scc: TSccConsole;
+  Hdc: THardDiskController;
+  Vid: TObject;
+  FontBase: LongWord;
+  Mode: string;
   Ch: Char;
   Ev: TKeyEvents;
+  CurRow, CurCol: Integer;
+  NextFontScan: QWord;
+  LCols, LAddr, LStart: LongWord;
   J: LongWord;
   T: string;
   LastLen: LongInt;
   Quit: Boolean;
 begin
-  Kbd := TZ8036CIO(B.Keyboard);
-  if Kbd = nil then
+  { Input routing: on the server config there is no video console, so the
+    Coherent getty listens on the serial line (main SCC chB, tty50) - feed
+    it raw bytes.  On lores/hires the console keyboard is the CIO1 channel -
+    feed scan codes.  --input overrides. }
+  Mode := InputMode;
+  if Mode = 'auto' then
   begin
-    WriteLn('c900p: no keyboard device on this config');
+    if Config = 'server' then
+      Mode := 'scc'
+    else
+      Mode := 'kbd';
+  end;
+  Kbd := TZ8036CIO(B.Keyboard);
+  Scc := TSccConsole(B.SccConsole);
+  Hdc := THardDiskController(B.Hdc);
+  SwapIdx := 0;
+  Vid := B.Video;
+  FontBase := $FFFFFFFF;
+  NextFontScan := 0;
+  if ((Mode = 'kbd') and (Kbd = nil)) or ((Mode = 'scc') and (Scc = nil)) then
+  begin
+    WriteLn('c900p: input device missing for --input ', Mode);
     Halt(2);
   end;
-  Feeder := TKeyFeeder.Create(Kbd);
-  WriteLn('c900p: interactive mode - Ctrl-] quits');
-  WriteLn('c900p: log out of Coherent with Ctrl-D (exit does not end an interactive 0.7.3 shell)');
-  Flush(Output);
+  if Mode = 'kbd' then
+    Feeder := TKeyFeeder.Create(Kbd)
+  else
+  begin
+    SccIn := Scc;
+    SccQueue := '';
+    SccPos := 1;
+  end;
+  if Vid <> nil then
+    EnterVideoScreen
+  else
+  begin
+    WriteLn('c900p: interactive mode (--input ', Mode, ') - Ctrl-] quits');
+    WriteLn('c900p: log out of Coherent with Ctrl-D (exit does not end an interactive 0.7.3 shell)');
+    Flush(Output);
+  end;
   LastLen := 0;
   Quit := False;
   while not Quit do
@@ -150,6 +324,28 @@ begin
       Ch := ReadKey;
       if IsHostQuitKey(Ch) then
         Quit := True
+      else if (Ch = #6) and (Hdc <> nil) then
+      begin
+        if Length(Swaps) > 0 then
+        begin
+          Hdc.Floppy.Load(Swaps[SwapIdx]);
+          if Vid <> nil then
+          begin
+            Write(#27'[', IntToStr(TermRows), ';1H', 'c900p: floppy <- ',
+              Swaps[SwapIdx], #27'[K');
+            Flush(Output);
+          end
+          else
+          begin
+            WriteLn;
+            WriteLn('c900p: floppy medium <- ', Swaps[SwapIdx]);
+            Flush(Output);
+          end;
+          SwapIdx := (SwapIdx + 1) mod Length(Swaps);
+        end;
+      end
+      else if Mode = 'scc' then
+        SccQueue := SccQueue + Ch   { paced by RunSteps }
       else if Ch = #0 then
         ReadKey   { Crt extended key (arrows, F-keys): not mapped [TBD] }
       else if KeyEvents(Ch, Ev) then
@@ -158,8 +354,54 @@ begin
     if Quit then
       Break;
     RunSteps(Chunk);
-    if B.SccConsole <> nil then
+    if Vid <> nil then
     begin
+      { monitor display: full-screen repaint of the video console }
+      T := '';
+      CurRow := -1;
+      CurCol := -1;
+      if Vid is THiResConsole then
+      begin
+        { The kernel font only appears once the kernel is in RAM, and an
+          early hit can be a wrong base, so keep checking.  Re-checking a
+          known base is cheap; a full memory scan is not (about a second),
+          so while no font is found scan at most every 3 s of wall time -
+          scanning every chunk slowed the hires boot ~10x. }
+        if FontBase <> $FFFFFFFF then
+          FontBase := THiResConsole(Vid).LoadKernelFont(C.Mem, FontBase)
+        else if GetTickCount64 >= NextFontScan then
+        begin
+          FontBase := THiResConsole(Vid).LoadKernelFont(C.Mem, $A3AE6);
+          NextFontScan := GetTickCount64 + 3000;
+        end;
+        if FontBase <> $FFFFFFFF then
+          T := THiResConsole(Vid).KernelTextJoined
+        else
+          T := THiResConsole(Vid).TextJoined;
+      end
+      else if Vid is TLoresConsole then
+      begin
+        { 6545 cursor address R14/R15, in the same cell units as the start
+          address R12/R13 [S: Rockwell R6545 data sheet] }
+        LCols := TLoresConsole(Vid).Crtc.Regs[1];
+        LAddr := TLoresConsole(Vid).Crtc.CursorAddress;
+        LStart := TLoresConsole(Vid).Crtc.StartAddress;
+        if (LCols > 0) and (LAddr >= LStart) then
+        begin
+          CurRow := (LAddr - LStart) div LCols;
+          CurCol := (LAddr - LStart) mod LCols;
+        end;
+        { Coherent writes the console in its own cell order (the suites'
+          ConsoleTextJoined); before the kernel runs, show the ROM's }
+        T := TLoresConsole(Vid).ConsoleTextJoined;
+        if Trim(T) = '' then
+          T := TLoresConsole(Vid).TextJoined;
+      end;
+      PaintScreen(T, CurRow, CurCol);
+    end
+    else if B.SccConsole <> nil then
+    begin
+      { no video card (server config): stream the serial console }
       T := TSccConsole(B.SccConsole).Text;
       if Length(T) > LastLen then
       begin
@@ -169,8 +411,13 @@ begin
       end;
     end;
   end;
-  WriteLn;
   FreeAndNil(Feeder);
+  SccIn := nil;
+  if Vid <> nil then
+    LeaveVideoScreen(T)
+  else
+    RawOut(#13#10);
+  RawOut('final PC $' + IntToHex(C.Pc, 6) + #13#10);
 end;
 
 var
@@ -192,6 +439,9 @@ begin
   DoConsole := False;
   DoTrace := False;
   DoInteractive := False;
+  InputMode := 'auto';
+  TermCols := 80;
+  TermRows := 24;
   if ParamCount > 0 then
   begin
     if (ParamStr(1) = '-h') or (ParamStr(1) = '--help') then
@@ -213,10 +463,39 @@ begin
     DoConsole := HasFlag('--console');
     DoTrace := HasFlag('--trace');
     DoInteractive := HasFlag('--interactive');
+    DoScreen := HasFlag('--screen');
+    { default to the real terminal size (Crt reads it at start-up) }
+    if ScreenWidth > 0 then
+      TermCols := ScreenWidth;
+    if ScreenHeight > 0 then
+      TermRows := ScreenHeight;
+    TermCols := StrToIntDef(NextVal('--termcols'), TermCols);
+    TermRows := StrToIntDef(NextVal('--termrows'), TermRows);
+    InputMode := NextVal('--input');
+    if InputMode = '' then
+      InputMode := 'auto';
+    for I := 1 to ParamCount do
+    begin
+      if (ParamStr(I) = '--swap') and (I < ParamCount) then
+      begin
+        SetLength(Swaps, Length(Swaps) + 1);
+        Swaps[High(Swaps)] := ParamStr(I + 1);
+      end
+      else if Copy(ParamStr(I), 1, 7) = '--swap=' then
+      begin
+        SetLength(Swaps, Length(Swaps) + 1);
+        Swaps[High(Swaps)] := Copy(ParamStr(I), 8, MaxInt);
+      end;
+    end;
   end;
   if not ((Config = 'server') or (Config = 'hires') or (Config = 'lores')) then
   begin
     WriteLn('error: --config must be server, hires or lores');
+    Usage;
+  end;
+  if not ((InputMode = 'auto') or (InputMode = 'scc') or (InputMode = 'kbd')) then
+  begin
+    WriteLn('error: --input must be auto, scc or kbd');
     Usage;
   end;
   if Hd = '' then
@@ -269,6 +548,25 @@ begin
     RunSteps(Steps);
     if DoConsole and (B.SccConsole <> nil) then
       Write(TSccConsole(B.SccConsole).Text);
+    if DoScreen and (B.Video <> nil) then
+    begin
+      WriteLn('--- video screen ---');
+      if B.Video is THiResConsole then
+      begin
+        if THiResConsole(B.Video).LoadKernelFont(C.Mem, $A3AE6) <> $FFFFFFFF then
+          Write(THiResConsole(B.Video).KernelTextJoined)
+        else
+          Write(THiResConsole(B.Video).TextJoined);
+      end
+      else if B.Video is TLoresConsole then
+      begin
+        if Trim(TLoresConsole(B.Video).ConsoleTextJoined) <> '' then
+          Write(TLoresConsole(B.Video).ConsoleTextJoined)
+        else
+          Write(TLoresConsole(B.Video).TextJoined);
+      end;
+      WriteLn('--- end screen ---');
+    end;
     WriteLn('final PC $', IntToHex(C.Pc, 6));
   end;
   C.Free;

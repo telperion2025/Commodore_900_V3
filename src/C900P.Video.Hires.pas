@@ -298,6 +298,13 @@ begin
       else
       begin
         Code := RevCode(W);
+        if Code < 0 then
+        begin
+          { inverse-video cell: retry with the glyph rows re-inverted }
+          for S := 0 to TPL_ROWS - 1 do
+            W[S] := (not W[S]) and $FF;
+          Code := RevCode(W);
+        end;
         if Code >= 0 then
           Line := Line + Chr(Code)
         else
@@ -380,6 +387,14 @@ begin
       else
       begin
         Code := KRevCode(Rows);
+        if Code < 0 then
+        begin
+          { inverse-video cell (highlighted prompt): retry with the rows
+            re-inverted so highlighted text decodes instead of '?' }
+          for RI := 0 to KGLYPH_ROWS - 1 do
+            Rows[RI] := (not Rows[RI]) and ((LongWord(1) shl KCELL_W) - 1);
+          Code := KRevCode(Rows);
+        end;
         if Code >= 0 then
           Line := Line + Chr(Code)
         else
