@@ -9,6 +9,6 @@ bin="$1"; script="${2:-tools/lifts/local.script}"
 [ -f blank-fd.img ] || ./bin/mkcoherent blank-fd.img --verify
 tmp="$(mktemp -d)"
 cp "$bin" "$tmp/lifts"; chmod 755 "$tmp/lifts"
-python3 tools/cofs_pack.py blank-fd.img lifts-bin-hd.img "$tmp" lifts
+python3 -B tools/cofs_pack.py blank-fd.img lifts-bin-hd.img "$tmp" lifts
 rm -rf "$tmp"
 ./bin/mklifts "$script" lifts-out-hd.img --vol1-hd lifts-bin-hd.img --verbose 2>&1 | grep -a -v '\[trace\]'

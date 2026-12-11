@@ -283,7 +283,7 @@ pl_frame()
 		if (nfr > FPS + 1)
 			spin += (spin + 200L) * (nfr - FPS) / FPS;
 		else if (nfr < FPS - 1)
-			spin = spin * nfr / FPS;
+			spin = spin * nfr / (2 * FPS);
 		if (spin > 2000000L)
 			spin = 2000000L;
 	}

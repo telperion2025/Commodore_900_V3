@@ -328,3 +328,98 @@ void
 pz_name()
 {
 }
+
+#ifdef HOST
+/* host check: can each board be solved with the tiles hidden for it?
+ * A path search from the input: each cell is entered from one side and
+ * left by another, using a fixed tile or one of the board's good tiles. */
+static int st_cnt[4], st_vis[16], st_n;
+static int st_it[4][NITEM];
+
+static int
+st_go(b, i, e)
+int b, i, e;
+{
+	int t, r, m, x, j, ok;
+	static int dr[4] = { -4, 1, 4, -1 };	/* N E S W as bits 1 2 4 8 */
+
+	if (i < 0 || i > 15 || st_vis[i] || pcell[b][i] == -1)
+		return 0;
+	st_vis[i] = 1;
+	for (t = 1; t <= 3; t++) {
+		if (pcell[b][i] == -2 && t != pfix[b][i])
+			continue;
+		if (pcell[b][i] == 0 && st_cnt[t] == 0)
+			continue;
+		for (r = 0; r < 4; r++) {
+			if (pcell[b][i] == -2 && r != prot[b][i])
+				continue;
+			m = rotm(base[t], r);
+			if (!(m & e))
+				continue;
+			if (pcell[b][i] == 0) {
+				pcell[b][i] = st_it[t][--st_cnt[t]];
+				prot[b][i] = r;
+			}
+			for (x = 0; x < 4; x++) {
+				if (!(m & (1 << x)) || (1 << x) == e)
+					continue;
+				if (x == 1 && (i & 3) == 3) {
+					ok = (i >> 2) == bdout[b];
+				} else if ((x == 1 && (i & 3) == 3) || (x == 3 && (i & 3) == 0))
+					ok = 0;
+				else {
+					j = i + dr[x];
+					ok = st_go(b, j, 1 << ((x + 2) & 3));
+				}
+				if (ok && flood(b))
+					return 1;
+			}
+			if (pcell[b][i] > 0) {
+				st_cnt[t]++;
+				pcell[b][i] = 0;
+				prot[b][i] = 0;
+			}
+		}
+	}
+	st_vis[i] = 0;
+	return 0;
+}
+
+void
+pz_selftest()
+{
+	extern int nitems;
+	extern char fitem[NROOM][MAXF];
+	int b, i, ok, r, k, n;
+
+	for (i = 1; i < nitems; i++) {
+		n = 0;
+		for (r = 0; r < NROOM; r++)
+			for (k = 0; k < MAXF; k++)
+				n += fitem[r][k] == i;
+		if (n != 1)
+			fprintf(stderr, "item %d (board %d) hidden %d times\n", i,
+			    (itkind[i] >> 4) + 1, n);
+	}
+	for (b = 0; b < NBOARD; b++) {
+		n = 0;
+		for (i = 0; i < 4; i++)
+			st_cnt[i] = 0;
+		for (i = 0; i < 16; i++)
+			st_vis[i] = 0;
+		for (i = 1; i < nitems; i++)
+			if ((itkind[i] >> 4) == b) {
+				n++;
+				if (!(itkind[i] & 8)) {
+					k = itkind[i] & 3;
+					st_it[k][st_cnt[k]++] = i;
+				}
+			}
+		st_n = n;
+		ok = st_go(b, bdin[b] * 4, 8);
+		fprintf(stderr, "board %d: %d tiles, %s\n", b + 1, st_n,
+		    ok ? "solvable" : "NOT SOLVABLE");
+	}
+}
+#endif

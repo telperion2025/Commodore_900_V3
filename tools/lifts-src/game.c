@@ -319,10 +319,12 @@ draw_shaft()
 	g_spr(488, y + 72, 0, 2);
 }
 
+static char *rbname[4] = { "SWEEPER", "SENTRY", "HOPPER", "DRONE" };
+
 static void
 draw_title()
 {
-	int y;
+	int y, i;
 
 	g_text(512 - g_tlen("LIFTS AND ROBOTS", 5) / 2, 90, "LIFTS AND ROBOTS", 5);
 	y = 200;
@@ -337,10 +339,12 @@ draw_title()
 	g_text(160, y + 176, "E SEARCH FURNITURE   J JAMMER   R LIFT RESET", 1);
 	g_text(160, y + 192, "T TERMINAL (IN A LIFT CABIN)   Q QUIT", 1);
 	g_spr(160, y + 240, 1, 0);
-	g_spr(240, y + 256, 8, 0);
-	g_spr(300, y + 256, 10, 0);
-	g_spr(360, y + 256, 12, 0);
-	g_spr(420, y + 256, 14, 0);
+	g_text(176 - 16, y + 296, "JUNO", 1);
+	for (i = 0; i < 4; i++) {
+		g_spr(260 + i * 100, y + 256, 8 + i * 2, 0);
+		g_text(276 + i * 100 - g_tlen(rbname[i], 1) / 2, y + 296,
+		    rbname[i], 1);
+	}
 	g_text(512 - g_tlen("PRESS SPACE TO BEGIN THE SHIFT", 2) / 2, 580,
 	    "PRESS SPACE TO BEGIN THE SHIFT", 2);
 }
@@ -589,6 +593,13 @@ char **argv;
 	newgame();
 	setview(V_TITLE);
 #ifdef HOST
+	if (getenv("LRSELFTEST")) {
+		void pz_selftest();
+
+		newgame();
+		pz_selftest();
+		return 0;
+	}
 	if (getenv("LRWARP")) {
 		newgame();
 		c = atoi(getenv("LRWARP"));
