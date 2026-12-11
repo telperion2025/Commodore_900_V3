@@ -1,0 +1,100 @@
+name: maze
+
+# Maze raycaster benchmark: build the real Coherent dev system, compile
+# tools/maze-src with Coherent's OWN cc, run the renderer benchmark and
+# report emulated instructions (steps) per frame, render-only and with
+# the /dev/mem blit. Screens are dumped as PBM, and printed into the job
+# log as gzip+base64 between MAZE-PBM markers so they can be read back
+# through the job-log API. Derived from the GEM serial-mouse workflow.
+# Boot EPROMs are fetched at runtime with pinned MD5s and never
+# published. NOTE: step names must never contain an unquoted
+# 'colon+space' or GitHub rejects the whole workflow.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['maze/**']
+    paths: ['tools/mkmaze.pas', 'tools/maze-src/**', '.github/workflows/maze.yml']
+
+permissions:
+  contents: read
+
+env:
+  LOG: ci-run.log
+  VOL3: assets/Coherent.0.7.3.Vol3.bin
+  VOL3_MD5: 27f66963b11a255d6e75d8947a71fc10   # pinned from run 48598722314
+
+jobs:
+  maze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install FPC >= 3.2.2
+        run: |
+          set -o pipefail
+          { sudo apt-get update; sudo apt-get install -y fp-compiler-3.2.2; fpc -iV; } 2>&1 | tee -a "$LOG"
+      - name: Fetch boot EPROMs (runtime only, pinned MD5, never published)
+        timeout-minutes: 10
+        run: |
+          set -o pipefail
+          bash tools/fetch_roms.sh 2>&1 | tee -a "$LOG"
+      - name: Fetch Coherent Vol3 (pinned MD5, fatal on mismatch)
+        timeout-minutes: 5
+        run: |
+          set -o pipefail
+          {
+            curl -fsSL -o "$VOL3" \
+              "https://bozimmerman.com/anonftp/pub/cbm/firmware/computers/c900/Coherent.0.7.3.Vol3.bin" \
+              || curl -fsSL -o "$VOL3" \
+              "http://ftp.zimmers.net/anonftp/pub/cbm/firmware/computers/c900/Coherent.0.7.3.Vol3.bin"
+            echo "$VOL3_MD5  $VOL3" | md5sum -c -
+          } 2>&1 | tee -a "$LOG"
+      - name: Build the tools
+        run: |
+          set -o pipefail
+          mkdir -p bin lib
+          fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkcoherent.pas 2>&1 | tee -a "$LOG"
+          fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkmaze.pas 2>&1 | tee -a "$LOG"
+      - name: Build the base Coherent filesystem image
+        timeout-minutes: 30
+        run: |
+          set -o pipefail
+          ./bin/mkcoherent coherent-fd.img --verify --verbose 2>&1 | tee -a "$LOG"
+      - name: Inject the maze sources (offline fs surgery)
+        run: |
+          set -o pipefail
+          python3 tools/inject_wump.py coherent-fd.img maze-src.img \
+            tools/maze-src/*.c tools/maze-src/*.h 2>&1 | tee -a "$LOG"
+      - name: Real build, compile the maze, run the benchmark
+        timeout-minutes: 90
+        run: |
+          set -o pipefail
+          ./bin/mkmaze maze-src.img --verbose 2>&1 | tee -a "$LOG"
+      - name: Print the screen dumps into the log
+        if: always()
+        run: |
+          for f in maze-*.pbm; do
+            [ -f "$f" ] || continue
+            echo "MAZE-PBM-BEGIN $f"
+            gzip -9c "$f" | base64 -w 120
+            echo "MAZE-PBM-END $f"
+          done
+      - name: Prepare outputs
+        if: always()
+        run: |
+          mkdir -p out
+          for f in maze-*.pbm; do
+            [ -f "$f" ] && python3 -c "import sys;from PIL import Image;Image.open(sys.argv[1]).save(sys.argv[2])" "$f" "out/${f%.pbm}.png" || true
+            [ -f "$f" ] && cp "$f" out/
+          done
+          # memory dumps contain the boot-ROM window: never exported here
+          cp "$LOG" out/ 2>/dev/null || true
+      - name: Upload outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maze-${{ github.run_id }}
+          path: out/
+          retention-days: 14
+          if-no-files-found: warn
