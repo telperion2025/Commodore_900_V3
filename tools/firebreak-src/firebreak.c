@@ -2096,9 +2096,9 @@ char *argv[];
 		if (argv[i][0] == '-' && i + 1 < argc) {
 			if (argv[i][1] == 'd')
 				demo = atoi(argv[i + 1]);
-			else if (argv[i][1] == 'B')
+			else if (argv[i][1] == 'b')
 				benchb = atoi(argv[i + 1]);
-			else if (argv[i][1] == 'T')
+			else if (argv[i][1] == 't')
 				bencht = atoi(argv[i + 1]);
 			i++;
 		}
