@@ -320,6 +320,23 @@ begin
       Ch := S[I]
     else
       Ch := #13;
+    if Ch in ['A'..'Z'] then
+    begin
+      { capitals: left Shift make, the key, Shift break }
+      Kbd.Press(Char($2A));
+      N := 0;
+      repeat TapStep; Inc(N); until (not Kbd.KeyPending) or (N >= CONSUME_STEPS);
+      Run(SETTLE_STEPS);
+      Kbd.Press(Char(ScanCode(Chr(Ord(Ch) + 32))));
+      N := 0;
+      repeat TapStep; Inc(N); until (not Kbd.KeyPending) or (N >= CONSUME_STEPS);
+      Run(SETTLE_STEPS);
+      Kbd.Release(Char($2A));
+      N := 0;
+      repeat TapStep; Inc(N); until (not Kbd.KeyPending) or (N >= CONSUME_STEPS);
+      Run(SETTLE_STEPS);
+      Continue;
+    end;
     Code := ScanCode(Ch);
     if Code < 0 then
       Die('cannot type character ' + IntToStr(Ord(Ch)) +
