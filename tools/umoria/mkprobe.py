@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """Build the Umoria memory-fit probe trees for the C900 (Coherent 0.7.3).
 
-usage: mkprobe.py UMORIA_SOURCE_DIR OUTDIR
+usage: mkprobe.py UMORIA_SOURCE_DIR COHERENT_SYSROOT_INCLUDE OUTDIR
 
 Writes two host trees, each small enough for one Coherent floppy:
   OUTDIR/umsyn  synthetic tests: type sizes, big data (bss, one >64 KB
                 object, initialised tables), malloc ceiling, and six
                 ~20 KB code modules linked in growing sets, plus the
                 runprobe shell script that drives the whole probe.
-  OUTDIR/umsrc  Umoria 5.6 sources with comments stripped (gcc
-                -fpreprocessed, directives kept) and stub headers for
-                what Coherent lacks (string.h, stdlib.h, curses.h, ...).
+  OUTDIR/umsrc1, umsrc2  Umoria 5.6 sources, each fully preprocessed on the host
+                (traditional cpp) against Coherent's headers plus stubs
+                for what Coherent lacks (string.h, stdlib.h, curses.h).
 
 Everything is K&R C: Coherent's cc has no prototypes.
 """
@@ -170,23 +170,27 @@ do
 	fi
 done
 echo "== umoria" >> $L
-cd /work/um/src
-for f in *.c
+for d in src1 src2
 do
-	b=`basename $f .c`
-	echo "-- $b" >> $L
-	cc -c -I../inc $f > ../err.txt 2>&1
-	echo "cc exit $?" >> $L
-	sed -n 1,10p ../err.txt >> $L
-	if test -f $b.o
-	then
-		size $b.o >> $L 2>&1
-	fi
+	cd /work/um/$d
+	for f in *.c
+	do
+		b=`basename $f .c`
+		echo "-- $b" >> $L
+		cc -c $f > /work/um/err.txt 2>&1
+		echo "cc exit $?" >> $L
+		sed -n 1,10p /work/um/err.txt >> $L
+		if test -f $b.o
+		then
+			size $b.o >> $L 2>&1
+		fi
+	done
 done
 echo "== umoria link attempt" >> $L
-cc *.o > ../err.txt 2>&1
+cd /work/um
+cc src1/*.o src2/*.o > err.txt 2>&1
 echo "cc exit $?" >> $L
-sed -n 1,40p ../err.txt >> $L
+sed -n 1,40p err.txt >> $L
 cd /work/um
 echo "== end" >> $L
 sync
@@ -200,6 +204,9 @@ STUBS = {
     'memory.h': 'char *memcpy(), *memset();\n',
     'stdlib.h': 'char *malloc(), *calloc(), *realloc(), *getenv();\nlong atol();\nint atoi(), abs();\n',
     'unistd.h': '',
+    'time.h': '#include <sys/time.h>\n',
+    'ncurses.h': '#include <curses.h>\n',
+    'limits.h': '#define UINT_MAX 0xFFFF\n#define INT_MAX 32767\n#define LONG_MAX 2147483647L\n',
     'fcntl.h': '#define O_RDONLY 0\n#define O_WRONLY 1\n#define O_RDWR 2\n',
     'sys/file.h': '#define O_RDONLY 0\n#define O_WRONLY 1\n#define O_RDWR 2\n',
     'sys/param.h': '#define MAXPATHLEN 128\n',
@@ -224,29 +231,59 @@ extern int LINES, COLS;
 ''',
 }
 
-def sources(src, d):
-    for name in sorted(os.listdir(src)):
-        if not name.endswith(('.c', '.h')):
-            continue
-        out = subprocess.run(['gcc', '-fpreprocessed', '-dD', '-E', '-P',
-                              os.path.join(src, name)],
-                             capture_output=True, text=True, check=True).stdout
-        if name == 'config.h':
-            # Coherent is neither Debian nor BSD-with-everything
-            out = out.replace('#define DEBIAN_LINUX', '/* not DEBIAN_LINUX */')
-        w(f'{d}/src/{name}', out)
+def sources(src, d, sysroot):
+    """Preprocess each Umoria .c on the host against Coherent's own
+    headers (sysroot) plus stubs for what Coherent lacks: Coherent's cpp
+    crashes on #if defined() and has no #elif, both used by Umoria."""
+    stubs = os.path.join(d, 'stubs')
     for name, text in STUBS.items():
-        w(f'{d}/inc/{name}', text)
+        w(f'{stubs}/{name}', text)
+    os.makedirs(d, exist_ok=True)
+    cfg = open(os.path.join(src, 'config.h')).read()
+    cfg = cfg.replace('#define DEBIAN_LINUX', '/* not DEBIAN_LINUX */')
+    tmp = os.path.join(d, 'hdr')
+    os.makedirs(tmp, exist_ok=True)
+    for name in os.listdir(src):
+        if name.endswith('.h'):
+            shutil.copy(os.path.join(src, name), tmp)
+    w(f'{tmp}/config.h', cfg)
+    bad = []
+    outs = []
+    for name in sorted(os.listdir(src)):
+        if not name.endswith('.c'):
+            continue
+        shutil.copy(os.path.join(src, name), tmp)
+        r = subprocess.run(['gcc', '-E', '-P', '-traditional-cpp', '-nostdinc',
+                            '-undef', '-DZ8001', '-DCOHERENT', '-DNO_STDINT', '-Dunix',
+                            '-I', tmp, '-I', stubs, '-I', sysroot,
+                            os.path.join(tmp, name)],
+                           capture_output=True, text=True)
+        if r.returncode:
+            bad.append(name)
+            print(f'host cpp failed on {name}:\n{r.stderr[:2000]}')
+            continue
+        text = '\n'.join(ln for ln in r.stdout.split('\n') if ln.strip())
+        outs.append((name, text + '\n'))
+    shutil.rmtree(d)
+    if bad:
+        raise SystemExit(f'host cpp failed on {bad}')
+    # two floppies' worth: the expanded headers make ~1.2 MB in all
+    half = sum(len(t) for _, t in outs) / 2
+    acc = 0
+    for name, text in outs:
+        part = 1 if acc < half else 2
+        acc += len(text)
+        w(f'{d}{part}/src/{name}', text)
 
 def main():
-    if len(sys.argv) != 3:
+    if len(sys.argv) != 4:
         raise SystemExit(__doc__)
-    src, out = sys.argv[1], sys.argv[2]
-    for sub in ('umsyn', 'umsrc'):
+    src, sysroot, out = sys.argv[1], sys.argv[2], sys.argv[3]
+    for sub in ('umsyn', 'umsrc', 'umsrc1', 'umsrc2'):
         shutil.rmtree(os.path.join(out, sub), ignore_errors=True)
     synthetic(os.path.join(out, 'umsyn'))
-    sources(src, os.path.join(out, 'umsrc'))
-    for sub in ('umsyn', 'umsrc'):
+    sources(src, os.path.join(out, 'umsrc'), sysroot)
+    for sub in ('umsyn', 'umsrc1', 'umsrc2'):
         tot = 0
         for root, _, files in os.walk(os.path.join(out, sub)):
             tot += sum(os.path.getsize(os.path.join(root, f)) for f in files)
