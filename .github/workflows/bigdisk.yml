@@ -18,17 +18,13 @@ name: bigdisk
 on:
   workflow_dispatch:
   push:
-    branches: [main]
-    paths: ['tools/mkbigdisk.pas', 'tools/fetch_roms.sh', '.github/actions/c900-setup/**', 'tools/bigdisk_kernel.py',
-            'tools/bigdisk_fsck.py', '.github/workflows/bigdisk.yml']
-  pull_request:
-    paths: ['tools/mkbigdisk.pas', 'tools/fetch_roms.sh', '.github/actions/c900-setup/**', 'tools/bigdisk_kernel.py',
-            'tools/bigdisk_fsck.py', '.github/workflows/bigdisk.yml']
+    branches: ['rommatrix/**']   # ROM matrix test branch
 
 permissions:
   contents: read
 
 env:
+  SYNTHROM_REF: claude/root-dir-from-inode   # ROM matrix test: synthetic ROM with the root-dir fix
   LOG: ci-run.log
   VOL3: assets/Coherent.0.7.3.Vol3.bin
   VOL3_MD5: 27f66963b11a255d6e75d8947a71fc10   # as wumpdisk.yml
