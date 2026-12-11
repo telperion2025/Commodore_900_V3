@@ -792,18 +792,87 @@ begin
     A - (B - A) div 10, ')');
 end;
 
+{ (Shared from the maze game's tools/mzrun.pas.)
+  Approximate Z8001 cycle cost of the instruction at the pc, from the
+  Z8000 CPU technical manual timing tables (segmented mode, no memory
+  wait states). The emulator itself counts instructions, not cycles;
+  this is an ESTIMATE for real-speed frame rates [TBD: no hardware
+  measurement]. Mode bits 15-14 of the opcode: 10 register, 00
+  indirect/immediate, 01 direct/indexed. }
+function EstCycles(Op, W2: Word): LongInt;
+var
+  M: TMnem;
+  Md: Integer;
+  N: Integer;
+begin
+  M := TMnem(OpMnem[Op]);
+  Md := Op shr 14;
+  case M of
+    mnLd, mnLdb, mnAdd, mnAddb, mnSub, mnSubb, mnCp, mnCpb, mnAnd, mnAndb,
+    mnOr, mnOrb, mnXor, mnXorb, mnAdc, mnAdcb, mnSbc, mnSbcb, mnTest, mnTestb:
+      case Md of 2: Result := 4; 0: Result := 7; else Result := 12; end;
+    mnLdl, mnAddl, mnSubl, mnCpl, mnTestl:
+      case Md of 2: Result := 8; 0: Result := 14; else Result := 17; end;
+    mnInc, mnIncb, mnDec, mnDecb:
+      case Md of 2: Result := 4; 0: Result := 11; else Result := 14; end;
+    mnClr, mnClrb, mnNeg, mnNegb, mnCom, mnComb:
+      case Md of 2: Result := 7; 0: Result := 12; else Result := 15; end;
+    mnBit, mnBitb, mnSet, mnSetb, mnRes, mnResb:
+      case Md of 2: Result := 4; 0: Result := 11; else Result := 14; end;
+    mnLdk, mnTcc, mnTccb, mnNop, mnSetflg, mnResflg, mnComflg: Result := 5;
+    mnEx, mnExb: Result := 6;
+    mnExts, mnExtsb, mnExtsl: Result := 11;
+    mnJr: Result := 6;
+    mnDjnz, mnDbjnz: Result := 11;
+    mnJp: Result := 10;
+    mnCall: Result := 20;
+    mnCalr: Result := 15;
+    mnRet: Result := 13;
+    mnIret: Result := 16;
+    mnSc: Result := 39;
+    mnPush: Result := 11;
+    mnPushl: Result := 14;
+    mnPop: Result := 12;
+    mnPopl: Result := 14;
+    mnLdm: Result := 14 + 3 * (((W2 and $F)) + 1);
+    mnLda, mnLdar: Result := 15;
+    mnLdr, mnLdrb, mnLdrl: Result := 14;
+    mnMult: Result := 70;
+    mnMultl: Result := 282;
+    mnDiv: Result := 107;
+    mnDivl: Result := 744;
+    mnSla, mnSlab, mnSll, mnSllb, mnSlal, mnSlll:
+      begin
+        N := SmallInt(W2);
+        if N < 0 then N := -N;
+        if N > 32 then N := 32;
+        Result := 13 + 3 * N;
+      end;
+    mnSda, mnSdab, mnSdal, mnSdl, mnSdlb, mnSdll: Result := 30;
+    mnRl, mnRlb, mnRr, mnRrb, mnRlc, mnRlcb, mnRrc, mnRrcb: Result := 7;
+    mnLdi, mnLdib, mnLdd, mnLddb: Result := 9;   { per element of LDIR }
+    mnCpi, mnCpib, mnCpd, mnCpdb, mnCpir, mnCpirb, mnCpdr, mnCpdrb: Result := 11;
+    mnIn, mnInb, mnOut, mnOutb, mnSin, mnSinb, mnSout, mnSoutb: Result := 12;
+    mnLdctl, mnLdctlb, mnDi, mnEi: Result := 7;
+    mnLdps: Result := 16;
+  else
+    Result := 8;
+  end;
+end;
+
 procedure ProfDemo(S: TSession);
 var
-  Hist: array[0..4095] of LongWord;
-  KHist: array[0..4095] of LongWord;
-  Total, Sys, M, N, Best: Int64;
+  Hist: array[0..4095] of Int64;
+  CycU, CycS, StU, StS, M, N, Best, C1: Int64;
   I, J, K: LongInt;
   Done: Boolean;
+  SavePc: LongWord;
+  Op1, Op2: Word;
 begin
+  { every step is charged its estimated real Z8001 cycles, so the report
+    gives both the emulator's view (steps) and real-hardware time }
   FillChar(Hist, SizeOf(Hist), 0);
-  FillChar(KHist, SizeOf(KHist), 0);
-  Total := 0;
-  Sys := 0;
+  CycU := 0; CycS := 0; StU := 0; StS := 0;
   M := S.Cpu.StepCount;
   S.TypeLine('firebreak -d ' + IntToStr(DEMO_FRAMES));
   N := 0;
@@ -812,18 +881,28 @@ begin
   begin
     for I := 1 to 1000000 do
     begin
-      S.TapStep;
-      if (I mod 53) = 0 then
+      if not S.Cpu.Halt then
       begin
-        Inc(Total);
+        SavePc := S.Cpu.Pc;
+        try
+          Op1 := S.Cpu.FetchW;
+          Op2 := S.Cpu.FetchW;
+        except
+          Op1 := 0; Op2 := 0;
+        end;
+        S.Cpu.Pc := SavePc;
+        C1 := EstCycles(Op1, Op2);
         if S.Cpu.SysMode then
         begin
-          Inc(Sys);
-          Inc(KHist[(S.Cpu.Pc shr 4) and 4095]);
+          Inc(CycS, C1); Inc(StS);
         end
         else
-          Inc(Hist[(S.Cpu.Pc shr 4) and 4095]);
+        begin
+          Inc(CycU, C1); Inc(StU);
+          Inc(Hist[(SavePc shr 4) and 4095], C1);
+        end;
       end;
+      S.TapStep;
     end;
     Inc(N, 1000000);
     if Pos('firebreak demo frames=', THiResConsole(S.Board.Video).KernelText) > 0 then
@@ -834,8 +913,18 @@ begin
   N := S.Cpu.StepCount - M;
   WriteLn('  demo: ', DEMO_FRAMES, ' frames in ', N, ' steps = ',
     N div DEMO_FRAMES, ' steps/frame (', (7000000 * DEMO_FRAMES) div N,
-    ' fps at 7M steps/s)');
-  WriteLn('  PROFILE samples=', Total, ' system=', (Sys * 100) div Total, '%');
+    ' fps at 7M steps/s, ', (5400000 * DEMO_FRAMES) div N,
+    ' fps at 5.4M steps/s)');
+  if CycU + CycS > 0 then
+    WriteLn('  real-hardware estimate: ', (CycU + CycS) div DEMO_FRAMES,
+      ' Z8001 cycles/frame (user ', CycU div DEMO_FRAMES, ', system ',
+      CycS div DEMO_FRAMES, ') = ',
+      FormatFloat('0.0', 6000000.0 * DEMO_FRAMES / (CycU + CycS)),
+      ' fps at 6 MHz, ',
+      FormatFloat('0.0', 10000000.0 * DEMO_FRAMES / (CycU + CycS)),
+      ' fps at 10 MHz (no wait states)');
+  WriteLn('  PROFILE user steps=', StU, ' system steps=', StS,
+    ' system=', (StS * 100) div (StU + StS + 1), '%');
   for K := 1 to 30 do
   begin
     Best := 0;
@@ -848,23 +937,9 @@ begin
       end;
     if J < 0 then
       Break;
-    WriteLn('  PROFILE user pc=', IntToHex(J * 16, 4), ' ', (Best * 1000) div Total, ' permille');
+    WriteLn('  PROFILE user pc=', IntToHex(J * 16, 4), ' ',
+      (Best * 1000) div (CycU + CycS), ' permille of cycles');
     Hist[J] := 0;
-  end;
-  for K := 1 to 15 do
-  begin
-    Best := 0;
-    J := -1;
-    for I := 0 to 4095 do
-      if KHist[I] > Best then
-      begin
-        Best := KHist[I];
-        J := I;
-      end;
-    if J < 0 then
-      Break;
-    WriteLn('  PROFILE kernel pc=..', IntToHex(J * 16, 4), ' ', (Best * 1000) div Total, ' permille');
-    KHist[J] := 0;
   end;
 end;
 

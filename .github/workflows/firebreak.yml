@@ -60,6 +60,18 @@ jobs:
           python3 mkart.py | cmp - art.h
           gcc -std=gnu89 -DHOST -w -o /tmp/fbhost firebreak.c
           /tmp/fbhost -d 600 2>&1 | tee -a "../../$LOG"
+          # partial redraws and the map-to-screen fast path must draw
+          # exactly what a full redraw through the playfield draws
+          F="-d 1500 -G -p 100 -p 400 -p 700 -p 1000 -p 1300"
+          mkdir -p /tmp/ga /tmp/gb /tmp/gc
+          (cd /tmp/ga && /tmp/fbhost $F > /dev/null)
+          (cd /tmp/gb && FBNOFUSE=1 /tmp/fbhost $F > /dev/null)
+          (cd /tmp/gc && FBNOFUSE=1 FBFULL=1 /tmp/fbhost $F > /dev/null)
+          for f in /tmp/ga/*.pbm; do
+            cmp "$f" "/tmp/gb/${f##*/}"
+            cmp "$f" "/tmp/gc/${f##*/}"
+          done
+          echo "host gate: fast paths match full redraws" | tee -a "../../$LOG"
       - name: Build the tools
         run: |
           set -o pipefail

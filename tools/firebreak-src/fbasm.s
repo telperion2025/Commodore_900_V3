@@ -1,40 +1,51 @@
 / fbasm.s - Firebreak inner loops in Z8000 assembly for Coherent's as.
 / Called from C with no arguments; parameters are passed in globals.
 / Saves and restores r6-r13 like the code cc generates.
+/ Each loop reads four source bytes with one ldl, looks each byte up
+/ with a based-indexed load, and stores four or eight bytes at a time.
+/ r1 is the lookup index: only rl1 is ever loaded, so rh1 stays 0.
+/ Every buffer is word aligned (the C side declares them as UW arrays).
 
-/ dblit: pixel-double dbrows_ playfield rows of 64 bytes from dbsrc_
-/ into dbdst_, each row written twice (two screen rows of 128 bytes).
+/ dblit: pixel-double one 64-byte playfield row from dbsrc_ into two
+/ 128-byte chunk-buffer rows at dbdst_. dbhi_/dblo_ give the high and
+/ low byte of each doubled source byte.
 	.globl	dblit_
 dblit_:
 	sub	r15, $16
 	ldm	(rr14), r6, $8
 	ldl	rr10, dbsrc_
 	ldl	rr8, dbdst_
-	ld	r12, dbrows_
+	ldl	rr6, $dbhi_
+	ldl	rr12, $dblo_
+	clr	r1
+	ld	r0, $16
 L101:
-	ldl	rr4, rr8
-	add	r5, $128
-	ld	r13, $64
-L102:
-	ldb	rl1, (rr10)
-	inc	r11, $1
-	clrb	rh1
-	add	r1, r1
-	ldl	rr2, $dblt_
-	add	r3, r1
-	ld	r0, (rr2)
-	ld	(rr8), r0
-	inc	r9, $2
-	ld	(rr4), r0
-	inc	r5, $2
-	djnz	r13, L102
-	ldl	rr8, rr4
-	djnz	r12, L101
+	ldl	rr2, (rr10)
+	inc	r11, $4
+	ldb	rl1, rh2
+	ldb	rh4, rr6(r1)
+	ldb	rl4, rr12(r1)
+	ldb	rl1, rl2
+	ldb	rh5, rr6(r1)
+	ldb	rl5, rr12(r1)
+	ldl	(rr8), rr4
+	ldl	rr8(128), rr4
+	ldb	rl1, rh3
+	ldb	rh4, rr6(r1)
+	ldb	rl4, rr12(r1)
+	ldb	rl1, rl3
+	ldb	rh5, rr6(r1)
+	ldb	rl5, rr12(r1)
+	ldl	rr8(4), rr4
+	ldl	rr8(132), rr4
+	inc	r9, $8
+	djnz	r0, L101
 	ldm	r6, (rr14), $8
 	add	r15, $16
 	ret	un
 
-/ trow: one playfield row of 64 tile bytes: trdst_[c] = trlut_[trsrc_[c]]
+/ trow: one 64-byte playfield row from 64 tile ids at trsrc_, through
+/ the 32-entry byte table for this tile line at trlut_, into trdst_.
 	.globl	trow_
 trow_:
 	sub	r15, $16
@@ -42,17 +53,59 @@ trow_:
 	ldl	rr10, trsrc_
 	ldl	rr8, trdst_
 	ldl	rr6, trlut_
-	ld	r13, $64
+	clr	r1
+	ld	r0, $16
 L201:
-	ldb	rl1, (rr10)
-	inc	r11, $1
-	clrb	rh1
-	ldl	rr2, rr6
-	add	r3, r1
-	ldb	rl0, (rr2)
-	ldb	(rr8), rl0
-	inc	r9, $1
-	djnz	r13, L201
+	ldl	rr2, (rr10)
+	inc	r11, $4
+	ldb	rl1, rh2
+	ldb	rh4, rr6(r1)
+	ldb	rl1, rl2
+	ldb	rl4, rr6(r1)
+	ldb	rl1, rh3
+	ldb	rh5, rr6(r1)
+	ldb	rl1, rl3
+	ldb	rl5, rr6(r1)
+	ldl	(rr8), rr4
+	inc	r9, $4
+	djnz	r0, L201
+	ldm	r6, (rr14), $8
+	add	r15, $16
+	ret	un
+
+/ frow: a tile row with no sprites on it, straight from the 64 tile ids
+/ at frsrc_ to two doubled chunk-buffer rows at frdst_, through the
+/ 32-entry word table for this tile line at frlut_ (index = 2 * id).
+	.globl	frow_
+frow_:
+	sub	r15, $16
+	ldm	(rr14), r6, $8
+	ldl	rr10, frsrc_
+	ldl	rr8, frdst_
+	ldl	rr6, frlut_
+	clr	r1
+	ld	r0, $16
+L301:
+	ldl	rr2, (rr10)
+	inc	r11, $4
+	ldb	rl1, rh2
+	add	r1, r1
+	ld	r4, rr6(r1)
+	ldb	rl1, rl2
+	add	r1, r1
+	ld	r5, rr6(r1)
+	ldl	(rr8), rr4
+	ldl	rr8(128), rr4
+	ldb	rl1, rh3
+	add	r1, r1
+	ld	r4, rr6(r1)
+	ldb	rl1, rl3
+	add	r1, r1
+	ld	r5, rr6(r1)
+	ldl	rr8(4), rr4
+	ldl	rr8(132), rr4
+	inc	r9, $8
+	djnz	r0, L301
 	ldm	r6, (rr14), $8
 	add	r15, $16
 	ret	un
