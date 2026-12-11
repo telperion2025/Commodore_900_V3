@@ -728,6 +728,43 @@ begin
     WriteLn('  pressed: ', Keys);
 end;
 
+{ Sample the PC for N steps and print where the time goes: system vs
+  user mode, then the busiest 16-byte buckets as seg:offset. }
+procedure Profile(S: TSession; N: Int64);
+var
+  H: array of LongWord;
+  I, Best, K: LongInt;
+  Steps, SysN: Int64;
+  Pc, Idx: LongWord;
+begin
+  SetLength(H, 128 * 4096);
+  SysN := 0;
+  Steps := 0;
+  while Steps < N do
+  begin
+    S.TapStep;
+    Inc(Steps);
+    Pc := S.Cpu.Pc;
+    if S.Cpu.SysMode then
+      Inc(SysN);
+    Idx := ((Pc shr 16) and 127) * 4096 + ((Pc and $FFFF) shr 4);
+    Inc(H[Idx]);
+  end;
+  WriteLn('  profile: ', Steps, ' steps, system ', SysN * 100 div Steps, '%');
+  for K := 1 to 60 do
+  begin
+    Best := 0;
+    for I := 1 to High(H) do
+      if H[I] > H[Best] then
+        Best := I;
+    if H[Best] = 0 then
+      Break;
+    WriteLn('  prof ', IntToHex(Best div 4096, 2), ':', IntToHex((Best mod 4096) * 16, 4),
+      ' ', H[Best], ' ', (Int64(H[Best]) * 1000 div Steps) / 10:0:1, '%');
+    H[Best] := 0;
+  end;
+end;
+
 procedure DumpPbm(S: TSession; const Name: string);
 var
   Fs: TFileStream;
@@ -828,6 +865,8 @@ begin
         PressKeys(S, Arg)
       else if Cmd = 'pbm' then
         DumpPbm(S, Arg)
+      else if Cmd = 'profile' then
+        Profile(S, StrToInt64(Arg))
       else
         Die('script line ' + IntToStr(I + 1) + ': unknown command ' + Cmd);
       if S.Verbose then

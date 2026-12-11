@@ -10,6 +10,7 @@
 
 int gview, curroom, curshaft, curlev;
 int boards[NBOARD], nhave, njam, nreset;
+int ndeath;
 long gclock;			/* game seconds left in the shift */
 char fsrch[NROOM][MAXF], fitem[NROOM][MAXF];
 int itkind[NITEM], ihave[NITEM], nitems;
@@ -138,6 +139,7 @@ newgame()
 		hide(IT_RESET, 9);
 	nhave = njam = nreset = 0;
 	gclock = 8L * 3600L;
+	ndeath = 0;
 	lastsec = pl_time();
 	curshaft = 0;
 	curlev = 0;
@@ -266,8 +268,8 @@ draw_shaft()
 	/* shaft walls and cables */
 	g_rect(440, PY0, 8, PLH, 3);
 	g_rect(576, PY0, 8, PLH, 3);
-	g_vline(500, PY0, cabin_y + 8);
-	g_vline(524, PY0, cabin_y + 8);
+	g_vline(528, PY0, cabin_y + 8);
+	g_vline(536, PY0, cabin_y + 8);
 	for (lv = 0; lv < NLEVEL; lv++) {
 		y = PY0 + lv * 128;
 		g_hline(448, y + 124, 128);
@@ -314,7 +316,7 @@ draw_shaft()
 	g_rect(540, y + 40, 18, 2, 1);
 	g_rect(540, y + 46, 12, 2, 1);
 	g_vline(549, y + 56, 20);
-	g_blit(488, y + 72, plspr, 2, 48, 2);
+	g_spr(488, y + 72, 0, 2);
 }
 
 static void
@@ -334,13 +336,55 @@ draw_title()
 	g_text(160, y + 160, "A/D WALK (X STOPS)   SPACE JUMP   W/S RIDE LIFTS", 1);
 	g_text(160, y + 176, "E SEARCH FURNITURE   J JAMMER   R LIFT RESET", 1);
 	g_text(160, y + 192, "T TERMINAL (IN A LIFT CABIN)   Q QUIT", 1);
-	g_blit(160, y + 240, plspr + 96, 2, 48, 0);
-	g_blit(240, y + 256, rbspr, 2, 32, 0);
-	g_blit(300, y + 256, rbspr + 128, 2, 32, 0);
-	g_blit(360, y + 256, rbspr + 256, 2, 32, 0);
-	g_blit(420, y + 256, rbspr + 384, 2, 32, 0);
+	g_spr(160, y + 240, 1, 0);
+	g_spr(240, y + 256, 8, 0);
+	g_spr(300, y + 256, 10, 0);
+	g_spr(360, y + 256, 12, 0);
+	g_spr(420, y + 256, 14, 0);
 	g_text(512 - g_tlen("PRESS SPACE TO BEGIN THE SHIFT", 2) / 2, 580,
 	    "PRESS SPACE TO BEGIN THE SHIFT", 2);
+}
+
+static int
+nsolved()
+{
+	int i, n;
+
+	for (i = n = 0; i < NBOARD; i++)
+		n += boards[i] != 0;
+	return n;
+}
+
+static int
+nvisit()
+{
+	int i, n;
+
+	for (i = n = 0; i < NROOM; i++)
+		n += visited[i] != 0;
+	return n;
+}
+
+static void
+endline(y, what, n, of)
+int y, n, of;
+char *what;
+{
+	char b[16];
+	int i, k;
+
+	g_num(n, 1);
+	for (i = 0; g_nbuf[i]; i++)
+		b[i] = g_nbuf[i];
+	if (of > 0) {
+		b[i++] = '/';
+		g_num(of, 1);
+		for (k = 0; g_nbuf[k]; k++)
+			b[i++] = g_nbuf[k];
+	}
+	b[i] = 0;
+	g_text(512 - 160, y, what, 1);
+	g_text(512 + 160 - g_tlen(b, 1), y, b, 1);
 }
 
 static void
@@ -357,7 +401,19 @@ draw_end()
 	}
 	g_text(512 - g_tlen(a, 4) / 2, 220, a, 4);
 	g_text(512 - g_tlen(b, 2) / 2, 320, b, 2);
-	g_text(512 - g_tlen("PRESS SPACE", 2) / 2, 520, "PRESS SPACE", 2);
+	endline(400, "BOARDS SOLVED", nsolved(), NBOARD);
+	endline(424, "ROOMS EXPLORED", nvisit(), NROOM);
+	endline(448, "TIMES KNOCKED OUT", ndeath, -1);
+	if (endwin) {
+		g_hline(512 - 160, 470, 320);
+		g_text(512 - 160, 480, "SHIFT TIME TO SPARE", 1);
+		g_num((int)(gclock / 3600L), 1);
+		g_text(512 + 160 - 32, 480, g_nbuf, 1);
+		g_text(512 + 160 - 24, 480, ":", 1);
+		g_num((int)((gclock / 60L) % 60L), 2);
+		g_text(512 + 160 - 16, 480, g_nbuf, 1);
+	}
+	g_text(512 - g_tlen("PRESS SPACE", 2) / 2, 560, "PRESS SPACE", 2);
 }
 
 /* the whole screen, clipped to the band being painted */

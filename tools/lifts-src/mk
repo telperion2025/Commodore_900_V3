@@ -13,5 +13,7 @@ cc -i game.o play.o puzzle.o room.o gfx.o plat.o art.o world.o >>$L 2>&1
 ls -l *.o l.out >>$L 2>&1
 mv l.out lifts
 size lifts >>$L 2>&1
+echo "== symbols" >>$L
+nm lifts >>$L 2>&1
 echo "== done" >>$L
 cat $L

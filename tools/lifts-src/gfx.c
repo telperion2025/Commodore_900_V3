@@ -22,6 +22,7 @@ static int dx0[NDIRTY], dx1[NDIRTY], dy0[NDIRTY], dy1[NDIRTY];
 static int ndirty;
 
 void scene();
+static void sp_init();
 
 void
 g_init()
@@ -38,6 +39,7 @@ g_init()
 		revtab[i] = r;
 	}
 	ndirty = 0;
+	sp_init();
 }
 
 /* set/clear/xor bits xa..xb-1 (absolute pixels, already clipped) in
@@ -122,74 +124,89 @@ int x, y, w, h;
 }
 
 /*
- * Blit a bitmap of ww 16-bit words per row, h rows, at (x, y).
- * flags: 1 mirror left-right, 2 mask (clear a one-pixel halo first so
- * the sprite stands out against the background), 4 xor.
+ * Sprites: 32 pixels wide, Juno's eight frames (48 rows) are images
+ * 0-7 and the robots' (32 rows) 8-15. g_init turns the word bitmaps
+ * into byte rows, facing both ways, each with a one-pixel halo mask,
+ * so drawing a row is a shift and a masked store per byte.
  */
-void
-g_blit(x, y, src, ww, h, flags)
-int x, y;
-unsigned *src;
-int ww, h, flags;
-{
-	int r, ya, yb, nb, i, j, sh, bx, col;
-	int b[9], o[10], m[10];
-	unsigned w;
-	unsigned *s;
-	char *p;
+#define SPRB	(8 * 48 * 4 + 8 * 32 * 4)
+static char sdat[2][SPRB], smsk[2][SPRB];
 
+static int
+spoff(img)
+int img;
+{
+	return img < 8 ? img * 192 : 1536 + (img - 8) * 128;
+}
+
+static void
+sp_init()
+{
+	int img, h, r, j, o, b[4], m[4];
+	unsigned *src;
+	long v, hv;
+
+	for (img = 0; img < 16; img++) {
+		h = img < 8 ? 48 : 32;
+		src = img < 8 ? plspr + img * 96 : rbspr + (img - 8) * 64;
+		o = spoff(img);
+		for (r = 0; r < h; r++, o += 4) {
+			b[0] = (src[r * 2] >> 8) & 0xFF;
+			b[1] = src[r * 2] & 0xFF;
+			b[2] = (src[r * 2 + 1] >> 8) & 0xFF;
+			b[3] = src[r * 2 + 1] & 0xFF;
+			v = ((long)b[0] << 24) | ((long)b[1] << 16) |
+			    ((long)b[2] << 8) | (long)b[3];
+			hv = v | (v << 1) | ((v >> 1) & 0x7FFFFFFFL);
+			for (j = 0; j < 4; j++)
+				m[j] = (int)(hv >> (24 - 8 * j)) & 0xFF;
+			for (j = 0; j < 4; j++) {
+				sdat[0][o + j] = b[j];
+				smsk[0][o + j] = m[j];
+				sdat[1][o + j] = revtab[b[3 - j]];
+				smsk[1][o + j] = revtab[m[3 - j]];
+			}
+		}
+	}
+}
+
+/* flags: 1 face left (mirror), 2 clear a halo first */
+void
+g_spr(x, y, img, flags)
+int x, y, img, flags;
+{
+	int h, ya, yb, r, bx, sh, rs, ja, jb, j, c0, c1, m0, m1;
+	char *d, *m, *p;
+
+	h = img < 8 ? 48 : 32;
 	ya = y < gby0 ? gby0 : y;
 	yb = y + h > gby1 ? gby1 : y + h;
 	if (ya >= yb)
 		return;
-	if (x + ww * 16 <= gbx0 * 8 || x >= gbx1 * 8)
-		return;
-	nb = ww * 2;
 	bx = ((x + 256) >> 3) - 32;
 	sh = (x + 256) & 7;
-	for (r = ya; r < yb; r++) {
-		s = src + (r - y) * ww;
-		for (i = 0; i < ww; i++) {
-			w = s[i];
-			b[2 * i] = (w >> 8) & 0xFF;
-			b[2 * i + 1] = w & 0xFF;
-		}
-		if (flags & 1) {
-			for (i = 0, j = nb - 1; i < j; i++, j--) {
-				col = b[i];
-				b[i] = revtab[b[j]];
-				b[j] = revtab[col];
-			}
-			if (i == j)
-				b[i] = revtab[b[i]];
-		}
-		for (j = 0; j <= nb; j++) {
-			col = (j < nb) ? b[j] : 0;
-			o[j] = (col >> sh) & 0xFF;
-			if (j > 0)
-				o[j] |= (b[j - 1] << (8 - sh)) & 0xFF;
-		}
-		p = gband + (r - gby0) * PITCH;
-		if (flags & 2) {
-			for (j = 0; j <= nb; j++) {
-				m[j] = o[j] | (o[j] << 1) | (o[j] >> 1);
-				if (j > 0)
-					m[j] |= (o[j - 1] << 7);
-				if (j < nb)
-					m[j] |= (o[j + 1] >> 7) & 1;
-				m[j] &= 0xFF;
-			}
-		}
-		for (j = 0; j <= nb; j++) {
-			col = bx + j;
-			if (col < gbx0 || col >= gbx1)
-				continue;
-			if (flags & 4)
-				p[col] ^= o[j];
-			else if (flags & 2)
-				p[col] = (p[col] & ~m[j]) | o[j];
-			else
-				p[col] |= o[j];
+	rs = 8 - sh;
+	ja = gbx0 - bx;
+	if (ja < 0)
+		ja = 0;
+	jb = gbx1 - bx;
+	if (jb > 5)
+		jb = 5;
+	if (ja >= jb)
+		return;
+	d = sdat[flags & 1] + spoff(img) + (ya - y) * 4;
+	m = (flags & 2) ? smsk[flags & 1] + spoff(img) + (ya - y) * 4 : d;
+	for (r = ya; r < yb; r++, d += 4, m += 4) {
+		p = gband + (r - gby0) * PITCH + bx;
+		for (j = ja; j < jb; j++) {
+			c0 = j > 0 ? d[j - 1] & 0xFF : 0;
+			c1 = j < 4 ? d[j] & 0xFF : 0;
+			m0 = j > 0 ? m[j - 1] & 0xFF : 0;
+			m1 = j < 4 ? m[j] & 0xFF : 0;
+			c1 = ((c1 >> sh) | (c0 << rs)) & 0xFF;
+			m1 = ((m1 >> sh) | (m0 << rs)) & 0xFF;
+			if (m1)
+				p[j] = (p[j] & ~m1) | c1;
 		}
 	}
 }

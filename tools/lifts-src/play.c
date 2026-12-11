@@ -154,7 +154,7 @@ reset_bots()
 		rd[i] = 1;
 		rt[i] = i * 7;
 		rf[i] = 0;
-		rc[i] = 30;
+		rc[i] = 50;
 		bon[i] = 0;
 	}
 	jamt = 0;
@@ -198,6 +198,7 @@ char *why;
 	pt = 36;
 	pwalk = 0;
 	gclock -= 600L;
+	ndeath++;
 	msg(why);
 }
 
@@ -520,7 +521,8 @@ robots()
 				rf[i] = rc[i] > 40;
 				if (rc[i] == 0 && !bon[i] && pst != P_DEAD &&
 				    storey_of(py + 48) == s &&
-				    (rd[i] > 0 ? px > rx[i] : px < rx[i])) {
+				    (rd[i] > 0 ? px > rx[i] && px < rx[i] + 320 :
+				    px < rx[i] && px > rx[i] - 320)) {
 					bon[i] = 1;
 					bd[i] = rd[i];
 					bx[i] = rd[i] > 0 ? rx[i] + 32 : rx[i] - 10;
@@ -661,7 +663,7 @@ p_draw()
 		g_text(wvc * 32 + 12, PY0 + (FROW(wvs) - 3) * 32 + 4, d, 1);
 	}
 	for (k = 0; k < wnb; k++) {
-		g_blit(rx[k], PY0 + ry[k], rbspr + (wbt[k] * 2 + rf[k]) * 64, 2, 32,
+		g_spr(rx[k], PY0 + ry[k], 8 + wbt[k] * 2 + rf[k],
 		    rd[k] < 0 ? 3 : 2);
 		if (bon[k])
 			g_rect(bx[k], PY0 + by[k], 10, 3, 1);
@@ -676,7 +678,7 @@ p_draw()
 		fr = 6;
 	else
 		fr = pfr;
-	g_blit(px, PY0 + py, plspr + fr * 96, 2, 48, pdir < 0 ? 3 : 2);
+	g_spr(px, PY0 + py, fr, pdir < 0 ? 3 : 2);
 	if (pst == P_SEARCH) {
 		g_box(px, PY0 + py - 12, 32, 6);
 		g_rect(px + 1, PY0 + py - 11, (fsrch[curroom][sk] * 30) / SDONE, 4, 1);
