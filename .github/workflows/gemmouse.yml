@@ -1,0 +1,96 @@
+name: gemmouse
+
+# GEM port, input layer step 1: a Genius-style serial mouse (Mouse
+# Systems 5-byte protocol) on a C900 serial port, read the old-fashioned
+# way by a Coherent user process.
+# 1. tools/mkcoherent.pas builds a blank Coherent filesystem image,
+# 2. tools/inject_wump.py injects gemmouse.c into it offline,
+# 3. tools/mkgemmouse.pas runs the real Coherent `build` (hi-res dev
+#    system), compiles gemmouse.c with Coherent's OWN cc, runs it on
+#    /dev/tty52 and drives the emulated serial mouse; the gate is the
+#    program's own position/button report, and bitmap dumps show the
+#    arrow it drew through /dev/mem.
+# Boot EPROMs are fetched at runtime with pinned MD5s and never
+# published. NOTE: step names must never contain an unquoted
+# 'colon+space' or GitHub rejects the whole workflow.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'gem/**']
+    paths: ['tools/mkgemmouse.pas', 'tools/gemmouse-src/**', 'src/C900P.Mouse.pas',
+            '.github/workflows/gemmouse.yml']
+
+permissions:
+  contents: read
+
+env:
+  LOG: ci-run.log
+  VOL3: assets/Coherent.0.7.3.Vol3.bin
+  VOL3_MD5: 27f66963b11a255d6e75d8947a71fc10   # pinned from run 48598722314
+
+jobs:
+  gemmouse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install FPC >= 3.2.2
+        run: |
+          set -o pipefail
+          { sudo apt-get update; sudo apt-get install -y fp-compiler-3.2.2; fpc -iV; } 2>&1 | tee -a "$LOG"
+      - name: Fetch boot EPROMs (runtime only, pinned MD5, never published)
+        timeout-minutes: 10
+        run: |
+          set -o pipefail
+          bash tools/fetch_roms.sh 2>&1 | tee -a "$LOG"
+      - name: Fetch Coherent Vol3 (pinned MD5, fatal on mismatch)
+        timeout-minutes: 5
+        run: |
+          set -o pipefail
+          {
+            curl -fsSL -o "$VOL3" \
+              "https://bozimmerman.com/anonftp/pub/cbm/firmware/computers/c900/Coherent.0.7.3.Vol3.bin" \
+              || curl -fsSL -o "$VOL3" \
+              "http://ftp.zimmers.net/anonftp/pub/cbm/firmware/computers/c900/Coherent.0.7.3.Vol3.bin"
+            echo "$VOL3_MD5  $VOL3" | md5sum -c -
+          } 2>&1 | tee -a "$LOG"
+      - name: Build the tools
+        run: |
+          set -o pipefail
+          mkdir -p bin lib
+          fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkcoherent.pas 2>&1 | tee -a "$LOG"
+          fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkgemmouse.pas 2>&1 | tee -a "$LOG"
+      - name: Build the base Coherent filesystem image
+        timeout-minutes: 30
+        run: |
+          set -o pipefail
+          ./bin/mkcoherent coherent-fd.img --verify --verbose 2>&1 | tee -a "$LOG"
+      - name: Inject gemmouse.c (offline fs surgery)
+        run: |
+          set -o pipefail
+          python3 tools/inject_wump.py coherent-fd.img gemmouse-src.img \
+            tools/gemmouse-src/gemmouse.c 2>&1 | tee -a "$LOG"
+      - name: Real build, compile gemmouse.c, drive the serial mouse
+        timeout-minutes: 90
+        run: |
+          set -o pipefail
+          ./bin/mkgemmouse gemmouse-src.img --verbose 2>&1 | tee -a "$LOG"
+      - name: Prepare outputs
+        if: always()
+        run: |
+          mkdir -p out
+          for f in gemmouse-*.pbm; do
+            [ -f "$f" ] && python3 -c "import sys;from PIL import Image;Image.open(sys.argv[1]).save(sys.argv[2])" "$f" "out/${f%.pbm}.png" || true
+            [ -f "$f" ] && cp "$f" out/
+          done
+          # memory dumps contain the boot-ROM window: never exported here
+          cp "$LOG" out/ 2>/dev/null || true
+      - name: Upload outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gemmouse-${{ github.run_id }}
+          path: out/
+          retention-days: 14
+          if-no-files-found: warn

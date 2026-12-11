@@ -516,17 +516,43 @@ begin
       Inc(Result);
 end;
 
+procedure Inject(S: TSession; Idx: Integer; const Txt: string);
 var
-  RomLo, RomHi, Boot, Cmd, A: string;
-  I: LongInt;
+  Scc: TSccConsole;
+  K, N: LongInt;
+begin
+  if Idx = 0 then
+    Scc := TSccConsole(S.Board.SccConsole)
+  else
+    Scc := TSccConsole(S.Board.AuxSccs[Idx - 1]);
+  for K := 1 to Length(Txt) do
+  begin
+    Scc.SendB(Ord(Txt[K]));
+    N := 0;
+    repeat
+      S.TapStep;
+      Inc(N);
+    until (not Scc.Ch[CH_B].RxAvail) or (N >= 2000000);
+    WriteLn('  inject[', Idx, '] byte ', Ord(Txt[K]), ' consumed=',
+      not Scc.Ch[CH_B].RxAvail, ' after ', N);
+    S.Run(50000);
+  end;
+end;
+
+var
+  RomLo, RomHi, Boot, Cmd, A, InjTxt: string;
+  I, InjIdx: LongInt;
   S: TSession;
   Snap: TByteArr;
+  Scc0: TSccConsole;
 
 begin
   RomLo := 'assets/roms/EPROM_C_900_boot-L_V_1.0.bin';
   RomHi := 'assets/roms/EPROM_C_900_boot-H_V_1.0.bin';
   Boot := 'assets/Coherent.0.7.3.Vol1.Hi.Res.bin';
   Cmd := 'dd if=/bin/sh of=/dev/mem bs=512 seek=7936 count=40';
+  InjIdx := -1;
+  InjTxt := '';
   I := 1;
   while I <= ParamCount do
   begin
@@ -535,6 +561,13 @@ begin
     begin
       Inc(I);
       Cmd := ParamStr(I);
+    end
+    else if A = '--inject' then
+    begin
+      Inc(I);
+      InjIdx := StrToInt(ParamStr(I));
+      Inc(I);
+      InjTxt := ParamStr(I) + #10;
     end
     else if A = '--boot' then
     begin
@@ -549,7 +582,22 @@ begin
   SetLength(Snap, 1024 * 800 div 8);
   Move(THiResConsole(S.Board.Video).Vram^, Snap[0], Length(Snap));
   S.TypeLine(Cmd);
-  S.Run(20000000);
+  S.Run(3000000);
+  if InjIdx >= 0 then
+  begin
+    Inject(S, InjIdx, InjTxt);
+    S.Run(3000000);
+    if InjIdx = 0 then
+      Scc0 := TSccConsole(S.Board.SccConsole)
+    else
+      Scc0 := TSccConsole(S.Board.AuxSccs[InjIdx - 1]);
+    Write('  tx echo: ');
+    for I := 0 to High(Scc0.Output) do
+      Write(IntToHex(Scc0.Output[I], 2), ' ');
+    WriteLn;
+  end
+  else
+    S.Run(17000000);
   WriteLn('vram bytes changed: ', VramDiff(S, Snap));
   WriteLn('screen text:');
   WriteLn(THiResConsole(S.Board.Video).KernelText);
