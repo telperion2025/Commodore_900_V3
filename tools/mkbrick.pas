@@ -887,9 +887,16 @@ begin
   end;
   { the ending waits for a key, then the game exits and prints its
     final score on the console }
-  S.Run(200000000);
-  GameKey(S, ' ', 1000000);
-  if WaitScreenSoft(S, 'score 150 of 150', 400000000) then
+  { the ending is long: page through its [more] prompts and the final
+    "press any key" until the game exits and prints its score }
+  S.Run(100000000);
+  for J := 1 to 8 do
+  begin
+    GameKey(S, ' ', 1000000);
+    if WaitScreenSoft(S, 'score 150 of 150', 60000000) then
+      Break;
+  end;
+  if WaitScreenSoft(S, 'score 150 of 150', 100000000) then
     WriteLn('  PASS: played to the end, ', ScreenLine(S, 'score'))
   else
   begin
