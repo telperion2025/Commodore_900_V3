@@ -1,7 +1,8 @@
 {$mode objfpc}{$H+}{$B+}
 program mkbrick;
 
-{ Brick Hammerstrom gate: build and play-test tools/brick-src/brick.c,
+{ Brick Hammerstrom gate: build and play-test brick.c (Commodore_900_software
+  own/brick900, checked out as sw/ by brick.yml),
   the original comic sci-fi adventure, on real Coherent 0.7.3. Derived
   from tools/mkchess.pas (same session/typing machinery and the same
   real Coherent `build` of a hi-res dev system). After the build it
@@ -26,7 +27,7 @@ uses
   C900P.Cio, C900P.Scc, C900P.Hdc, C900P.Video.Hires;
 
 const
-  WUMP_HOST_SRC = 'tools/brick-src/brick.c';
+  WUMP_HOST_SRC = 'sw/own/brick900/brick.c';  { Commodore_900_software }
   KERNEL_PARK_PC = $300FC2;      { kernel idle HALT (logical) [C] }
   PARK_STABLE    = 300000;       { pc samples unchanged -> parked [C] }
   MIN_BOOT_STEPS = 3000000;      { ignore parks before this [C] }

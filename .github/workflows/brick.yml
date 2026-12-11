@@ -1,12 +1,14 @@
 name: brick
 
 # Brick Hammerstrom and the Velvet Nebula: an original comic sci-fi
-# graphic adventure for Coherent 0.7.3 on the C900.
-# Job "host": builds tools/brick-src/brick.c with gcc (-DHOST), compiles
+# graphic adventure for Coherent 0.7.3 on the C900. The game lives in
+# telperion2025/Commodore_900_software own/brick900 (checked out as
+# sw/); this repository keeps only the emulator-side harness.
+# Job "host": builds sw/own/brick900/brick.c with gcc (-DHOST), compiles
 #   the game data and plays the whole game from walkthrough.py; the
 #   run must reach the ending with 150 of 150 points.
 # Job "coherent":
-# 1. tools/brick-src/mkdata.py compiles the script and art into the
+# 1. sw/own/brick900/mkdata.py compiles the script and art into the
 #    game's data files,
 # 2. tools/mkcoherent.pas builds a blank Coherent filesystem image and
 #    tools/inject_wump.py injects the sources and data into it,
@@ -20,11 +22,15 @@ name: brick
 
 on:
   workflow_dispatch:
+    inputs:
+      game_ref:
+        description: Commodore_900_software ref with own/brick900
+        default: own/brick
   push:
     branches: [main, 'claude/brick**']
-    paths: ['tools/mkbrick.pas', 'tools/brick-src/**', '.github/workflows/brick.yml']
+    paths: ['tools/mkbrick.pas', '.github/workflows/brick.yml']
   pull_request:
-    paths: ['tools/mkbrick.pas', 'tools/brick-src/**', '.github/workflows/brick.yml']
+    paths: ['tools/mkbrick.pas', '.github/workflows/brick.yml']
 
 permissions:
   contents: read
@@ -33,6 +39,8 @@ env:
   LOG: ci-run.log
   VOL3: assets/Coherent.0.7.3.Vol3.bin
   VOL3_MD5: 27f66963b11a255d6e75d8947a71fc10   # pinned from run 48598722314
+  GAME_REF: ${{ inputs.game_ref || 'own/brick' }}
+  GAME: sw/own/brick900
 
 jobs:
   host:
@@ -40,27 +48,33 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - name: Check out the game (Commodore_900_software)
+        uses: actions/checkout@v4
+        with:
+          repository: telperion2025/Commodore_900_software
+          ref: ${{ env.GAME_REF }}
+          path: sw
       - name: Install Pillow and fonts
         run: |
           sudo apt-get install -y fonts-dejavu-core >/dev/null 2>&1 || true
           pip install pillow >/dev/null
       - name: Check the font header is current
         run: |
-          cd tools/brick-src
+          cd "$GAME"
           python3 mkfont.py /tmp/brickfont.h
           diff -q /tmp/brickfont.h brickfont.h
       - name: Build the host version
         run: |
-          cd tools/brick-src
+          cd "$GAME"
           gcc -O2 -DHOST -std=gnu89 -Wall -Werror -Wno-implicit-int -Wno-char-subscripts -Wno-unused-result -Wno-overflow -o /tmp/brick-host brick.c
       - name: Compile the game data
         run: |
-          python3 tools/brick-src/mkdata.py gamedata --preview
+          python3 $GAME/mkdata.py gamedata --preview
       - name: Play the whole game on the host
         run: |
           set -o pipefail
           mkdir -p frames
-          python3 tools/brick-src/walkthrough.py --dumps "$PWD/frames" > keys.txt
+          python3 $GAME/walkthrough.py --dumps "$PWD/frames" > keys.txt
           (cd gamedata && /tmp/brick-host < ../keys.txt) | tee host-play.txt
           grep -q 'score 150, dead 0, won 1' host-play.txt
       - name: Prepare outputs
@@ -87,6 +101,12 @@ jobs:
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
+      - name: Check out the game (Commodore_900_software)
+        uses: actions/checkout@v4
+        with:
+          repository: telperion2025/Commodore_900_software
+          ref: ${{ env.GAME_REF }}
+          path: sw
       - name: Install FPC, Pillow and fonts
         run: |
           set -o pipefail
@@ -116,8 +136,8 @@ jobs:
       - name: Compile the game data and the play-test script
         run: |
           set -o pipefail
-          python3 tools/brick-src/mkdata.py gamedata 2>&1 | tee -a "$LOG"
-          python3 tools/brick-src/walkthrough.py --pascal > brick-play.txt
+          python3 $GAME/mkdata.py gamedata 2>&1 | tee -a "$LOG"
+          python3 $GAME/walkthrough.py --pascal > brick-play.txt
       # 1600 blocks: the sources and data (~300 KB) are appended past
       # the end of the filesystem and the C900 floppy driver cannot
       # read past block 2399
@@ -130,7 +150,7 @@ jobs:
         run: |
           set -o pipefail
           python3 tools/inject_wump.py coherent-fd.img brick-src.img \
-            tools/brick-src/brick.c tools/brick-src/brickfont.h \
+            $GAME/brick.c $GAME/brickfont.h \
             gamedata/brick.dat gamedata/brick.msg gamedata/brick.spr \
             gamedata/r01.pic gamedata/r02.pic gamedata/r03.pic gamedata/r04.pic \
             gamedata/r05.pic gamedata/r06.pic gamedata/r07.pic 2>&1 | tee -a "$LOG"
