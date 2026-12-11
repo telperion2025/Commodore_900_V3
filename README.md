@@ -52,7 +52,9 @@ boot EPROMs once (`bash tools/fetch_roms.sh`, untracked, MD5-pinned), then:
   On lores/hires the terminal shows the decoded console.  Built with
   `USE_SDL=1 ./build.sh release` (needs SDL2: `brew install sdl2` or
   MacPorts `libsdl2`), hires also opens a 1024x800 monochrome window of
-  the real framebuffer.  Type in either the window or the terminal;
+  the real framebuffer, and lores a 1280x800 window of its 80x25 text
+  screen (text only, drawn with the BSD-2 Spleen 8x16 font in
+  `third_party/spleen`, not the card's character ROM).  Type in either the window or the terminal;
   in the window F1 swaps the floppy and closing it quits (Esc and Ctrl
   keys go to Coherent).
 - With the clean-room synthetic ROM instead of the EPROMs:

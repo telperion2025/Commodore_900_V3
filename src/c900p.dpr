@@ -38,6 +38,7 @@ uses
   C900P.Video.Lores in 'C900P.Video.Lores.pas'
   {$IFDEF HAS_SDL}
   , C900P.Sdl in 'C900P.Sdl.pas'
+  , C900P.LoresFont in 'C900P.LoresFont.pas'
   {$ENDIF}
   ;
 
@@ -261,6 +262,77 @@ end;
   events (C900P.Keyboard), pace them into the CIO1 keyboard channel,
   stream new console output.  Ctrl-] (HOST_QUIT_KEY, byte $1D) quits;
   Ctrl-D is typed into the guest. }
+{$IFDEF HAS_SDL}
+const
+  LR_COLS = 80;
+  LR_ROWS = 25;
+  LR_PITCH = LR_COLS;                       { bytes per scanline }
+  LR_W = LR_COLS * LORES_FONT_W;            { 640 }
+  LR_H = LR_ROWS * LORES_FONT_H;            { 400 }
+
+var
+  LoresFb: array[0..LR_PITCH * LR_H - 1] of Byte;
+
+{ Text only: rasterise the lo-res screen into LoresFb (1 bpp, 1 = lit)
+  with the clean-room Spleen glyphs (C900P.LoresFont).  Cell order and
+  attributes as the suites decode them (TLoresConsole.CellOrder,
+  AttrFlagsOf): Reverse inverts the cell, Underline lights scanline 13;
+  Flash and HalfBright are not shown.  The CRTC cursor (R14/R15) is a
+  solid block.  Codes outside $20-$7E draw as blanks. }
+procedure RasteriseLores(L: TLoresConsole);
+var
+  Cols, Rows, Start, Idx, Cur: LongWord;
+  R, Cc, Y: Integer;
+  Ch, Attr, G: Byte;
+  Coherent: Boolean;
+  F: TAttrFlags;
+begin
+  FillChar(LoresFb, SizeOf(LoresFb), 0);
+  L.ScreenGeometry(Cols, Rows, Start);
+  if (Cols = 0) or (Rows = 0) then
+    Exit;
+  Coherent := L.CellOrder = 'coherent';
+  Cur := L.Crtc.CursorAddress;
+  for R := 0 to Integer(Rows) - 1 do
+  begin
+    if R >= LR_ROWS then
+      Break;
+    for Cc := 0 to Integer(Cols) - 1 do
+    begin
+      if Cc >= LR_COLS then
+        Break;
+      Idx := ((Start + LongWord(R) * Cols + LongWord(Cc)) * 2) and
+        (LORES_VRAM_SIZE - 1);
+      if Coherent then
+      begin
+        Ch := L.Vram^[Idx + 1];
+        Attr := L.Vram^[Idx];
+      end
+      else
+      begin
+        Ch := L.Vram^[Idx];
+        Attr := L.Vram^[Idx + 1];
+      end;
+      F := L.AttrFlagsOf(Attr);
+      for Y := 0 to LORES_FONT_H - 1 do
+      begin
+        G := 0;
+        if (Ch >= $20) and (Ch <= $7E) then
+          G := LoresFont[Ch, Y];
+        if F.Underline then
+          if Y = 13 then
+            G := $FF;
+        if F.Reverse then
+          G := not G;
+        if Start + LongWord(R) * Cols + LongWord(Cc) = Cur then
+          G := not G;
+        LoresFb[(R * LORES_FONT_H + Y) * LR_PITCH + Cc] := G;
+      end;
+    end;
+  end;
+end;
+{$ENDIF}
+
 procedure RunInteractive;
 var
   Kbd: TZ8036CIO;
@@ -350,12 +422,16 @@ begin
     SccPos := 1;
   end;
   {$IFDEF HAS_SDL}
-  { hires: also show the real framebuffer in a window; its keys go to the
+  { hires: the real framebuffer in a window; lores: its text screen drawn
+    with a clean-room font (text only).  Window keys go to the
     same input path as the terminal's.  The terminal keeps the decoded
     text view and the Ctrl-] quit key. }
   SdlWin := nil;
   if (Vid <> nil) and (Vid is THiResConsole) then
-    SdlWin := TSdlWindow.Create(1024, 800, 'Commodore 900 - hi-res monitor');
+    SdlWin := TSdlWindow.Create(1024, 800, 'Commodore 900 - hi-res monitor')
+  else if (Vid <> nil) and (Vid is TLoresConsole) then
+    SdlWin := TSdlWindow.Create(LR_W, LR_H, 'Commodore 900 - lo-res monitor',
+      2);
   {$ENDIF}
   if Vid <> nil then
     EnterVideoScreen
@@ -442,7 +518,15 @@ begin
       PaintScreen(T, CurRow, CurCol);
       {$IFDEF HAS_SDL}
       if SdlWin <> nil then
-        SdlWin.Present1bpp(PByte(THiResConsole(Vid).Vram), SCANLINE);
+      begin
+        if Vid is THiResConsole then
+          SdlWin.Present1bpp(PByte(THiResConsole(Vid).Vram), SCANLINE)
+        else
+        begin
+          RasteriseLores(TLoresConsole(Vid));
+          SdlWin.Present1bpp(@LoresFb[0], LR_PITCH);
+        end;
+      end;
       {$ENDIF}
     end
     else if B.SccConsole <> nil then
