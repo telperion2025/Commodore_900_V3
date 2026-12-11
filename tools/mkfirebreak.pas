@@ -806,10 +806,18 @@ begin
   S.TypeLine('ls -l');
   S.WaitFor('# ', 'ls -l', 200000000);
   DumpScreen(S, 'C-ls');
+  S.TypeLine('cc -i t.c');
+  S.WaitFor('# ', 'cc t.c', CC_TIMEOUT);
+  S.TypeLine('l.out');
+  S.WaitFor('# ', 'l.out', 200000000);
+  DumpScreen(S, 'C-t');
   Mark := S.Cpu.StepCount;
   S.TypeLine('sh mk.sh');
   S.WaitFor('# ', 'the Coherent cc compile of firebreak.c', CC_TIMEOUT);
   WriteLn('  cc took ', S.Cpu.StepCount - Mark, ' steps');
+  S.TypeLine('ls -l');
+  S.WaitFor('# ', 'ls after cc', 200000000);
+  DumpScreen(S, 'C-ls2');
   S.TypeLine('sed -n 1,40p cc.err');
   S.WaitFor('# ', 'cc.err part 1', 200000000);
   DumpScreen(S, 'C-cc1');
