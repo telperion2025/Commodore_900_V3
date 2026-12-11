@@ -13,10 +13,14 @@ type cd /usr/src/bsdgames
 prompt
 type ls
 prompt
+type df
+prompt
 dump staged
 mark games: mkall
 type sh mkall
 prompt 100000000000
+type df
+prompt
 dump after-mkall
 type cd /
 prompt
