@@ -80,6 +80,7 @@ jobs:
         if: always()
         run: |
           mkdir -p out
+          python3 -m pip install --quiet pillow || true
           for f in gemmouse-*.pbm; do
             [ -f "$f" ] && python3 -c "import sys;from PIL import Image;Image.open(sys.argv[1]).save(sys.argv[2])" "$f" "out/${f%.pbm}.png" || true
             [ -f "$f" ] && cp "$f" out/
