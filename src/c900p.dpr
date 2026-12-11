@@ -11,7 +11,9 @@ program c900p;
           [--ram-kb N] [--steps N] [--console] [--trace] [--cpu-clock MHZ]
 
   Interactive (the fast local run): live keyboard -> C900 scan codes ->
-  CIO1, console transcript streamed as it is produced.  Ctrl-D quits.
+  CIO1 (C900P.Keyboard: capitals and shifted symbols as Shift make/break,
+  Backspace/DEL as the Delete key $0E, Ctrl-letter via Ctrl), console
+  transcript streamed as it is produced.  Ctrl-D quits.
     c900p --interactive [--config ...] [--rom ...] [--hd ...] [--fd ...]
           [--ram-kb N] [--chunk N] [--cpu-clock MHZ]
 
@@ -28,6 +30,7 @@ uses
   C900P.Board in 'C900P.Board.pas',
   C900P.Machine in 'C900P.Machine.pas',
   C900P.Cio in 'C900P.Cio.pas',
+  C900P.Keyboard in 'C900P.Keyboard.pas',
   C900P.Scc in 'C900P.Scc.pas';
 
 const
@@ -44,6 +47,7 @@ var
   C: TCore;
   B: TBoard;
   I: LongWord;
+  Feeder: TKeyFeeder;
 
 procedure Usage;
 begin
@@ -79,59 +83,6 @@ begin
       Exit(True);
 end;
 
-{ C900 keyboard scan codes (kernel ktab, docs/07 s15.7 of the Python
-  oracle; same table as tools/mksysdisk.pas).  The qwerty rows are not
-  contiguous in ASCII, so case ranges would catch interloper letters. }
-function ScanCode(Ch: Char): Integer;
-begin
-  case Ch of
-    '1'..'9': Result := $02 + (Ord(Ch) - Ord('1'));
-    '0': Result := $0B;
-    '-': Result := $0C;
-    '=': Result := $0D;
-    'q': Result := $10;
-    'w': Result := $11;
-    'e': Result := $12;
-    'r': Result := $13;
-    't': Result := $14;
-    'y': Result := $15;
-    'u': Result := $16;
-    'i': Result := $17;
-    'o': Result := $18;
-    'p': Result := $19;
-    '[': Result := $1A;
-    ']': Result := $1B;
-    #13: Result := $1C;
-    'a': Result := $1E;
-    's': Result := $1F;
-    'd': Result := $20;
-    'f': Result := $21;
-    'g': Result := $22;
-    'h': Result := $23;
-    'j': Result := $24;
-    'k': Result := $25;
-    'l': Result := $26;
-    ';': Result := $27;
-    '''': Result := $28;
-    '`': Result := $29;
-    '\': Result := $2B;
-    'z': Result := $2C;
-    'x': Result := $2D;
-    'c': Result := $2E;
-    'v': Result := $2F;
-    'b': Result := $30;
-    'n': Result := $31;
-    'm': Result := $32;
-    ',': Result := $33;
-    '.': Result := $34;
-    '/': Result := $35;
-    '*': Result := $36;
-    ' ': Result := $39;
-  else
-    Result := -1;
-  end;
-end;
-
 { Run N board steps; with --trace, report a PC parked for 1M steps
   (CLI-side loop detection; the Python cpu.trace equivalent). }
 procedure RunSteps(N: LongWord);
@@ -144,6 +95,8 @@ begin
   SamePc := 0;
   for J := 1 to N do
   begin
+    if Feeder <> nil then
+      Feeder.Service;
     B.Step;
     if DoTrace then
     begin
@@ -163,14 +116,14 @@ begin
   end;
 end;
 
-{ Interactive mode: poll the host keyboard, map to scan codes, inject
-  into the CIO1 keyboard channel, stream new console output.  Ctrl-D
-  (byte $04) quits. }
+{ Interactive mode: poll the host keyboard, map each character to key
+  events (C900P.Keyboard), pace them into the CIO1 keyboard channel,
+  stream new console output.  Ctrl-D (byte $04) quits. }
 procedure RunInteractive;
 var
   Kbd: TZ8036CIO;
   Ch: Char;
-  Code: Integer;
+  Ev: TKeyEvents;
   J: LongWord;
   T: string;
   LastLen: LongInt;
@@ -182,6 +135,7 @@ begin
     WriteLn('c900p: no keyboard device on this config');
     Halt(2);
   end;
+  Feeder := TKeyFeeder.Create(Kbd);
   WriteLn('c900p: interactive mode - Ctrl-D quits');
   Flush(Output);
   LastLen := 0;
@@ -193,14 +147,10 @@ begin
       Ch := ReadKey;
       if Ch = #4 then
         Quit := True
-      else
-      begin
-        if (Ch >= 'A') and (Ch <= 'Z') then
-          Ch := Chr(Ord(Ch) + 32);
-        Code := ScanCode(Ch);
-        if Code >= 0 then
-          Kbd.Press(Char(Code));
-      end;
+      else if Ch = #0 then
+        ReadKey   { Crt extended key (arrows, F-keys): not mapped [TBD] }
+      else if KeyEvents(Ch, Ev) then
+        Feeder.Add(Ev);
     end;
     if Quit then
       Break;
@@ -217,6 +167,7 @@ begin
     end;
   end;
   WriteLn;
+  FreeAndNil(Feeder);
 end;
 
 var
@@ -224,6 +175,7 @@ var
   Fs: TFileStream;
   N: Int64;
 begin
+  Feeder := nil;
   Config := 'server';
   RomPath := '';
   RomLo := '';
