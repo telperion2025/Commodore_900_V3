@@ -31,10 +31,56 @@ prompt
 dump after-copy
 type cd /work/um
 prompt
-mark umoria probe: runprobe
-type sh runprobe
-screen PROBE DONE 90000000000
-dump after-probe
+mark umoria probe: synthetic tests
+type sh runsyn
+look SYN DONE 30000000000
+dump after-syn
+type sed -n 1,28p syn.log
+prompt 50000000
+dump syn-1
+type sed -n 29,56p syn.log
+prompt 50000000
+dump syn-2
+type sed -n 57,84p syn.log
+prompt 50000000
+dump syn-3
+type sed -n 85,112p syn.log
+prompt 50000000
+dump syn-4
+mark umoria probe: umoria per-file compile
+type sh runum
+look UM DONE 60000000000
+dump after-um
+type sed -n 1,28p um.log
+prompt 50000000
+dump um-1
+type sed -n 29,56p um.log
+prompt 50000000
+dump um-2
+type sed -n 57,84p um.log
+prompt 50000000
+dump um-3
+type sed -n 85,112p um.log
+prompt 50000000
+dump um-4
+type sed -n 113,140p um.log
+prompt 50000000
+dump um-5
+type sed -n 141,168p um.log
+prompt 50000000
+dump um-6
+type sed -n 169,196p um.log
+prompt 50000000
+dump um-7
+type sed -n 197,224p um.log
+prompt 50000000
+dump um-8
+type sed -n 225,252p um.log
+prompt 50000000
+dump um-9
+type sed -n 253,280p um.log
+prompt 50000000
+dump um-10
 type cd /
 prompt
 type sync
