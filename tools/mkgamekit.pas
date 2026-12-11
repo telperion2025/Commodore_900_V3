@@ -261,8 +261,113 @@ begin
   end;
 end;
 
+var
+  GCyc: Boolean = False;      { cyc command: account every step }
+  GCycU, GCycS, GStU, GStS, GStIdle: Int64;
+  GHot: array[0..4095] of Int64;   { user cycles per 16-byte pc offset }
+
+{ Approximate Z8001 cycle cost of the instruction at the pc, from the
+  Z8000 CPU technical manual timing tables (segmented mode, no memory
+  wait states). The emulator itself counts instructions, not cycles;
+  this is an ESTIMATE for real-speed frame rates [TBD: no hardware
+  measurement]. Mode bits 15-14 of the opcode: 10 register, 00
+  indirect/immediate, 01 direct/indexed. }
+function EstCycles(Op, W2: Word): LongInt;
+var
+  M: TMnem;
+  Md: Integer;
+  N: Integer;
+begin
+  M := TMnem(OpMnem[Op]);
+  Md := Op shr 14;
+  case M of
+    mnLd, mnLdb, mnAdd, mnAddb, mnSub, mnSubb, mnCp, mnCpb, mnAnd, mnAndb,
+    mnOr, mnOrb, mnXor, mnXorb, mnAdc, mnAdcb, mnSbc, mnSbcb, mnTest, mnTestb:
+      case Md of 2: Result := 4; 0: Result := 7; else Result := 12; end;
+    mnLdl, mnAddl, mnSubl, mnCpl, mnTestl:
+      case Md of 2: Result := 8; 0: Result := 14; else Result := 17; end;
+    mnInc, mnIncb, mnDec, mnDecb:
+      case Md of 2: Result := 4; 0: Result := 11; else Result := 14; end;
+    mnClr, mnClrb, mnNeg, mnNegb, mnCom, mnComb:
+      case Md of 2: Result := 7; 0: Result := 12; else Result := 15; end;
+    mnBit, mnBitb, mnSet, mnSetb, mnRes, mnResb:
+      case Md of 2: Result := 4; 0: Result := 11; else Result := 14; end;
+    mnLdk, mnTcc, mnTccb, mnNop, mnSetflg, mnResflg, mnComflg: Result := 5;
+    mnEx, mnExb: Result := 6;
+    mnExts, mnExtsb, mnExtsl: Result := 11;
+    mnJr: Result := 6;
+    mnDjnz, mnDbjnz: Result := 11;
+    mnJp: Result := 10;
+    mnCall: Result := 20;
+    mnCalr: Result := 15;
+    mnRet: Result := 13;
+    mnIret: Result := 16;
+    mnSc: Result := 39;
+    mnPush: Result := 11;
+    mnPushl: Result := 14;
+    mnPop: Result := 12;
+    mnPopl: Result := 14;
+    mnLdm: Result := 14 + 3 * (((W2 and $F)) + 1);
+    mnLda, mnLdar: Result := 15;
+    mnLdr, mnLdrb, mnLdrl: Result := 14;
+    mnMult: Result := 70;
+    mnMultl: Result := 282;
+    mnDiv: Result := 107;
+    mnDivl: Result := 744;
+    mnSla, mnSlab, mnSll, mnSllb, mnSlal, mnSlll:
+      begin
+        N := SmallInt(W2);
+        if N < 0 then N := -N;
+        if N > 32 then N := 32;
+        Result := 13 + 3 * N;
+      end;
+    mnSda, mnSdab, mnSdal, mnSdl, mnSdlb, mnSdll: Result := 30;
+    mnRl, mnRlb, mnRr, mnRrb, mnRlc, mnRlcb, mnRrc, mnRrcb: Result := 7;
+    mnLdi, mnLdib, mnLdd, mnLddb: Result := 9;   { per element of LDIR }
+    mnCpi, mnCpib, mnCpd, mnCpdb, mnCpir, mnCpirb, mnCpdr, mnCpdrb: Result := 11;
+    mnIn, mnInb, mnOut, mnOutb, mnSin, mnSinb, mnSout, mnSoutb: Result := 12;
+    mnLdctl, mnLdctlb, mnDi, mnEi: Result := 7;
+    mnLdps: Result := 16;
+  else
+    Result := 8;
+  end;
+end;
+
+procedure CycAccount(Cpu: TCore);
+var
+  SavePc: LongWord;
+  Op1, Op2: Word;
+  C1: LongInt;
+begin
+  if Cpu.Halt then
+  begin
+    Inc(GStIdle);
+    Exit;
+  end;
+  SavePc := Cpu.Pc;
+  try
+    Op1 := Cpu.FetchW;
+    Op2 := Cpu.FetchW;
+  except
+    Op1 := 0; Op2 := 0;
+  end;
+  Cpu.Pc := SavePc;
+  C1 := EstCycles(Op1, Op2);
+  if Cpu.SysMode then
+  begin
+    Inc(GCycS, C1); Inc(GStS);
+  end
+  else
+  begin
+    Inc(GCycU, C1); Inc(GStU);
+    Inc(GHot[(SavePc and $FFFF) shr 4], C1);
+  end;
+end;
+
 procedure TSession.TapStep;
 begin
+  if GCyc then
+    CycAccount(Cpu);
   { tap user-mode write(4) before the step that delivers the trap:
     the interactive shell writes the SCREEN console via write(4)
     syscalls, not the serial SCC [C: 5c suite TapWrite4] }
@@ -869,6 +974,22 @@ begin
         DumpPbm(S, Arg)
       else if Cmd = 'flushfd' then
         FlushFloppy(S, Arg)
+      else if Cmd = 'cyc' then
+      begin
+        { run a command to its prompt, estimating real Z8001 cycles
+          (manual timing tables, tools/mzrun.pas on maze/bench) }
+        GCycU := 0; GCycS := 0; GStU := 0; GStS := 0; GStIdle := 0;
+        FillChar(GHot, SizeOf(GHot), 0);
+        GCyc := True;
+        S.TypeLine(Arg);
+        S.WaitFor('# ', 'cyc ' + Arg, 3000000000);
+        GCyc := False;
+        WriteLn('CYCTOTAL ', Arg, ': user steps ', GStU, ' cycles ', GCycU,
+          ' sys steps ', GStS, ' cycles ', GCycS, ' idle steps ', GStIdle);
+        for P := 0 to 4095 do
+          if GHot[P] * 200 >= GCycU then   { >= 0.5% of user time }
+            WriteLn('CYCHOT ', IntToHex(P * 16, 4), ' ', GHot[P]);
+      end
       else if Cmd = 'keys' then
       begin
         Needle := SplitFirst(Arg, Rest);

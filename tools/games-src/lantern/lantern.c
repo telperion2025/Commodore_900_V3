@@ -87,6 +87,7 @@ struct ent *e;
 	return e->e_x;
 }
 int nent;
+int bench;                      /* -b N: timing run of N frames */
 
 int rm_c, rm_r;                 /* current room column / row */
 int vw_x, vw_y;                 /* its global pixel origin */
@@ -1458,6 +1459,17 @@ keys()
 	if (k_u > 0) k_u--;
 	if (k_d > 0) k_d--;
 	k_fire = k_ham = 0;
+	if (bench) {
+		/* benchmark: walk back and forth, then quit */
+		gk_poll(kb, 0);
+		if ((frame / 48) & 1)
+			k_l = HOLD;
+		else
+			k_r = HOLD;
+		if (frame >= bench)
+			k_quit = 1;
+		return;
+	}
 #ifdef GKHOST
 	if (getenv("GKBOT")) {
 		n = botkeys(kb);
@@ -1641,7 +1653,8 @@ playcave()
 			    frame, p_x, p_y, p_st, r_len, r_ang, pitons, crew_on,
 			    rm_c, rm_r, wlev, score, lives);
 #endif
-		gk_pace(FPS);
+		if (!bench)
+			gk_pace(FPS);
 	}
 }
 
@@ -1678,7 +1691,9 @@ char *argv[];
 	int c, r, start;
 	long bonus;
 
-	start = argc > 1 ? atoi(argv[1]) - 1 : 0;
+	if (argc > 2 && argv[1][0] == '-' && argv[1][1] == 'b')
+		bench = atoi(argv[2]);
+	start = argc > 1 && !bench ? atoi(argv[1]) - 1 : 0;
 	if (start < 0 || start >= g_ncave)
 		start = 0;
 	if (gk_open() < 0) {
@@ -1698,6 +1713,16 @@ char *argv[];
 			tp[c] = g_tile[c];
 	}
 	hiscore = 0;
+	if (bench) {
+		/* lantern -b N: N frames of cavern 1, no pacing, for timing */
+		lives = 3;
+		loadcave(0);
+		gk_fill(PFY, GK_H - PFY, 0xFF);
+		playcave();
+		gk_close();
+		printf("lantern: bench %ld frames\n", frame);
+		exit(0);
+	}
 	for (;;) {
 		title();
 		do {
