@@ -778,15 +778,15 @@ begin
   S.TypeLine('/etc/mount /dev/fd1 /f0');
   S.WaitFor('# ', 'the mount of the sources floppy', 100000000);
   S.TypeLine('cat /usr/include/sgtty.h');
-  S.WaitFor('# ', 'the sgtty.h listing');
+  S.WaitFor('# ', 'the sgtty.h listing', 200000000);
   DumpScreen(S, 'C-sgtty');
   S.TypeLine('cd /f0');
-  S.WaitFor('# ', 'cd /f0');
+  S.WaitFor('# ', 'cd /f0', 200000000);
   S.TypeLine('cc gemmouse.c');
   S.WaitFor('# ', 'the Coherent cc compile of gemmouse.c', CC_TIMEOUT);
   DumpScreen(S, 'C-cc');
   S.TypeLine('mv l.out /bin/gemmouse');
-  S.WaitFor('# ', 'mv l.out');
+  S.WaitFor('# ', 'mv l.out', 200000000);
   if Pos('mv: l.out', THiResConsole(S.Board.Video).KernelText) > 0 then
   begin
     DumpScreen(S, 'FAIL-cc');
