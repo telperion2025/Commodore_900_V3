@@ -23,7 +23,7 @@ on:
         default: 'main'
   push:
     paths: ['tools/mkgames.pas', 'tools/cofs_pack.py', 'tools/games_report.py',
-            'tools/bsdgames/**', '.github/workflows/bsdgames.yml']
+            'tools/bsdgames/**', 'src/**', '.github/workflows/bsdgames.yml']
 
 permissions:
   contents: read

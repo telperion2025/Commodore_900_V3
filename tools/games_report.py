@@ -94,7 +94,10 @@ def main():
                 print(f'===== fs{k}{p} ({len(txt)} bytes)')
                 print(txt)
                 if annotate:
-                    print(f'::notice title=fs{k}{p}::{esc(txt[:60000])}')
+                    # annotations are cut at about 4 KB: keep the head and the tail
+                    if len(txt) > 3800:
+                        txt = txt[:1200] + '\n[... %d bytes cut ...]\n' % (len(txt) - 3600) + txt[-2400:]
+                    print(f'::notice title=fs{k}{p}::{esc(txt)}')
 
 if __name__ == '__main__':
     main()
