@@ -1175,15 +1175,6 @@ begin
   S.TypeLine('ls -l');
   S.WaitFor('# ', 'ls -l', 200000000);
   DumpScreen(S, 'C-ls');
-  { assembler probes (zpN.s, one instruction form each), when shipped:
-    which forms Coherent as takes. Each is assembled on its own so a
-    crash is attributed to its file. }
-  for I := 1 to 20 do
-  begin
-    S.TypeLine('cc -c zp' + IntToStr(I) + '.s');
-    S.WaitFor('# ', 'probe zp' + IntToStr(I), 300000000);
-  end;
-  DumpScreen(S, 'C-probe');
   I := Length(S.Marks);
   S.TypeLine('cc ' + Files);
   S.WaitFor('# ', 'the Coherent cc compile of Cold Relay', CC_TIMEOUT);
@@ -1273,5 +1264,19 @@ begin
   WaitScreenBudget(S, 'coldrelay: x=', 'the coldrelay exit report',
     100000000);
   DumpScreen(S, 'D-play');
+  { every wall's parameter block in the window view, for a diff
+    against the host's C wall() }
+  S.TypeLine('coldrelay x > wdbg.txt');
+  S.Run(40000000);
+  Keys := 'aaaaaaaa';
+  for I := 1 to Length(Keys) do
+    PressKey(S, Keys[I], 6000000);
+  PressKey(S, 'q', 2000000);
+  S.WaitFor('# ', 'the wall debug run', 200000000);
+  S.TypeLine('cp wdbg.txt /f0');
+  S.WaitFor('# ', 'copy wdbg.txt', 200000000);
+  S.TypeLine('sync');
+  S.WaitFor('# ', 'sync', 200000000);
+  FlushFloppy(S, 'src-after.img');
   WriteLn('PASS: Cold Relay built by Coherent cc, benchmarked and played');
 end.
