@@ -33,7 +33,8 @@
 #include <time.h>
 #else
 #include <sgtty.h>
-#include <signal.h>
+#include <sys/types.h>
+#include <sys/stat.h>
 #endif
 #include "chessart.h"
 
@@ -141,7 +142,7 @@ unsigned prevbest;
 
 int start_from_initial;     /* book only applies to normal games */
 int pondering;              /* searching on the opponent's time */
-int keyflag;                /* a key arrived (set by a signal) */
+int key_waiting();
 
 void rebuild();
 
@@ -1321,7 +1322,7 @@ int alpha, beta, ply;
 	nodes++;
 	if ((nodes & 1023) == 0)
 		check_limits();
-	if (pondering && keyflag)
+	if (pondering && (nodes & 31) == 0 && key_waiting())
 		stopped = 1;
 	if (stopped)
 		return 0;
@@ -1395,7 +1396,7 @@ int alpha, beta, depth, ply, donull;
 	nodes++;
 	if ((nodes & 1023) == 0)
 		check_limits();
-	if (pondering && keyflag)
+	if (pondering && (nodes & 31) == 0 && key_waiting())
 		stopped = 1;
 	if (stopped)
 		return 0;
@@ -2541,45 +2542,51 @@ void space_key()
 #ifndef HOST
 /*
  * Keys come through a reader process so the game can think while the
- * player does.  The child reads the console, writes each key into a
- * pipe and signals the parent (SIGALRM), then waits for an ack before
- * reading the next key, so there is exactly one signal per key.  The
- * handler only sets keyflag; a search on the player's time stops as
- * soon as it sees it.
+ * player does.  The child copies console keys into a pipe; the parent
+ * reads the pipe, and while it searches on the player's time it polls
+ * the pipe with fstat, which reports the unread byte count of a pipe
+ * (checked once at startup: if it does not, there is no pondering).
  */
-int keypipe[2], ackpipe[2];
+int keypipe[2];
 int kidpid;
+int pipe_ok;
 
-onkey()
+int pipe_bytes()
 {
-	signal(SIGALRM, onkey);
-	keyflag = 1;
+	struct stat sb;
+
+	if (fstat(keypipe[0], &sb) < 0)
+		return -1;
+	return (int)sb.st_size;
 }
 
 void start_reader()
 {
-	int ppid;
 	char c;
 
 	kidpid = -1;
+	pipe_ok = 0;
 	if (pipe(keypipe) < 0)
 		return;
-	if (pipe(ackpipe) < 0)
-		return;
-	ppid = getpid();
-	signal(SIGALRM, onkey);
+	c = 'x';
+	write(keypipe[1], &c, 1);
+	if (pipe_bytes() == 1)
+		pipe_ok = 1;
+	read(keypipe[0], &c, 1);
+	if (!pipe_ok || pipe_bytes() != 0) {
+		pipe_ok = 0;
+		return;     /* plain blocking reads from the console */
+	}
 	kidpid = fork();
 	if (kidpid == 0) {
-		signal(SIGALRM, SIG_IGN);
 		for (;;) {
 			if (read(0, &c, 1) != 1)
 				c = 'q';
 			write(keypipe[1], &c, 1);
-			kill(ppid, SIGALRM);
-			if (read(ackpipe[0], &c, 1) != 1)
-				exit(0);
 		}
 	}
+	if (kidpid < 0)
+		pipe_ok = 0;
 }
 
 void stop_reader()
@@ -2589,6 +2596,18 @@ void stop_reader()
 		wait((int *)0);
 	}
 	kidpid = 0;
+}
+
+int key_waiting()
+{
+	if (!pipe_ok)
+		return 0;
+	return pipe_bytes() > 0;
+}
+#else
+int key_waiting()
+{
+	return 0;
 }
 #endif
 
@@ -2610,16 +2629,9 @@ int getkey()
 			return -1;
 		return c & 0x7F;
 	}
-	for (;;) {
-		n = read(keypipe[0], &c, 1);
-		if (n == 1)
-			break;
-		if (n == 0)
-			return -1;
-		/* n < 0: interrupted by the key signal itself; retry */
-	}
-	keyflag = 0;
-	write(ackpipe[1], &c, 1);
+	n = read(keypipe[0], &c, 1);
+	if (n != 1)
+		return -1;
 	return c & 0x7F;
 #endif
 }
@@ -2635,7 +2647,7 @@ void ponder()
 #ifdef HOST
 	return;
 #else
-	if (kidpid <= 0 || keyflag || over || level < 3)
+	if (kidpid <= 0 || !pipe_ok || over || level < 3 || key_waiting())
 		return;
 #endif
 	ti = (int)(hkey & (long)(TTSIZE - 1));
@@ -2877,6 +2889,10 @@ char *argv[];
 
 	if (argc > 1 && argv[1][0] == '-' && argv[1][1] == 'v') {
 		write(1, "chess alive\n", 12);
+		start_reader();
+		printf("pipe check %d\n", pipe_ok);
+		fflush(stdout);
+		stop_reader();
 		exit(0);
 	}
 	init_tables();

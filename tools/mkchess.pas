@@ -926,7 +926,7 @@ begin
   DumpScreen(S, 'C-size');
 
   WriteLn('[4] engine gates inside Coherent');
-  Probe(S, 'chess -v', 'chess alive');
+  Probe(S, 'chess -v', 'pipe check');
   Probe(S, 'chess -p 1 1', 'perft 1 1 = 20');
   Probe(S, 'chess -p 2 1', 'perft 1 2 = 400');
   Probe(S, 'chess -p 2 2', 'perft 2 2 = 2039');
