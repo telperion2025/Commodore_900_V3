@@ -428,8 +428,8 @@ TILES = {}
 def tile(name, rows):
     TILES[name] = [int(r.replace('.', '0').replace('#', '1'), 2) for r in rows]
 
-tile('ground', ['........', '........', '...#....', '........',
-                '........', '........', '.......#', '........'])
+tile('ground', ['........', '........', '........', '........',
+                '........', '.....#..', '........', '........'])
 tile('grass',  ['........', '.#......', '#.#.....', '........',
                 '.....#..', '....#.#.', '........', '........'])
 tile('brush',  ['.#...#..', '#.#.#.#.', '........', '..#...#.',
@@ -587,6 +587,10 @@ def main():
     for i, (name, off, nw, h) in enumerate(tab):
         out.write('#define %-9s %d\n' % (name, i))
     out.write('#define NSPR %d\n' % len(tab))
+    tnames = list(TILES)
+    for i, n in enumerate(tnames):
+        out.write('#define T_%-7s %d\n' % (n.upper(), i))
+    out.write('#define NTILE %d\n' % len(tnames))
     out.write('static int sprofs[NSPR] = {%s};\n' %
               ','.join(str(t[1]) for t in tab))
     out.write('static char sprw[NSPR] = {%s};\n' %
@@ -598,10 +602,6 @@ def main():
         out.write(','.join('0x%04x' % v for v in data[i:i + 10]) + ',\n')
     out.write('};\n')
 
-    tnames = list(TILES)
-    for i, n in enumerate(tnames):
-        out.write('#define T_%-7s %d\n' % (n.upper(), i))
-    out.write('#define NTILE %d\n' % len(tnames))
     out.write('static char tilegfx[NTILE*8] = {\n')
     for n in tnames:
         out.write(','.join('%d' % (v if v < 128 else v - 256)

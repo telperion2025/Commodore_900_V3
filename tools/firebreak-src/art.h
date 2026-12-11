@@ -35,6 +35,33 @@
 #define S_TOW0    33
 #define S_TOW1    34
 #define NSPR 35
+#define T_GROUND  0
+#define T_GRASS   1
+#define T_BRUSH   2
+#define T_TREETL  3
+#define T_TREETR  4
+#define T_TREEBL  5
+#define T_TREEBR  6
+#define T_ROCK    7
+#define T_WATER1  8
+#define T_WATER2  9
+#define T_BRIDGE  10
+#define T_WALL    11
+#define T_FIRE1   12
+#define T_FIRE2   13
+#define T_ASH     14
+#define T_ROAD    15
+#define T_ROADC   16
+#define T_ROADB   17
+#define T_TENTTL  18
+#define T_TENTTR  19
+#define T_TENTBL  20
+#define T_TENTBR  21
+#define T_FENCE   22
+#define T_CLIFF   23
+#define T_TOWER   24
+#define T_PAD     25
+#define NTILE 26
 static int sprofs[NSPR] = {0,32,64,96,128,160,192,224,256,288,320,352,384,416,448,480,512,544,576,584,594,626,658,690,722,754,818,882,946,1010,1202,1394,1586,1778,1970};
 static char sprw[NSPR] = {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,2,2,2,2,3,3,3,3,3,3};
 static char sprh[NSPR] = {16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,4,5,16,16,16,16,16,16,16,16,16,32,32,32,32,32,32};
@@ -257,35 +284,8 @@ static UW sprd[2162] = {
 0x7fff,0x2000,0xffff,0x0000,0xfffe,0x0004,0x7fff,0x3fff,0xffff,0xffff,
 0xfffe,0xfffc,
 };
-#define T_GROUND  0
-#define T_GRASS   1
-#define T_BRUSH   2
-#define T_TREETL  3
-#define T_TREETR  4
-#define T_TREEBL  5
-#define T_TREEBR  6
-#define T_ROCK    7
-#define T_WATER1  8
-#define T_WATER2  9
-#define T_BRIDGE  10
-#define T_WALL    11
-#define T_FIRE1   12
-#define T_FIRE2   13
-#define T_ASH     14
-#define T_ROAD    15
-#define T_ROADC   16
-#define T_ROADB   17
-#define T_TENTTL  18
-#define T_TENTTR  19
-#define T_TENTBL  20
-#define T_TENTBR  21
-#define T_FENCE   22
-#define T_CLIFF   23
-#define T_TOWER   24
-#define T_PAD     25
-#define NTILE 26
 static char tilegfx[NTILE*8] = {
-0,0,16,0,0,0,1,0,
+0,0,0,0,0,4,0,0,
 0,64,-96,0,4,10,0,0,
 68,-86,0,34,85,0,-120,84,
 7,26,41,74,81,-108,-91,-110,

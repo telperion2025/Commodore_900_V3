@@ -807,10 +807,15 @@ begin
   S.WaitFor('# ', 'ls -l', 200000000);
   DumpScreen(S, 'C-ls');
   Mark := S.Cpu.StepCount;
-  S.TypeLine('cc -i firebreak.c');
+  S.TypeLine('sh mk.sh');
   S.WaitFor('# ', 'the Coherent cc compile of firebreak.c', CC_TIMEOUT);
   WriteLn('  cc took ', S.Cpu.StepCount - Mark, ' steps');
-  DumpScreen(S, 'C-cc');
+  S.TypeLine('sed -n 1,40p cc.err');
+  S.WaitFor('# ', 'cc.err part 1', 200000000);
+  DumpScreen(S, 'C-cc1');
+  S.TypeLine('sed -n 41,80p cc.err');
+  S.WaitFor('# ', 'cc.err part 2', 200000000);
+  DumpScreen(S, 'C-cc2');
   S.TypeLine('mv l.out /bin/firebreak');
   S.WaitFor('# ', 'mv l.out', 200000000);
   if Pos('mv: l.out', THiResConsole(S.Board.Video).KernelText) > 0 then
