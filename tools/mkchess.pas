@@ -809,7 +809,10 @@ begin
   S.TypeLine('ls -l');
   S.WaitFor('# ', 'ls -l', 200000000);
   DumpScreen(S, 'C-ls');
-  S.TypeLine('cc chess.c');
+  { -i: separate instruction and data spaces (64 KB each); without it
+    code + data + bss + stack share one 64 KB segment and the game's
+    tables run past its end }
+  S.TypeLine('cc -i chess.c');
   S.WaitFor('# ', 'the Coherent cc compile of chess.c', CC_TIMEOUT);
   DumpScreen(S, 'C-cc');
   S.TypeLine('mv l.out /bin/chess');
@@ -825,11 +828,11 @@ begin
 
   WriteLn('[4] engine gates inside Coherent');
   Probe(S, 'chess -v', 'chess alive');
-  Probe(S, 'chess -w', 'pst ok');
   S.TypeLine('chess -m');
   WaitScreenSoft(S, 'sizes', 400000000);
   S.WaitFor('# ', 'chess -m exit', 400000000);
   DumpScreen(S, 'memory map');
+  Probe(S, 'chess -w', 'pst ok');
   S.TypeLine('chess -q');
   WaitScreenSoft(S, 'n 20', 400000000);
   S.WaitFor('# ', 'chess -q exit', 400000000);

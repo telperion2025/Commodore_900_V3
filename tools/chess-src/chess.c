@@ -80,9 +80,9 @@ long time();
 #define MATE    30000
 #define MATEIN  29000
 #define MAXPLY  48
-#define MAXM    2400
-#define MAXHIST 400
-#define TTSIZE  1024
+#define MAXM    1600
+#define MAXHIST 300
+#define TTSIZE  512
 
 #define TT_EXACT 1
 #define TT_LOWER 2
