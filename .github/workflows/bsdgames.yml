@@ -22,13 +22,13 @@ on:
         description: 'Commodore_900_software ref with the ports (empty: claude/bsdgames-coherent)'
         default: ''
   push:
-    paths: ['tools/mkgames.pas', 'tools/cofs_pack.py', 'tools/games_report.py',
-            'tools/bsdgames/**', 'src/**', '.github/workflows/bsdgames.yml']
+    branches: ['rommatrix/**']   # ROM matrix test branch
 
 permissions:
   contents: read
 
 env:
+  SYNTHROM_REF: claude/root-dir-from-inode   # ROM matrix test: synthetic ROM with the root-dir fix
   LOG: ci-run.log
   VOL3: assets/Coherent.0.7.3.Vol3.bin
   VOL3_MD5: 27f66963b11a255d6e75d8947a71fc10
@@ -41,8 +41,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        rom: [real, synthetic]
         session: ${{ fromJSON(inputs.session && format('["{0}"]', inputs.session) || '["probe","games"]') }}
     env:
+      C900_ROM: ${{ matrix.rom }}   # tools/fetch_roms.sh: real or synthetic boot ROM
       SESSION: ${{ matrix.session }}
     steps:
       - uses: actions/checkout@v4
@@ -113,7 +115,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: bsdgames-${{ env.SESSION }}-${{ github.run_id }}
+          name: bsdgames-${{ env.SESSION }}-${{ matrix.rom }}-${{ github.run_id }}
           path: out/
           retention-days: 14
           if-no-files-found: warn
