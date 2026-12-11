@@ -31,7 +31,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: lantern
+  group: lantern-${{ github.ref }}
   cancel-in-progress: true
 
 env:
