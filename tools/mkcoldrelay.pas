@@ -772,7 +772,7 @@ begin
   end;
   Avg := Sum div N;
   WriteLn('  [bench ', Label_, '] steps per frame:', Line);
-  WriteLn('BENCH ', Label_, ': frames=', N, ' avg=', Avg, ' min=', Mn,
+  WriteLn('BENCH ', Label_, ' frames=', N, ' avg=', Avg, ' min=', Mn,
     ' max=', Mx, ' steps/frame; at 1.0 MIPS = ',
     FormatFloat('0.00', 1000000.0 / Avg), ' fps');
   Result := Avg;
@@ -822,7 +822,7 @@ var
   SrcPath, RomLo, RomHi, Vol1, Vol2, Vol3, Files: string;
   S: TSession;
   Blocks, Frames, I: LongInt;
-  Ren, Bli, Both: Int64;
+  Ren, Bli, Dit, Wri, Both: Int64;
   Keys: string;
 
 begin
@@ -904,11 +904,13 @@ begin
   WriteLn('[4] benchmarks, ', Frames, ' frames each');
   Ren := Bench(S, 'r', 'render', Frames);
   Bli := Bench(S, 'w', 'blit', Frames);
+  Dit := Bench(S, 'd', 'dither', Frames);
+  Wri := Bench(S, 'k', 'write', Frames);
   Both := Bench(S, 'b', 'frame', Frames);
   DumpPbm(S, 'coldrelay-bench.pbm');
   LogView(S, 'bench');
   WriteLn('SUMMARY steps/frame: render=', Ren, ' blit=', Bli,
-    ' render+blit=', Both);
+    ' (dither=', Dit, ' write=', Wri, ') render+blit=', Both);
 
   WriteLn('[5] play: walk into the intake room and turn');
   S.TypeLine('coldrelay');
