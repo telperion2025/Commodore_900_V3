@@ -728,8 +728,10 @@ begin
         S.TapStep;
         Inc(N);
       until (not S.Kbd.KeyPending) or (N >= CONSUME_STEPS);
+      { settle after EVERY event, modifier makes/breaks included, as
+        C900P.Keyboard.TKeyFeeder does }
+      S.Run(SETTLE_STEPS);
     end;
-    S.Run(SETTLE_STEPS);
   end;
   if S.Verbose then
     WriteLn('  typed: ', Line);
@@ -941,8 +943,8 @@ begin
   { the compiler's own assembly, for tuning the hot loops }
   TypeAny(S, 'cc -S crplat.c');
   RunQuiet(S, 400000000, 'C-asm1');
-  S.TypeLine('ls');
-  RunQuiet(S, 50000000, 'C-asm2');
+  TypeAny(S, 'cc -S crrend.c');
+  RunQuiet(S, 400000000, 'C-asm2');
   S.TypeLine('sync');
   S.WaitFor('# ', 'sync', 200000000);
   DumpScreen(S, 'C-asm');
