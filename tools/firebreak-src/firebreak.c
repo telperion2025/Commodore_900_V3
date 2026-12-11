@@ -118,6 +118,7 @@ int frame;
 int gstate;
 int stage;                      /* 0..2 */
 int loopn;                      /* completed loops of all three stages */
+int god;
 int demo;                       /* autopilot frames left (benchmark) */
 int demofr;
 int hudd;                       /* status bar needs redraw */
@@ -254,6 +255,10 @@ int hosttick()
 {
 	int i;
 	char nm[32];
+
+	if (getenv("FBDEBUG") && demofr % 500 == 0)
+		fprintf(stderr, "fr=%d st=%d camy=%d px=%d py=%d boss=%d lives=%d\n",
+			demofr, stage, camy, px / 4, py / 4, bossup, lives);
 
 	for (i = 0; i < nhs; i++)
 		if (hsnap[i] == demofr) {
@@ -629,6 +634,24 @@ char *s;
 			ch = 32;
 		g = &fontgfx[(ch - 32) * 8];
 		x0 = (bx + i * sc) * 8;
+		if (sc <= 2 && bx + i * sc >= 0 && bx + (i + 1) * sc <= LW) {
+			/* fast paths: whole bytes */
+			for (r = 0; r < 8; r++)
+				for (ys = 0; ys < sc; ys++) {
+					int yy, w;
+					yy = y + r * sc + ys;
+					if (yy < 0 || yy >= LH)
+						continue;
+					if (sc == 1)
+						pf[yy * LW + bx + i] |= g[r];
+					else {
+						w = expand(g[r] & 0xFF);
+						pf[yy * LW + bx + i * 2] |= (w >> 8) & 0xFF;
+						pf[yy * LW + bx + i * 2 + 1] |= w & 0xFF;
+					}
+				}
+			continue;
+		}
 		for (r = 0; r < 8; r++)
 			for (b = 0; b < 8; b++)
 				if (g[r] & (0x80 >> b))
@@ -1146,7 +1169,7 @@ int killp()
 {
 	int i;
 
-	if (inv || dead)
+	if (inv || dead || god)
 		return 0;
 	dead = 90;
 	boom(px, py, 0);
@@ -1445,7 +1468,7 @@ int upspawn()
 				if (s->s_ty == E_TUR)
 					ents[j].e_hp = 3 + stage;
 				if (s->s_ty == E_BOSS) {
-					ents[j].e_hp = 60 + stage * 20 + loopn * 20;
+					ents[j].e_hp = 30 + stage * 15 + loopn * 15;
 					ents[j].e_a = s->s_a;
 					ents[j].e_b = (s->s_y - camy) * 4;
 				}
@@ -1622,7 +1645,7 @@ int upplayer()
 		inv--;
 	if (pmove) {
 		d = pdir;
-		sp = (dx8[d] && dy8[d]) ? 4 : 5;
+		sp = (dx8[d] && dy8[d]) ? 5 : 7;
 		nx = px + dx8[d] * sp;
 		ny = py + dy8[d] * sp;
 		x = QPX(nx);
@@ -1663,7 +1686,7 @@ int scroll()
 	/* move in 4-pixel steps: frames between steps redraw only the
 	   rows sprites touch, which is far cheaper than a full redraw */
 	d = (160 * 4 - py) >> 2;
-	if (d < 4)
+	if (d < 4 && !(bossup && (frame & 3) == 0))
 		return 0;
 	d = 4;
 	if (d > camy)
@@ -2025,18 +2048,37 @@ int k;
 }
 
 /* scripted pilot for the benchmark/demo run */
+int apx, apy, apstuck;
+
 int autop()
 {
 	int k;
 
-	if (frame % 7 == 0)
+	if (frame % 6 == 0)
 		dokey(' ');
-	if (frame % 45 == 0) {
-		k = rn(10);
-		dokey(k < 4 ? 'w' : (k < 6 ? 'q' : (k < 8 ? 'e' : (k < 9 ? 'a' : 'd'))));
-	}
 	if (frame % 300 == 150)
 		dokey('f');
+	if (iabs(px - apx) + iabs(py - apy) < 2)
+		apstuck++;
+	else
+		apstuck = 0;
+	apx = px;
+	apy = py;
+	if (apstuck > 6 || frame % 50 == 0) {
+		k = rn(10);
+		if (apstuck > 6)
+			dokey(k < 5 ? 'a' : 'd');
+		else
+			dokey(k < 6 ? 'w' : (k < 8 ? 'q' : 'e'));
+		apstuck = 0;
+	} else if (bossup && py < 220 * 4) {
+		dokey('x');
+	} else if (bossup && frame % 30 == 0) {
+		dokey(rn(2) ? 'q' : 'e');
+	} else if (frame % 50 == 25 && bossup)
+		dokey(rn(2) ? 'a' : 'd');
+	else if (frame % 50 == 25)
+		dokey('w');
 	return 0;
 }
 
@@ -2098,7 +2140,7 @@ int banners()
 			strcpy(l, "STAGE ");
 			l[6] = '1' + stage;
 			l[7] = 0;
-			pfmsg(120, l, 3);
+			pfmsg(124, l, 2);
 			pfmsg(160, stname[stage], 2);
 		}
 	if (clrt)
@@ -2230,6 +2272,8 @@ char *argv[];
 			hmax = atoi(argv[++i]);
 		else if (strcmp(argv[i], "-d") == 0 && i + 1 < argc)
 			demo = atoi(argv[++i]);
+		else if (strcmp(argv[i], "-G") == 0)
+			god = 1;
 		else if (strcmp(argv[i], "-j") == 0 && i + 1 < argc)
 			jump = atoi(argv[++i]);
 		else if (strcmp(argv[i], "-g") == 0 && i + 1 < argc)

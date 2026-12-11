@@ -1034,5 +1034,32 @@ begin
   S.WaitFor('# ', 'sync', 200000000);
   S.Run(20000000);
   FlushHd(S, OutPath);
-  WriteLn('PASS: firebreak compiled, benchmarked, played and quit');
+
+  WriteLn('[7] SESSION C - boot the shipped disk alone and run the game');
+  S.Free;
+  S := TSession.Create(RomLo, RomHi, OutPath, '', VerboseFlag);
+  S.Run(20000000);
+  if THiResConsole(S.Board.Video).LoadKernelFont(S.Cpu.Mem, $A3AE6) =
+    $FFFFFFFF then
+    Die('kernel font table not found in RAM (shipped-disk boot)');
+  N := 0;
+  while (N < 400000000) and
+    (Pos('# ', THiResConsole(S.Board.Video).KernelText) = 0) and
+    (Pos('login:', THiResConsole(S.Board.Video).KernelText) = 0) do
+  begin
+    S.Run(1000000);
+    Inc(N, 1000000);
+  end;
+  DumpScreen(S, 'F-boot');
+  if Pos('login:', THiResConsole(S.Board.Video).KernelText) > 0 then
+  begin
+    S.TypeLine('root');
+    S.WaitFor('# ', 'root shell on the shipped disk', 200000000);
+  end;
+  S.TypeLine('firebreak -d 30');
+  WaitScreenBudget(S, 'firebreak demo frames=', 'the demo on the shipped disk',
+    1000000000);
+  DumpScreen(S, 'F-demo');
+  WriteLn('PASS: firebreak compiled, benchmarked, played, quit, and runs ',
+    'from the shipped disk');
 end.
