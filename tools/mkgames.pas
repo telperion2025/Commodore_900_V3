@@ -705,6 +705,21 @@ begin
   end;
 end;
 
+procedure SaveScreen(S: TSession; const Tag: string);
+var
+  F: TextFile;
+begin
+  { screens.txt collects every scripted dump; the workflow posts it }
+  AssignFile(F, 'screens.txt');
+  if FileExists('screens.txt') then
+    Append(F)
+  else
+    Rewrite(F);
+  WriteLn(F, '----- ', Tag);
+  WriteLn(F, THiResConsole(S.Board.Video).KernelText);
+  CloseFile(F);
+end;
+
 procedure RunScript(var S: TSession; const Path, OutPath: string);
 var
   L: TStringList;
@@ -756,7 +771,10 @@ begin
       else if Cmd = 'run' then
         S.Run(StrToInt64(Arg))
       else if Cmd = 'dump' then
-        DumpScreen(S, Arg)
+      begin
+        DumpScreen(S, Arg);
+        SaveScreen(S, Arg);
+      end
       else if Cmd = 'flush' then
       begin
         if Arg = '' then

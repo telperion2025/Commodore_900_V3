@@ -91,6 +91,9 @@ jobs:
       - name: Report the logs left on the hard disk
         if: always()
         run: |
+          if [ -f screens.txt ]; then
+            echo "::notice title=screens::$(sed 's/%/%25/g' screens.txt | awk 'BEGIN{ORS="%0A"} {print}')"
+          fi
           if [ -f games-hd.img ]; then
             python3 tools/games_report.py games-hd.img --annotate --extract hdfiles \
               '*/probe.log' '*/bsdgames/*.log' '*/bsdgames/*/build.log' 2>&1 | tee -a "$LOG"

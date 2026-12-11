@@ -17,6 +17,9 @@ mark probe: runprobe
 type sh runprobe
 prompt 20000000000
 dump after-runprobe
+type ./vt
+screen VTDONE 200000000
+dump vt100
 type cd /
 prompt
 type sync
