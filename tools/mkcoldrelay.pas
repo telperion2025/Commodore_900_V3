@@ -24,7 +24,7 @@ program mkcoldrelay;
 
 uses
   SysUtils, Classes, C900P.Cpu.K, C900P.Cpu, C900P.Board, C900P.Machine,
-  C900P.Cio, C900P.Scc, C900P.Hdc, C900P.Video.Hires;
+  C900P.Cio, C900P.Scc, C900P.Hdc, C900P.Video.Hires, C900P.Keyboard;
 
 const
   KERNEL_PARK_PC = $300FC2;      { kernel idle HALT (logical) [C] }
@@ -703,6 +703,44 @@ begin
   end;
 end;
 
+{ a shell line with any character the C900 keyboard can type (Shift
+  and Ctrl wrapped by C900P.Keyboard.KeyEvents), Enter at the end }
+procedure TypeAny(S: TSession; const Line: string);
+var
+  I, J, N: LongInt;
+  Ev: TKeyEvents;
+  Ch: Char;
+begin
+  S.LineMark := Length(S.Console);
+  for I := 1 to Length(Line) + 1 do
+  begin
+    if I <= Length(Line) then
+      Ch := Line[I]
+    else
+      Ch := #13;
+    if not KeyEvents(Ch, Ev) then
+      Die('cannot type character ' + IntToStr(Ord(Ch)));
+    for J := 0 to High(Ev) do
+    begin
+      SendEvent(S.Kbd, Ev[J]);
+      N := 0;
+      repeat
+        S.TapStep;
+        Inc(N);
+      until (not S.Kbd.KeyPending) or (N >= CONSUME_STEPS);
+    end;
+    S.Run(SETTLE_STEPS);
+  end;
+  if S.Verbose then
+    WriteLn('  typed: ', Line);
+end;
+
+procedure FlushFloppy(S: TSession; const Path: string);
+begin
+  DumpFile(Path, @S.Hdc.Floppy.Image[0], Length(S.Hdc.Floppy.Image));
+  WriteLn('  flushed floppy medium: ', Path);
+end;
+
 { one raw key to a program that has the console in RAW mode: no Enter }
 procedure PressKey(S: TSession; Ch: Char; Settle: LongWord);
 var
@@ -900,6 +938,15 @@ begin
   S.TypeLine('ls -l /bin/coldrelay');
   S.WaitFor('# ', 'ls coldrelay', 200000000);
   DumpScreen(S, 'C-size');
+  { the compiler's own assembly, for tuning the hot loops }
+  TypeAny(S, 'cc -S crplat.c');
+  S.WaitFor('# ', 'cc -S crplat.c', CC_TIMEOUT);
+  TypeAny(S, 'cc -S crrend.c');
+  S.WaitFor('# ', 'cc -S crrend.c', CC_TIMEOUT);
+  S.TypeLine('sync');
+  S.WaitFor('# ', 'sync', 200000000);
+  DumpScreen(S, 'C-asm');
+  FlushFloppy(S, 'src-after.img');
 
   WriteLn('[4] benchmarks, ', Frames, ' frames each');
   Ren := Bench(S, 'r', 'render', Frames);
