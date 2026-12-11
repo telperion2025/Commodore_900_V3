@@ -33,6 +33,7 @@
 #include <time.h>
 #else
 #include <sgtty.h>
+#include <signal.h>
 #endif
 #include "chessart.h"
 
@@ -139,6 +140,8 @@ unsigned rootbest;
 unsigned prevbest;
 
 int start_from_initial;     /* book only applies to normal games */
+int pondering;              /* searching on the opponent's time */
+int keyflag;                /* a key arrived (set by a signal) */
 
 void rebuild();
 
@@ -339,6 +342,7 @@ int phase_w[7] = { 0, 0, 1, 1, 2, 4, 0 };
 int pass_mg[8] = { 0, 2, 5, 10, 18, 30, 50, 0 };
 int pass_eg[8] = { 0, 8, 14, 24, 40, 65, 100, 0 };
 
+int ph32[25];           /* game phase 0..24 -> 0..32 */
 int pst_mg[7][64];
 int pst_eg[7][64];
 
@@ -348,6 +352,8 @@ int pindex[128];        /* square -> index in its side's list */
 int smg[2], seg[2];     /* material + PST, middlegame / endgame */
 int sph;                /* game phase: 0 (bare) .. 24 (all pieces) */
 int h_sc[MAXHIST][5];
+long pkey;              /* hash of the pawns alone */
+long h_pkey[MAXHIST];
 
 void pl_add(s)
 int s;
@@ -430,6 +436,15 @@ void rebuild()
 			sc_add(board[s], s);
 		}
 	}
+	pkey = 0L;
+	for (s = 0; s < 120; s++) {
+		if (OFFB(s)) {
+			s += 7;
+			continue;
+		}
+		if (TYPE(board[s]) == PAWN)
+			pkey ^= zob[ZI(board[s])][SQ64(s)];
+	}
 }
 
 void save_sc()
@@ -439,6 +454,7 @@ void save_sc()
 	h_sc[hply][2] = seg[0];
 	h_sc[hply][3] = seg[1];
 	h_sc[hply][4] = sph;
+	h_pkey[hply] = pkey;
 }
 
 /* ------------------------------------------------------------------ */
@@ -695,6 +711,7 @@ unsigned m;
 		cs = (COLOR(p) == WHITE) ? t - 16 : t + 16;
 		capt = board[cs];
 		hkey ^= zob[ZI(capt)][SQ64(cs)];
+		pkey ^= zob[ZI(capt)][SQ64(cs)];
 		sc_sub(capt, cs);
 		pl_del(cs, COLOR(capt));
 		board[cs] = EMPTY;
@@ -703,6 +720,8 @@ unsigned m;
 		h_capt[hply] = capt;
 		if (capt) {
 			hkey ^= zob[ZI(capt)][SQ64(t)];
+			if (TYPE(capt) == PAWN)
+				pkey ^= zob[ZI(capt)][SQ64(t)];
 			sc_sub(capt, t);
 			pl_del(t, COLOR(capt));
 		}
@@ -714,6 +733,11 @@ unsigned m;
 
 	hkey ^= zob[ZI(p)][SQ64(f)];
 	hkey ^= zob[ZI(np)][SQ64(t)];
+	if (TYPE(p) == PAWN) {
+		pkey ^= zob[ZI(p)][SQ64(f)];
+		if (np == p)
+			pkey ^= zob[ZI(p)][SQ64(t)];
+	}
 	sc_sub(p, f);
 	sc_add(np, t);
 	pl_move(f, t, COLOR(p));
@@ -792,6 +816,7 @@ void unmake()
 	seg[0] = h_sc[hply][2];
 	seg[1] = h_sc[hply][3];
 	sph = h_sc[hply][4];
+	pkey = h_pkey[hply];
 	if (m == 0)
 		return;     /* null move */
 	f = MFROM(m);
@@ -858,6 +883,9 @@ int x;
 void init_pst()
 {
 	int t, s, f, r, fd, rd, cd, mg, eg;
+
+	for (t = 0; t <= 24; t++)
+		ph32[t] = (t * 32 + 12) / 24;
 
 	for (t = 1; t <= 6; t++) {
 		for (s = 0; s < 64; s++) {
@@ -955,9 +983,89 @@ int s, t, c;
 	return n;
 }
 
-int eval_noise;     /* level 1 adds randomness */
 
-#define LAZY 260
+#define LAZY 200
+#define PHSIZE 256
+
+unsigned ph_lock[PHSIZE];
+int ph_mg[PHSIZE];      /* pawn-structure score, white minus black */
+int ph_eg[PHSIZE];
+int ph_files[PHSIZE];   /* files with white pawns | files with black << 8 */
+int ph_count[PHSIZE];   /* white pawns | black pawns << 8 */
+
+int taper(mg, eg, ph)
+int mg, eg, ph;
+{
+	return (int)(((long)mg * ph32[ph] + (long)eg * (32 - ph32[ph])) >> 5);
+}
+
+/* pawn structure, cached by the pawn-only hash key */
+int pawn_entry()
+{
+	int i, c, j, s, f, r, rr, mg, eg;
+	int pcnt[2][10], pmax[2][10], pmin[2][10];
+	unsigned lock;
+
+	i = (int)(pkey & (long)(PHSIZE - 1));
+	lock = (unsigned)((pkey >> 16) & 0xFFFFL) | 1;
+	if (ph_lock[i] == lock)
+		return i;
+	for (c = 0; c < 2; c++)
+		for (f = 0; f < 10; f++) {
+			pcnt[c][f] = 0;
+			pmax[c][f] = -1;
+			pmin[c][f] = 8;
+		}
+	for (c = 0; c < 2; c++) {
+		for (j = 0; j < pnum[c]; j++) {
+			s = plist[c][j];
+			if (TYPE(board[s]) != PAWN)
+				continue;
+			f = FILEOF(s) + 1;
+			r = RANKOF(s);
+			pcnt[c][f]++;
+			if (r > pmax[c][f]) pmax[c][f] = r;
+			if (r < pmin[c][f]) pmin[c][f] = r;
+		}
+	}
+	mg = 0;
+	eg = 0;
+	ph_files[i] = 0;
+	ph_count[i] = 0;
+	for (c = 0; c < 2; c++) {
+		for (j = 0; j < pnum[c]; j++) {
+			s = plist[c][j];
+			if (TYPE(board[s]) != PAWN)
+				continue;
+			f = FILEOF(s) + 1;
+			r = RANKOF(s);
+			rr = c == WHITE ? r : 7 - r;
+			ph_files[i] |= (1 << (f - 1)) << (c * 8);
+			ph_count[i] += c ? 256 : 1;
+			if (c == WHITE)
+				r = pmax[1][f - 1] <= RANKOF(s) && pmax[1][f] <= RANKOF(s)
+				    && pmax[1][f + 1] <= RANKOF(s);
+			else
+				r = pmin[0][f - 1] >= RANKOF(s) && pmin[0][f] >= RANKOF(s)
+				    && pmin[0][f + 1] >= RANKOF(s);
+			if (c == WHITE) {
+				if (pcnt[c][f] > 1) { mg -= 6; eg -= 12; }
+				if (pcnt[c][f - 1] == 0 && pcnt[c][f + 1] == 0) { mg -= 10; eg -= 12; }
+				if (r) { mg += pass_mg[rr]; eg += pass_eg[rr]; }
+			} else {
+				if (pcnt[c][f] > 1) { mg += 6; eg += 12; }
+				if (pcnt[c][f - 1] == 0 && pcnt[c][f + 1] == 0) { mg += 10; eg += 12; }
+				if (r) { mg -= pass_mg[rr]; eg -= pass_eg[rr]; }
+			}
+		}
+	}
+	ph_mg[i] = mg;
+	ph_eg[i] = eg;
+	ph_lock[i] = lock;
+	return i;
+}
+
+int eval_noise;     /* level 1 adds randomness */
 
 /* static evaluation from the side to move's view; when the material
    + PST score is already more than LAZY outside (alpha, beta) the
@@ -965,28 +1073,14 @@ int eval_noise;     /* level 1 adds randomness */
 int eval(alpha, beta)
 int alpha, beta;
 {
-	register int s, j, f;
-	int mg[2], eg[2], ph, t, c, r, rr, i, n;
-	int pcnt[2][10], pmax[2][10], pmin[2][10];
+	register int s, j, n;
+	int mg[2], eg[2], ph, t, c, f, rr, i, pe, files, own, dir, kf, kr;
 	int bishops[2], minors[2], majors[2], pawns[2];
-	int sc, kf, kr, dir, own;
-	long tot;
+	int sc;
 
-#ifdef CHECKSC
-	{
-		int a0 = smg[0], a1 = smg[1], b0 = seg[0], b1 = seg[1], c0 = sph, k;
-		int sv[2][16], sn[2];
-		for (k = 0; k < 2; k++) { sn[k] = pnum[k]; for (j = 0; j < 16; j++) sv[k][j] = plist[k][j]; }
-		rebuild();
-		if (a0 != smg[0] || a1 != smg[1] || b0 != seg[0] || b1 != seg[1] || c0 != sph || sn[0] != pnum[0] || sn[1] != pnum[1]) { printf("SC MISMATCH\n"); exit(1); }
-		for (k = 0; k < 2; k++) for (j = 0; j < sn[k]; j++) if (board[sv[k][j]] == 0 || COLOR(board[sv[k][j]]) != k) { printf("LIST MISMATCH\n"); exit(1); }
-		for (k = 0; k < 2; k++) { pnum[k] = sn[k]; for (j = 0; j < 16; j++) { plist[k][j] = sv[k][j]; if (j < sn[k]) pindex[sv[k][j]] = j; } }
-	}
-#endif
 	ph = sph > 24 ? 24 : sph;
 	if (ph >= 6) {
-		tot = (long)(smg[0] - smg[1]) * ph + (long)(seg[0] - seg[1]) * (24 - ph);
-		sc = (int)(tot / 24);
+		sc = taper(smg[0] - smg[1], seg[0] - seg[1], ph);
 		if (side == BLACK)
 			sc = -sc;
 		sc += 10;
@@ -994,95 +1088,45 @@ int alpha, beta;
 			return sc;
 	}
 
+	pe = pawn_entry();
+	files = ph_files[pe];
+	pawns[0] = ph_count[pe] & 255;
+	pawns[1] = ph_count[pe] >> 8;
+	mg[0] = smg[0] + ph_mg[pe];
+	eg[0] = seg[0] + ph_eg[pe];
+	mg[1] = smg[1];
+	eg[1] = seg[1];
+
 	for (c = 0; c < 2; c++) {
-		mg[c] = smg[c];
-		eg[c] = seg[c];
 		bishops[c] = 0;
 		minors[c] = 0;
 		majors[c] = 0;
-		pawns[c] = 0;
-		for (f = 0; f < 10; f++) {
-			pcnt[c][f] = 0;
-			pmax[c][f] = -1;
-			pmin[c][f] = 8;
-		}
-	}
-
-	/* pass 1: counts and pawn files */
-	for (c = 0; c < 2; c++) {
-		for (j = 0; j < pnum[c]; j++) {
-			s = plist[c][j];
-			t = TYPE(board[s]);
-			if (t == PAWN) {
-				f = FILEOF(s) + 1;
-				r = RANKOF(s);
-				pawns[c]++;
-				pcnt[c][f]++;
-				if (r > pmax[c][f]) pmax[c][f] = r;
-				if (r < pmin[c][f]) pmin[c][f] = r;
-			} else if (t == BISHOP) {
-				bishops[c]++;
-				minors[c]++;
-			} else if (t == KNIGHT) {
-				minors[c]++;
-			} else if (t == ROOK || t == QUEEN) {
-				majors[c]++;
-			}
-		}
-	}
-
-	/* insufficient material */
-	if (pawns[0] == 0 && pawns[1] == 0 && majors[0] == 0 && majors[1] == 0
-	    && minors[0] <= 1 && minors[1] <= 1)
-		return 0;
-
-	/* pass 2: pawn structure and piece activity */
-	for (c = 0; c < 2; c++) {
 		own = PAWN | (c ? BLK : 0);
 		for (j = 0; j < pnum[c]; j++) {
 			s = plist[c][j];
 			t = TYPE(board[s]);
-			f = FILEOF(s) + 1;
-			r = RANKOF(s);
-			rr = c == WHITE ? r : 7 - r;
 			switch (t) {
-			case PAWN:
-				if (pcnt[c][f] > 1) {
-					mg[c] -= 6;
-					eg[c] -= 12;
-				}
-				if (pcnt[c][f - 1] == 0 && pcnt[c][f + 1] == 0) {
-					mg[c] -= 10;
-					eg[c] -= 12;
-				}
-				if (c == WHITE)
-					n = pmax[1][f - 1] <= r && pmax[1][f] <= r && pmax[1][f + 1] <= r;
-				else
-					n = pmin[0][f - 1] >= r && pmin[0][f] >= r && pmin[0][f + 1] >= r;
-				if (n) {
-					mg[c] += pass_mg[rr];
-					eg[c] += pass_eg[rr];
-					dir = c == WHITE ? 16 : -16;
-					if (!OFFB(s + dir) && board[s + dir] != EMPTY)
-						eg[c] -= pass_eg[rr] / 3;
-				}
-				break;
 			case KNIGHT:
+				minors[c]++;
 				n = mobility(s, t, c);
 				mg[c] += (n - 4) * 4;
 				eg[c] += (n - 4) * 4;
 				break;
 			case BISHOP:
+				bishops[c]++;
+				minors[c]++;
 				n = mobility(s, t, c);
 				mg[c] += (n - 6) * 4;
 				eg[c] += (n - 6) * 5;
 				break;
 			case ROOK:
+				majors[c]++;
 				n = mobility(s, t, c);
 				mg[c] += (n - 7) * 2;
 				eg[c] += (n - 7) * 4;
-				if (pcnt[c][f] == 0) {
-					if (pcnt[c ^ 1][f] == 0) {
+				f = 1 << FILEOF(s);
+				if (!(files & (f << (c * 8)))) {
+					if (!(files & (f << ((c ^ 1) * 8)))) {
 						mg[c] += 20;
 						eg[c] += 10;
 					} else {
@@ -1091,7 +1135,11 @@ int alpha, beta;
 					}
 				}
 				break;
+			case QUEEN:
+				majors[c]++;
+				break;
 			case KING:
+				rr = c == WHITE ? RANKOF(s) : 7 - RANKOF(s);
 				if (rr <= 1) {
 					dir = c == WHITE ? 16 : -16;
 					for (i = -1; i <= 1; i++) {
@@ -1103,7 +1151,7 @@ int alpha, beta;
 							mg[c] += 12;
 						else if (!OFFB(kr + dir) && board[kr + dir] == own)
 							mg[c] += 6;
-						else if (pcnt[c][kf + 1] == 0)
+						else if (!(files & ((1 << kf) << (c * 8))))
 							mg[c] -= 15;
 					}
 				}
@@ -1111,6 +1159,11 @@ int alpha, beta;
 			}
 		}
 	}
+
+	/* insufficient material */
+	if (pawns[0] == 0 && pawns[1] == 0 && majors[0] == 0 && majors[1] == 0
+	    && minors[0] <= 1 && minors[1] <= 1)
+		return 0;
 
 	for (c = 0; c < 2; c++) {
 		if (bishops[c] >= 2) {
@@ -1125,8 +1178,8 @@ int alpha, beta;
 		    && majors[c] > 0) {
 			s = ksq[c ^ 1];
 			f = FILEOF(s);
-			r = RANKOF(s);
-			n = (f < 4 ? 3 - f : f - 4) + (r < 4 ? 3 - r : r - 4);
+			rr = RANKOF(s);
+			n = (f < 4 ? 3 - f : f - 4) + (rr < 4 ? 3 - rr : rr - 4);
 			eg[c] += 20 * n;
 			n = iabs(FILEOF(ksq[0]) - FILEOF(ksq[1])) +
 			    iabs(RANKOF(ksq[0]) - RANKOF(ksq[1]));
@@ -1135,8 +1188,7 @@ int alpha, beta;
 		}
 	}
 
-	tot = (long)(mg[0] - mg[1]) * ph + (long)(eg[0] - eg[1]) * (24 - ph);
-	sc = (int)(tot / 24);
+	sc = taper(mg[0] - mg[1], eg[0] - eg[1], ph);
 
 	/* drawish: no pawns and only a minor-piece edge */
 	if (sc > 0 && pawns[0] == 0 && majors[0] <= majors[1] && minors[0] - minors[1] <= 1)
@@ -1269,6 +1321,8 @@ int alpha, beta, ply;
 	nodes++;
 	if ((nodes & 1023) == 0)
 		check_limits();
+	if (pondering && keyflag)
+		stopped = 1;
 	if (stopped)
 		return 0;
 	stand = eval(alpha, beta);
@@ -1341,6 +1395,8 @@ int alpha, beta, depth, ply, donull;
 	nodes++;
 	if ((nodes & 1023) == 0)
 		check_limits();
+	if (pondering && keyflag)
+		stopped = 1;
 	if (stopped)
 		return 0;
 	if (ply >= MAXPLY - 2)
@@ -1738,75 +1794,47 @@ char *s;
 }
 
 /* ------------------------------------------------------------------ */
-/* Opening book (coordinate notation, one line per string)             */
+/* Opening book: chessbook.h, generated from book.txt                  */
 
-char *book[] = {
-	"e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 f8e7 f1e1 b7b5 a4b3 d7d6",
-	"e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 c2c3 g8f6 d2d3 d7d6",
-	"e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3 f8e7 e1g1 e8g8",
-	"e2e4 e7e5 g1f3 b8c6 d2d4 e5d4 f3d4 g8f6 d4c6 b7c6 e4e5 d8e7",
-	"e2e4 e7e5 g1f3 g8f6 f3e5 d7d6 e5f3 f6e4 d2d4 d6d5",
-	"e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6 b1c3 a7a6",
-	"e2e4 c7c5 g1f3 b8c6 d2d4 c5d4 f3d4 g8f6 b1c3 e7e5",
-	"e2e4 c7c5 b1c3 b8c6 g2g3 g7g6 f1g2 f8g7 d2d3 d7d6",
-	"e2e4 e7e6 d2d4 d7d5 b1c3 g8f6 c1g5 f8e7 e4e5 f6d7",
-	"e2e4 e7e6 d2d4 d7d5 b1d2 c7c5 e4d5 e6d5 g1f3 b8c6",
-	"e2e4 c7c6 d2d4 d7d5 b1c3 d5e4 c3e4 c8f5 e4g3 f5g6",
-	"e2e4 d7d5 e4d5 d8d5 b1c3 d5a5 d2d4 g8f6 g1f3 c8f5",
-	"e2e4 d7d6 d2d4 g8f6 b1c3 g7g6 g1f3 f8g7 f1e2 e8g8",
-	"d2d4 d7d5 c2c4 e7e6 b1c3 g8f6 c1g5 f8e7 e2e3 e8g8 g1f3 b8d7",
-	"d2d4 d7d5 c2c4 c7c6 g1f3 g8f6 b1c3 d5c4 a2a4 c8f5",
-	"d2d4 d7d5 c2c4 d5c4 g1f3 g8f6 e2e3 e7e6 f1c4 c7c5",
-	"d2d4 g8f6 c2c4 e7e6 b1c3 f8b4 e2e3 e8g8 f1d3 d7d5",
-	"d2d4 g8f6 c2c4 e7e6 g1f3 b7b6 g2g3 c8b7 f1g2 f8e7",
-	"d2d4 g8f6 c2c4 g7g6 b1c3 f8g7 e2e4 d7d6 g1f3 e8g8 f1e2 e7e5",
-	"d2d4 g8f6 c2c4 g7g6 b1c3 d7d5 c4d5 f6d5 e2e4 d5c3 b2c3 f8g7",
-	"d2d4 g8f6 g1f3 d7d5 c1f4 e7e6 e2e3 c7c5 c2c3 b8c6",
-	"c2c4 e7e5 b1c3 g8f6 g1f3 b8c6 g2g3 d7d5 c4d5 f6d5",
-	"c2c4 c7c5 b1c3 b8c6 g2g3 g7g6 f1g2 f8g7 g1f3 g8f6",
-	"g1f3 d7d5 g2g3 g8f6 f1g2 e7e6 e1g1 f8e7 d2d3 e8g8",
-	"g1f3 g8f6 c2c4 c7c5 b1c3 b8c6 g2g3 d7d5 c4d5 f6d5",
-	(char *)0
-};
+#include "chessbook.h"
 
 int book_on = 1;
+
+/* square in the book's encoding -> 0x88 */
+int bsq(ch)
+int ch;
+{
+	ch -= 48;
+	return (ch >> 3) * 16 + (ch & 7);
+}
 
 /* pick a random book reply for the current game, or 0 */
 unsigned book_move()
 {
-	int i, j, k, ok, ncand;
-	char mv[6], *line;
+	int i, j, ok, ncand, f, t;
+	char *line;
 	unsigned cand[24], m;
-	int saved;
 
-	if (!book_on || !start_from_initial || hply >= 14)
+	if (!book_on || !start_from_initial)
 		return 0;
 	ncand = 0;
 	for (i = 0; book[i]; i++) {
 		line = book[i];
 		ok = 1;
-		/* compare the game so far, move by move */
-		saved = hply;
-		for (j = 0; j < saved; j++) {
-			/* reconstruct move j's text from the history */
-			m = h_move[j];
-			mv[0] = 'a' + FILEOF(MFROM(m));
-			mv[1] = '1' + RANKOF(MFROM(m));
-			mv[2] = 'a' + FILEOF(MTO(m));
-			mv[3] = '1' + RANKOF(MTO(m));
-			for (k = 0; k < 4; k++)
-				if (line[k] != mv[k])
-					ok = 0;
-			if (!ok || line[4] == 0) {
+		for (j = 0; j < hply; j++) {
+			if (!line[0] || bsq(line[0]) != MFROM(h_move[j]) ||
+			    bsq(line[1]) != MTO(h_move[j])) {
 				ok = 0;
 				break;
 			}
-			line += 5;
+			line += 2;
 		}
-		if (!ok || !*line)
+		if (!ok || !line[0])
 			continue;
-		m = parse_move(line);
-		if (m && ncand < 24)
+		f = bsq(line[0]);
+		t = bsq(line[1]);
+		m = MKMOVE(f, t, 0);
+		if (is_legal(m) && ncand < 24)
 			cand[ncand++] = m;
 	}
 	if (ncand == 0)
@@ -2204,7 +2232,7 @@ unsigned best;
 	if (quiet)
 		return;
 	b[0] = 0;
-	cat(b, "Depth ");
+	cat(b, pondering ? "Ponder " : "Depth ");
 	catn(b, (long)think_depth);
 	cat(b, "  ");
 	sc = think_score;
@@ -2510,6 +2538,60 @@ void space_key()
 	try_move(m);
 }
 
+#ifndef HOST
+/*
+ * Keys come through a reader process so the game can think while the
+ * player does.  The child reads the console, writes each key into a
+ * pipe and signals the parent (SIGALRM), then waits for an ack before
+ * reading the next key, so there is exactly one signal per key.  The
+ * handler only sets keyflag; a search on the player's time stops as
+ * soon as it sees it.
+ */
+int keypipe[2], ackpipe[2];
+int kidpid;
+
+onkey()
+{
+	signal(SIGALRM, onkey);
+	keyflag = 1;
+}
+
+void start_reader()
+{
+	int ppid;
+	char c;
+
+	kidpid = -1;
+	if (pipe(keypipe) < 0)
+		return;
+	if (pipe(ackpipe) < 0)
+		return;
+	ppid = getpid();
+	signal(SIGALRM, onkey);
+	kidpid = fork();
+	if (kidpid == 0) {
+		signal(SIGALRM, SIG_IGN);
+		for (;;) {
+			if (read(0, &c, 1) != 1)
+				c = 'q';
+			write(keypipe[1], &c, 1);
+			kill(ppid, SIGALRM);
+			if (read(ackpipe[0], &c, 1) != 1)
+				exit(0);
+		}
+	}
+}
+
+void stop_reader()
+{
+	if (kidpid > 0) {
+		kill(kidpid, 9);
+		wait((int *)0);
+	}
+	kidpid = 0;
+}
+#endif
+
 int getkey()
 {
 #ifdef HOST
@@ -2521,11 +2603,55 @@ int getkey()
 	return k;
 #else
 	char c;
+	int n;
 
-	if (read(0, &c, 1) != 1)
-		return -1;
+	if (kidpid <= 0) {
+		if (read(0, &c, 1) != 1)
+			return -1;
+		return c & 0x7F;
+	}
+	for (;;) {
+		n = read(keypipe[0], &c, 1);
+		if (n == 1)
+			break;
+		if (n == 0)
+			return -1;
+		/* n < 0: interrupted by the key signal itself; retry */
+	}
+	keyflag = 0;
+	write(ackpipe[1], &c, 1);
 	return c & 0x7F;
 #endif
+}
+
+/* think on the player's time: assume they play the move the last
+   search expected, and search the reply until a key arrives; the
+   transposition table keeps the result for the real search */
+void ponder()
+{
+	unsigned pm;
+	int ti;
+
+#ifdef HOST
+	return;
+#else
+	if (kidpid <= 0 || keyflag || over || level < 3)
+		return;
+#endif
+	ti = (int)(hkey & (long)(TTSIZE - 1));
+	pm = 0;
+	if (tt_lock[ti] == (unsigned)((hkey >> 16) & 0xFFFFL) && tt_move[ti]
+	    && is_legal(tt_move[ti]))
+		pm = tt_move[ti];
+	pondering = 1;
+	if (pm && make(pm)) {
+		if (game_state() == G_PLAYING)
+			think(MAXPLY - 8, 0L, 0L);
+		unmake();
+	} else {
+		think(MAXPLY - 8, 0L, 0L);
+	}
+	pondering = 0;
 }
 
 void hint()
@@ -2576,7 +2702,7 @@ void play()
 			cpu_move();
 			continue;
 		}
-		turn_start = turn_start;
+		ponder();
 		k = getkey();
 		if (k < 0)
 			break;
@@ -2798,7 +2924,9 @@ char *argv[];
 	}
 	quiet = 0;
 	tty_raw();
+	start_reader();
 	play();
+	stop_reader();
 	fill_rect(0, 0, FB_PITCH, FB_H, 0);
 	tty_restore();
 	printf("Thanks for playing.\n");

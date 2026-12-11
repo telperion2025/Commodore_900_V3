@@ -5,7 +5,7 @@ name: chess
 #   the self-test and deep perft counts.
 # Job "coherent":
 # 1. tools/mkcoherent.pas builds a blank Coherent filesystem image,
-# 2. tools/inject_wump.py injects chess.c and chessart.h into it,
+# 2. tools/inject_wump.py injects chess.c and its two headers into it,
 # 3. tools/mkchess.pas runs the real Coherent `build` (hi-res dev
 #    system), compiles chess.c with Coherent's OWN cc, runs the engine
 #    gates (self-test, perft, a 2000-node search that must match the
@@ -52,12 +52,14 @@ jobs:
           test "$(./chess-host -p 5 4)" = "perft 15833292"
           test "$(./chess-host -p 4 5)" = "perft 2103487"
           echo "perft ok"
-      - name: Check the art header is current
+      - name: Check the generated headers are current
         run: |
-          pip install pillow >/dev/null
+          pip install pillow chess >/dev/null
           cd tools/chess-src
           python3 genart.py /tmp/chessart.h
           diff -q /tmp/chessart.h chessart.h
+          python3 genbook.py book.txt /tmp/chessbook.h
+          diff -q /tmp/chessbook.h chessbook.h
 
   coherent:
     runs-on: ubuntu-latest
@@ -103,11 +105,12 @@ jobs:
         run: |
           set -o pipefail
           ./bin/mkcoherent coherent-fd.img --blocks 1800 --verify --verbose 2>&1 | tee -a "$LOG"
-      - name: Inject chess.c and chessart.h (offline fs surgery)
+      - name: Inject chess.c and its headers (offline fs surgery)
         run: |
           set -o pipefail
           python3 tools/inject_wump.py coherent-fd.img chess-src.img \
-            tools/chess-src/chess.c tools/chess-src/chessart.h 2>&1 | tee -a "$LOG"
+            tools/chess-src/chess.c tools/chess-src/chessart.h \
+            tools/chess-src/chessbook.h 2>&1 | tee -a "$LOG"
       - name: Real build, compile chess.c, run the gates, play-test
         timeout-minutes: 90
         run: |
