@@ -1,0 +1,117 @@
+name: bsdgames
+
+# BSD games for Coherent on the C900, built by Coherent itself:
+# 1. tools/mkcoherent.pas makes a blank Coherent floppy filesystem,
+# 2. tools/cofs_pack.py packs the ported sources (from the
+#    Commodore_900_software repo) onto it,
+# 3. tools/mkgames.pas runs the real Coherent `build` (Vol1 -> hd, then
+#    Vol2 + Vol3) and a session script that copies the sources onto the
+#    hard disk and builds them with Coherent's own cc and make,
+# 4. tools/games_report.py reads the build logs back off the hard disk
+#    and posts them as annotations.
+# Boot EPROMs are fetched at runtime with pinned MD5s and never published.
+# NOTE: step names must never contain an unquoted 'colon+space'.
+
+on:
+  workflow_dispatch:
+    inputs:
+      session:
+        description: 'session name (tools/bsdgames/NAME.script)'
+        default: 'probe'
+      software_ref:
+        description: 'Commodore_900_software ref with the ports'
+        default: 'main'
+  push:
+    paths: ['tools/mkgames.pas', 'tools/cofs_pack.py', 'tools/games_report.py',
+            'tools/bsdgames/**', '.github/workflows/bsdgames.yml']
+
+permissions:
+  contents: read
+
+env:
+  LOG: ci-run.log
+  VOL3: assets/Coherent.0.7.3.Vol3.bin
+  VOL3_MD5: 27f66963b11a255d6e75d8947a71fc10
+  SESSION: ${{ inputs.session || 'probe' }}
+  SOFTWARE_REF: ${{ inputs.software_ref || 'claude/bsdgames-coherent' }}
+
+jobs:
+  games:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out the ports (Commodore_900_software)
+        uses: actions/checkout@v4
+        with:
+          repository: telperion2025/Commodore_900_software
+          ref: ${{ env.SOFTWARE_REF }}
+          path: sw
+      - name: Install FPC >= 3.2.2
+        run: |
+          set -o pipefail
+          { sudo apt-get update; sudo apt-get install -y fp-compiler-3.2.2; fpc -iV; } 2>&1 | tee -a "$LOG"
+      - name: Fetch boot EPROMs (runtime only, pinned MD5, never published)
+        timeout-minutes: 10
+        run: |
+          set -o pipefail
+          bash tools/fetch_roms.sh 2>&1 | tee -a "$LOG"
+      - name: Fetch Coherent Vol3 (pinned MD5, fatal on mismatch)
+        timeout-minutes: 5
+        run: |
+          set -o pipefail
+          {
+            curl -fsSL -o "$VOL3" \
+              "https://bozimmerman.com/anonftp/pub/cbm/firmware/computers/c900/Coherent.0.7.3.Vol3.bin" \
+              || curl -fsSL -o "$VOL3" \
+              "http://ftp.zimmers.net/anonftp/pub/cbm/firmware/computers/c900/Coherent.0.7.3.Vol3.bin"
+            echo "$VOL3_MD5  $VOL3" | md5sum -c -
+          } 2>&1 | tee -a "$LOG"
+      - name: Build the factories
+        run: |
+          set -o pipefail
+          mkdir -p bin lib
+          fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkcoherent.pas 2>&1 | tee -a "$LOG"
+          fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkgames.pas 2>&1 | tee -a "$LOG"
+      - name: Make a blank Coherent floppy filesystem
+        timeout-minutes: 30
+        run: |
+          set -o pipefail
+          ./bin/mkcoherent blank-fd.img --verify 2>&1 | tee -a "$LOG"
+      - name: Pack the session floppies
+        run: |
+          set -o pipefail
+          bash tools/bsdgames/pack.sh "$SESSION" sw 2>&1 | tee -a "$LOG"
+      - name: Run the Coherent session
+        timeout-minutes: 240
+        run: |
+          set -o pipefail
+          ./bin/mkgames "tools/bsdgames/$SESSION.script" games-hd.img --verbose 2>&1 \
+            | grep -v '\[trace\]' | tee -a "$LOG"
+      - name: Report the logs left on the hard disk
+        if: always()
+        run: |
+          if [ -f games-hd.img ]; then
+            python3 tools/games_report.py games-hd.img --annotate --extract hdfiles \
+              '*/probe.log' '*/bsdgames/*.log' '*/bsdgames/*/build.log' 2>&1 | tee -a "$LOG"
+          else
+            echo "no games-hd.img; tail of the session log follows" | tee -a "$LOG"
+            tail -c 30000 "$LOG" | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}' \
+              | sed 's/^/::error title=session log tail::/' ; echo
+          fi
+      - name: Prepare outputs
+        if: always()
+        run: |
+          mkdir -p out
+          for f in games-hd.img devsys-hd.img *-fd.img; do
+            [ -f "$f" ] && gzip -9c "$f" > "out/$f.gz"
+          done
+          cp "$LOG" out/ 2>/dev/null || true
+      - name: Upload outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bsdgames-${{ env.SESSION }}-${{ github.run_id }}
+          path: out/
+          retention-days: 14
+          if-no-files-found: warn
