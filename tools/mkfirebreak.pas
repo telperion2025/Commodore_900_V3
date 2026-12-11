@@ -723,6 +723,18 @@ begin
   end;
 end;
 
+function HostSize(const Path: string): Int64;
+var
+  Fs: TFileStream;
+begin
+  Fs := TFileStream.Create(Path, fmOpenRead);
+  try
+    Result := Fs.Size;
+  finally
+    Fs.Free;
+  end;
+end;
+
 procedure KeyCode(S: TSession; Code: Integer);
 var
   N: LongInt;
@@ -806,32 +818,22 @@ begin
   S.TypeLine('ls -l');
   S.WaitFor('# ', 'ls -l', 200000000);
   DumpScreen(S, 'C-ls');
-  S.TypeLine('wc art.h firebreak.c t.c');
+  S.TypeLine('wc art.h firebreak.c');
   S.WaitFor('# ', 'wc', 200000000);
-  S.TypeLine('sed -n 60,70p art.h');
-  S.WaitFor('# ', 'sed art.h a', 200000000);
-  DumpScreen(S, 'C-arta');
-  S.TypeLine('sed -n 395,420p art.h');
-  S.WaitFor('# ', 'sed art.h b', 200000000);
-  DumpScreen(S, 'C-artb');
-  S.TypeLine('cc -i t.c');
-  S.WaitFor('# ', 'cc t.c', CC_TIMEOUT);
-  S.TypeLine('l.out');
-  S.WaitFor('# ', 'l.out', 200000000);
-  DumpScreen(S, 'C-t');
+  DumpScreen(S, 'C-wc');
+  { gate: Coherent must read back every injected byte (blocks past
+    the floppy driver's limit read as EOF - pinned in this campaign) }
+  if Pos(' ' + IntToStr(HostSize('tools/firebreak-src/art.h')) + ' ',
+    THiResConsole(S.Board.Video).KernelText) = 0 then
+    Die('Coherent does not read back the whole art.h (see wc above)');
+  if Pos(' ' + IntToStr(HostSize('tools/firebreak-src/firebreak.c')) + ' ',
+    THiResConsole(S.Board.Video).KernelText) = 0 then
+    Die('Coherent does not read back the whole firebreak.c (see wc above)');
   Mark := S.Cpu.StepCount;
-  S.TypeLine('sh mk.sh');
+  S.TypeLine('cc -i firebreak.c');
   S.WaitFor('# ', 'the Coherent cc compile of firebreak.c', CC_TIMEOUT);
   WriteLn('  cc took ', S.Cpu.StepCount - Mark, ' steps');
-  S.TypeLine('ls -l');
-  S.WaitFor('# ', 'ls after cc', 200000000);
-  DumpScreen(S, 'C-ls2');
-  S.TypeLine('sed -n 1,40p cc.err');
-  S.WaitFor('# ', 'cc.err part 1', 200000000);
-  DumpScreen(S, 'C-cc1');
-  S.TypeLine('sed -n 41,80p cc.err');
-  S.WaitFor('# ', 'cc.err part 2', 200000000);
-  DumpScreen(S, 'C-cc2');
+  DumpScreen(S, 'C-cc');
   S.TypeLine('mv l.out /bin/firebreak');
   S.WaitFor('# ', 'mv l.out', 200000000);
   if Pos('mv: l.out', THiResConsole(S.Board.Video).KernelText) > 0 then
