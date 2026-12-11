@@ -764,6 +764,9 @@ begin
   SwapFloppy(S, Vol3);
   S.TypeLine('');
   S.WaitFor('# ', 'the Vol3 read and build completion', 3000000000);
+  S.TypeLine('sync');
+  S.WaitFor('# ', 'sync', 200000000);
+  FlushHd(S, 'sys-hd.img');
 
   WriteLn('[3] compile the maze raycaster with Coherent cc');
   SwapFloppy(S, SrcPath);
@@ -789,6 +792,9 @@ begin
   S.WaitFor('# ', 'ls ray', 200000000);
   DumpScreen(S, 'C-size');
 
+  S.TypeLine('ray t');
+  S.WaitFor('# ', 'ray t', 200000000);
+  DumpScreen(S, 'C-probe');
   WriteLn('[4] benchmark: steps per frame, render only and render+blit');
   Bench(S, 'ray bench 1 n', 'R1');
   Bench(S, 'ray bench 21 n', 'R21');

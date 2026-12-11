@@ -80,6 +80,11 @@ jobs:
             gzip -9c "$f" | base64 -w 120
             echo "MAZE-PBM-END $f"
           done
+          if [ -f sys-hd.img ]; then
+            echo "MAZE-HD-BEGIN $(md5sum < sys-hd.img)"
+            gzip -9c sys-hd.img | base64 -w 120
+            echo "MAZE-HD-END"
+          fi
       - name: Prepare outputs
         if: always()
         run: |

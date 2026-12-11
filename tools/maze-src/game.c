@@ -66,6 +66,15 @@ char *argv[];
 	int n, i, blit;
 	long t0, t1;
 
+	if (argc == 2) {
+		/* arithmetic probe: how does this cc shift and divide? */
+		t0 = -1000L;
+		printf("probe a=%ld b=%ld c=%ld d=%d e=%d\n", t0 >> 4, (t0 * 3) >> 4,
+			t0 / 16, (int)(t0 >> 4), -100 >> 2);
+		t1 = 0x12345L;
+		printf("probe f=%d g=%ld h=%d\n", (int)t1 & 255, t1 >> 8, (int)(t1 >> 8));
+		exit(0);
+	}
 	if (argc < 3) {
 		printf("usage: ray bench N [noblit]\n");
 		exit(2);
