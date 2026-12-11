@@ -774,7 +774,7 @@ begin
   S.TypeLine('ls -l');
   S.WaitFor('# ', 'ls', 200000000);
   DumpScreen(S, 'C-ls');
-  S.TypeLine('cc -O game.c render.c data.c plat.c');
+  S.TypeLine('sh mk');
   S.WaitFor('# ', 'the Coherent cc compile', CC_TIMEOUT);
   WriteLn('  cc took ', S.TotalSteps - S.EnterStep, ' steps');
   DumpScreen(S, 'C-cc');

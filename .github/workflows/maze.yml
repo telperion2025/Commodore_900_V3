@@ -65,7 +65,7 @@ jobs:
         run: |
           set -o pipefail
           python3 tools/inject_wump.py coherent-fd.img maze-src.img \
-            tools/maze-src/*.c tools/maze-src/*.h 2>&1 | tee -a "$LOG"
+            tools/maze-src/*.c tools/maze-src/*.h tools/maze-src/mk 2>&1 | tee -a "$LOG"
       - name: Real build, compile the maze, run the benchmark
         timeout-minutes: 90
         run: |
