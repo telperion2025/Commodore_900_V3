@@ -111,6 +111,8 @@ long zep[8];
 long zside;
 
 int cmask[128];
+int aligned[240];       /* [k - f + 119]: k and f share a line */
+int lhint = -1;         /* 0: side to move is known not to be in check */
 
 unsigned mlist[MAXM];
 int mscore[MAXM];
@@ -185,6 +187,11 @@ void init_tables()
 	cmask[0x74] = 15 & ~12;
 	cmask[0x70] = 15 & ~8;
 	cmask[0x77] = 15 & ~4;
+	for (i = 0; i < 240; i++)
+		aligned[i] = 0;
+	for (i = 0; i < 8; i++)
+		for (j = 1; j < 8; j++)
+			aligned[kdir[i] * j + 119] = 1;
 }
 
 long zkey_calc()
@@ -752,7 +759,13 @@ unsigned m;
 	hkey ^= zside;
 	hply++;
 	CHK("make", m);
-	if (attacked(ksq[side ^ 1], side)) {
+	/* a move can only expose its own king if the king was in check,
+	   the king moved, it was en passant, or the piece left a line
+	   through the king */
+	np = lhint != 0 || TYPE(p) == KING || (h_capt[hply - 1] & 32)
+	    || aligned[ksq[side ^ 1] - f + 119];
+	lhint = -1;
+	if (np && attacked(ksq[side ^ 1], side)) {
 		unmake();
 		return 0;
 	}
@@ -1391,6 +1404,7 @@ int alpha, beta, depth, ply, donull;
 		p = board[f];
 		iscap = board[t] != EMPTY || (TYPE(p) == PAWN && t == ep);
 		ispro = TYPE(p) == PAWN && (RANKOF(t) == 7 || RANKOF(t) == 0);
+		lhint = incheck;
 		if (!make(m))
 			continue;
 		legal++;
@@ -1538,14 +1552,16 @@ long secs;
 long perft(depth, ply)
 int depth, ply;
 {
-	int i;
+	int i, ic;
 	long n;
 
 	if (depth == 0)
 		return 1L;
 	gen(ply, 0);
+	ic = in_check(side);
 	n = 0L;
 	for (i = first[ply]; i < first[ply + 1]; i++) {
+		lhint = ic;
 		if (!make(mlist[i]))
 			continue;
 		n += perft(depth - 1, ply + 1);
@@ -2078,7 +2094,7 @@ void flush_board()
 /* Front end                                                           */
 
 int human = WHITE;
-int level = 3;
+int level = 4;
 int over;
 long clk[2];
 long turn_start;
@@ -2086,9 +2102,10 @@ char san_hist[MAXHIST][8];
 int gstart_ply;
 int quiet;          /* no screen (test modes) */
 
-int lv_depth[7] = { 0, 1, 2, 64, 64, 64, 64 };
-int lv_noise[7] = { 0, 80, 25, 0, 0, 0, 0 };
-long lv_secs[7] = { 0L, 0L, 1L, 3L, 8L, 20L, 45L };
+#define NLEVELS 8
+int lv_depth[NLEVELS + 1] = { 0, 1, 2, 64, 64, 64, 64, 64, 64 };
+int lv_noise[NLEVELS + 1] = { 0, 80, 25, 0, 0, 0, 0, 0, 0 };
+long lv_secs[NLEVELS + 1] = { 0L, 0L, 1L, 3L, 10L, 30L, 60L, 120L, 300L };
 
 void itoa_(n, b)
 long n;
@@ -2207,8 +2224,13 @@ void draw_sides()
 	catn(b, (long)level);
 	if (lv_secs[level]) {
 		cat(b, "  (");
-		catn(b, lv_secs[level]);
-		cat(b, " s a move)");
+		if (lv_secs[level] >= 60L) {
+			catn(b, lv_secs[level] / 60L);
+			cat(b, " min a move)");
+		} else {
+			catn(b, lv_secs[level]);
+			cat(b, " s a move)");
+		}
 	} else {
 		cat(b, "  (beginner)");
 	}
@@ -2615,7 +2637,7 @@ void play()
 			break;
 		case '=':
 		case '+':
-			if (level < 6) level++;
+			if (level < NLEVELS) level++;
 			draw_sides();
 			break;
 		case 'q':

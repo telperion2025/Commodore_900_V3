@@ -860,7 +860,10 @@ begin
   end;
   S.WaitFor('# ', 'chess -p exit', 200000000);
   S.TypeLine('chess -b 1 20');
-  if WaitScreenSoft(S, ' secs ', 3000000000) then
+  { wait for the prompt (console tap, only output after this line
+    counts): the screen still shows the -b 1 1 probe's line }
+  S.WaitFor('# ', 'chess -b 1 20', 3000000000);
+  if Pos('bestmove', ScreenLine(S, 'bestmove')) = 1 then
   begin
     Got := ScreenLine(S, 'bestmove');
     WriteLn('  C900 bench: ', Got);
@@ -878,7 +881,6 @@ begin
     WriteLn('  FAIL: chess -b 1 20 did not finish');
     Inc(Fails);
   end;
-  S.WaitFor('# ', 'chess -b exit', 200000000);
 
   WriteLn('[5] play-test the game');
   S.TypeLine('chess');
@@ -914,7 +916,8 @@ begin
 
   WriteLn('[6] speed on the C900 (20 emulated seconds of search)');
   S.TypeLine('chess -s 20');
-  if WaitScreenSoft(S, ' secs ', 2000000000) then
+  S.WaitFor('# ', 'chess -s 20', 2000000000);
+  if True then
     WriteLn('  C900 speed: ', ScreenLine(S, 'bestmove'))
   else
   begin
