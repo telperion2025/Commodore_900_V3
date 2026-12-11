@@ -1,0 +1,228 @@
+@INTRO
+December 1986. A house clearance in Penvarra, a fishing town at the end of the line.
+
+Among the boxes: a Commodore 900, heavy as a sea chest, and a 1200 baud modem.
+Under the keyboard, on a strip of masking tape, in pencil:
+
+          KR/7      PENVARRA 41190      ask for the boat
+
+It is ten past three on a Friday morning. The gale has kept you awake.
+You plug in the modem and dial.
+
+ATDT 41190
+@CONNECT
+RINGING
+RINGING
+CARRIER 1200
+
+KR/7
+@KEEPER
+PETREL... ACKNOWLEDGED.
+WELCOME BACK, JORY. YOU HAVE BEEN AWAY 758 DAYS.
+THE STATION HAS KEPT ITSELF AS YOU ASKED. IT HAS NOT KEPT ITSELF WELL.
+KEEPER VERBS RESTORED. THE CATALOGUE IS OPEN.
+@DIR
+CATALOGUE OF KR/7                         KEEPER COPY
+
+NOTICE     02 NOV 1984   TIDAL BOARD    ORDER TB/84/117
+GATES      30 JUN 1979   ENGINEER       SEA GATE PROCEDURE
+BEACON     12 MAR 1981   ENGINEER       CHANNEL LAMP NOTES
+TIDES      01 JAN 1984   HYDROGRAPHER   TIDE TABLE, KESTLE ROCK, NOVEMBER 1984
+LOG.1      03 NOV 1984   KEEPER         LOG
+LOG.2      05 NOV 1984   KEEPER         LOG
+LOG.3      08 NOV 1984   KEEPER         LOG
+LOG.4      10 NOV 1984   KEEPER         LOG
+LOG.5      12 NOV 1984   KEEPER         LOG
+LOG.6      14 NOV 1984   KEEPER         LOG
+LOG.7      14 NOV 1984   KEEPER         LOG (ENCIPHERED)
+
+READ <NAME> SHOWS A FILE.
+@NOTICE
+TIDAL BOARD - WESTERN DIVISION                ORDER TB/84/117             2 NOVEMBER 1984
+TO: J. ORMOND, KEEPER, KR/7 KESTLE ROCK
+
+KR/7 is to be decommissioned with effect from 16 November 1984. With the Penvarra channel
+closed to commercial traffic the Board judges the station uneconomic.
+
+1. The keeper will drain the basin, open the four sea gates and leave the station dark.
+2. Before leaving, the keeper will withdraw the engineering verbs (SCAN, TUNE, DUMP, ENGAGE)
+   from the station terminal. HELP is withdrawn from today, to discourage local tinkering.
+3. The channel lamp is to be extinguished. Small craft will use Penvarra light.
+4. The Board launch will collect the keeper and his effects on 15 November.
+
+For the Board,
+H. Treloar, Divisional Engineer
+@GATES
+SEA GATE PROCEDURE - KR/7                                         ISSUE 2, JUNE 1979
+
+The tidal basin is held by four sea gates. Gates 1, 3 and 4 seat under their own weight.
+Gate 2 is driven: its 5 KW motor hangs off bus A through relay R5.
+
+TO CLOSE GATE 2
+  1. SCAN. Make bus A live, with enough supply for every load on it.
+  2. Close R5. A bus asked for more than it is fed trips its breaker.
+  3. ENGAGE G2 <AUTH WORD>. The auth word is chosen by the keeper and held in the
+     controller's own memory. The Board keeps no copy.
+
+LOADS     BUS A:  gate 2 motor 5 KW (R5)      drainage pumps 4 KW (R7)
+          BUS B:  channel lamp 2 KW (R6)      quarters heating 3 KW (R8)
+SUPPLIES  turbine 6 KW on a running tide, battery 3 KW.
+          Either may feed either bus (turbine R1/R2, battery R3/R4) but never both at once.
+@BEACON
+CHANNEL LAMP - KR/7                                                    NOTES, MARCH 1981
+
+The lamp marks the Kestle Rock channel for the inshore boats. Its 2 KW supply comes from
+bus B through relay R6.
+
+So that two lights never confuse a helmsman, the KR/7 lamp is slaved to the sync signal
+broadcast by Penvarra light. With the lamp powered, TUNE shows the received sync (solid)
+and our own oscillator (dotted) on the oscilloscope.
+
+Bring the dotted trace onto the solid one, frequency first, then phase. When the two lie
+one on the other, LOCK.
+@TIDES
+TIDE TABLE - KESTLE ROCK - NOVEMBER 1984                         HEIGHTS IN METRES
+
+DATE        HIGH WATER       LOW WATER        RANGE
+08 NOV      21 40   4.6      03 55   1.4       3.2
+09 NOV      22 25   4.8      04 40   1.2       3.6
+10 NOV      23 10   5.1      05 20   1.0       4.1
+11 NOV      23 50   5.4      06 00   0.6       4.8
+12 NOV      00 30   5.7      06 40   0.2       5.5
+13 NOV      01 10   6.3      07 20   0.1       6.2
+14 NOV      01 50   6.9      08 00   0.1       6.8
+15 NOV      02 30   7.1      08 45   0.0       7.1
+16 NOV      03 15   6.9      09 30   0.2       6.7
+
+Gates seated, the basin wall stands any tide in this table.
+@LOG.1
+LOG - J. ORMOND, KEEPER, KR/7                                     SATURDAY 3 NOVEMBER 1984
+
+The Board's order came over the line this morning. Decommission, drain, open the gates,
+go dark, be collected on the 15th like a parcel.
+
+Five years I have kept this rock. The channel is closed to commercial traffic, they say.
+It is not closed to Billy Pascoe's crabber or the Nance boys, who come round the rock
+every night of the winter with no more than a compass and our lamp to steer by.
+
+I have not answered Treloar yet.
+@LOG.2
+LOG - J. ORMOND                                                   MONDAY 5 NOVEMBER 1984
+
+Treloar on the radio. The Board will sell the rock, lamp and all, to whoever wants it.
+Nobody will.
+
+I have decided. I will not drain the basin and I will not take the verbs off the terminal.
+I am setting the station to keep itself, as near as a machine can.
+
+It will know me by my boat, not by a password. Passwords get written down and left in
+drawers. A man's boat he only says aloud.
+@LOG.3
+LOG - J. ORMOND                                                   THURSDAY 8 NOVEMBER 1984
+
+Gate 2's motor bearing is going. I give it two years on the big springs.
+
+I have set the auth word. I keep my words where I have always kept them: in the
+controller, in the tail of the tide table, written backwards as I write anything I want
+kept from a casual eye. Treloar has never read past the end of a table in his life.
+
+The last of this log I will keep the old way, the way my father kept his fishing marks:
+every letter moved on by the range of the tide that night, rounded up as any sailor
+rounds. The station's DECODE knows the trick, if you give it the number.
+@LOG.4
+LOG - J. ORMOND                                                   SATURDAY 10 NOVEMBER 1984
+
+Power. The turbine gives six on a running tide and the battery three. I have left the
+drain pumps on bus A with the turbine and the heating on bus B with the battery, so the
+basin stays down while the gates hold and the panel stays dry.
+
+Note for whoever comes after: to drive gate 2 the pumps must come off bus A FIRST, or the
+breaker goes and costs you minutes you will not have. Same on bus B: heating off before
+the lamp goes on. Six will drive the gate. Three will hold the lamp. Not the other way.
+@LOG.5
+LOG - J. ORMOND                                                   MONDAY 12 NOVEMBER 1984
+
+Treloar came out on the launch for the final inspection and pulled the lamp himself.
+Opened R6 at the panel and wrote it in his book. The lamp is dark tonight for the first
+time since 1979. Billy Pascoe came round the rock at eleven by the sound of the engine
+and I do not know how.
+
+When the lamp comes back it will need tuning to Penvarra again: frequency first, then
+phase, as the notes say. Penvarra changes its sync every winter.
+@LOG.6
+LOG - J. ORMOND                                                   WEDNESDAY 14 NOVEMBER 1984
+
+Wind backing south-west, glass falling. The launch comes tomorrow for me and my effects.
+
+I am not going to be collected. I will take Petrel ashore tonight on the last of the
+flood, while I can still choose. The station will go on thinking she is moored at the
+east steps. It never could see that far.
+
+Everything is set. The station keeps itself. The rest is in LOG.7.
+@END.1
+LINE 2: CARRIER 1200
+LINE 2 IS ASKING FOR THE BOAT.
+LINE 2: PETREL
+
+KEEPER J. ORMOND ON LINE 2.
+
+> Saw the lamp from the window. Thought my eyes had gone at last.
+> They cleared my cottage when they moved me up the hill. I'm in the home above the
+> harbour now, third floor, a good window. I hoped whoever bought the old machine would
+> be the curious sort.
+> You closed the gate. You lit the lamp. You read the last page.
+> Billy Pascoe's boy is coming round the rock right now. I can see his masthead light.
+> Come up and see me tomorrow. Bring the tape off the keyboard. I'll want it back.
+
+LINE 2: CARRIER LOST.
+
+THE STATION IS SECURE. THE CHANNEL IS LIT. THE KEEPER IS FOUND.
+ENDING 1 OF 4: THE KEEPER'S WINDOW
+@END.2
+LINE 2: CARRIER 1200
+LINE 2 IS SILENT FOR A LONG TIME.
+LINE 2: THANK YOU
+LINE 2: CARRIER LOST.
+
+THE STATION IS SECURE AND THE CHANNEL IS LIT.
+Somewhere in the station's catalogue, a log still waits in the old way. Whoever was on
+line 2 knew the number. Perhaps the last page says who.
+ENDING 2 OF 4: A LIGHT ON THE ROCK
+@END.3
+03:50:00  HIGH WATER 6.10 M.  BASIN HELD BY FOUR GATES.
+
+The sea comes up to the crest of the wall and stops there, as if it had been asked to.
+KR/7 is safe for another winter.
+
+At ten past five a crabber feels her way home past Kestle Rock in the dark, slowly, by
+compass and memory, and makes it this time.
+The lamp stays dark.
+ENDING 3 OF 4: THE DARK CHANNEL
+@END.4
+03:50:00  HIGH WATER 6.10 M.  *** BASIN OVERTOPPING THROUGH GATE 2 ***
+GATE 2 RUNNING AWAY. LAMP HOUSE FLOODING. TURBINE HALL FLOODING.
+BUS A DEAD. BUS B DEAD.
+KR/7 SIGNING O
+
+The line hisses for a while and then goes quiet.
+On the eight o'clock news the radio says the old tidal station on Kestle Rock was
+damaged in the night's gale and will not be repaired.
+ENDING 4 OF 4: HIGH WATER
+@LOG.7
+LOG - J. ORMOND                                                   WEDNESDAY 14 NOVEMBER 1984
+                                                                  TEN TO MIDNIGHT
+
+If you are reading this you said her name and you found the number. You are not Treloar.
+
+The gate 2 motor will fail one night on a big spring tide. When it does, the basin goes
+over the wall and takes the lamp house with it. I will be too old to row out by then.
+
+So: the word is in the tail of the table, backwards. Shed the pumps, drive the gate. Shed
+the heat, light the lamp, tune it to Penvarra, frequency then phase.
+
+I have written the number of this station on the machine I keep at home. Whoever has it
+after me, I hope they are curious. When the lamp is lit I will see it from my window and
+I will call you.
+
+J.O.
+@END
