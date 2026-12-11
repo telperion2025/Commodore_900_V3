@@ -62,7 +62,7 @@ jobs:
           /tmp/fbhost -d 600 2>&1 | tee -a "../../$LOG"
           # partial redraws and the map-to-screen fast path must draw
           # exactly what a full redraw through the playfield draws
-          F="-d 1500 -G -p 100 -p 400 -p 700 -p 1000 -p 1300"
+          F="-d 1500 -G $(seq -f '-p %g' 37 47 1499 | tr '\n' ' ')"
           mkdir -p /tmp/ga /tmp/gb /tmp/gc
           (cd /tmp/ga && /tmp/fbhost $F > /dev/null)
           (cd /tmp/gb && FBNOFUSE=1 /tmp/fbhost $F > /dev/null)
@@ -87,8 +87,7 @@ jobs:
         run: |
           set -o pipefail
           python3 tools/inject_wump.py coherent-fd.img firebreak-src.img \
-            tools/firebreak-src/firebreak.c tools/firebreak-src/art.h tools/firebreak-src/fbasm.s \
-            tools/firebreak-src/probe2.s tools/firebreak-src/probe3.c 2>&1 | tee -a "$LOG"
+            tools/firebreak-src/firebreak.c tools/firebreak-src/art.h tools/firebreak-src/fbasm.s 2>&1 | tee -a "$LOG"
       - name: Real build, compile with Coherent cc, benchmark and play
         timeout-minutes: 90
         run: |

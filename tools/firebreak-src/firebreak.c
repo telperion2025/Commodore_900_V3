@@ -58,6 +58,15 @@ int strcmp();
 #define LH      384             /* logical playfield rows */
 #define PXW     512
 #define PFTOP   32              /* first screen row of the playfield */
+/* Coherent maps the hi-res bitmap into every process as segments 0x3A
+   (screen rows 0-511) and 0x3B (rows 512-799), so the game writes the
+   screen directly instead of copying through /dev/mem */
+#ifdef HOST
+#define FBROW(y) ((UW *)&hostfb[(long)(y) * PITCH])
+#else
+#define FBROW(y) ((UW *)((y) < 512 ? (char *)0x3A000000L + (y) * PITCH : \
+			(char *)0x3B000000L + ((y) - 512) * PITCH))
+#endif
 #define CHROWS  32              /* logical rows per blit chunk */
 #define CHBYTES (CHROWS * 2 * PITCH)
 
@@ -101,6 +110,7 @@ UW pfw[LW * LH / 2];            /* logical playfield (word aligned) */
 UW cbw[CHBYTES / 2];            /* blit chunk: 2*CHROWS screen rows */
 UW dblt[256];                   /* byte -> doubled word, memory order */
 char dbhi[256], dblo[256];      /* byte -> doubled word, high and low */
+UW dbx[256];                    /* byte -> doubled word, as a value */
 UW ringw[64 * 32];              /* tile rows, indexed by world row & 63 */
 #define ring ((char *)ringw)
 char tflag[NTILE];
@@ -110,17 +120,19 @@ int toff[NTILE];
 int camy;                       /* world y (px) of the playfield top */
 char rdirty[LH];                /* playfield rows to redraw this frame */
 char rover[LH];                 /* rows with sprites or text this frame */
+char rlo[LH], rhi[LH];          /* dirty 4-byte column groups (0-15) */
 int fusing;                     /* blit clean tile rows straight from the map */
 int nofuse;                     /* host check: render through pf only */
 int alwaysfull;                 /* host check: redraw every row */
-int kr0[LH / CHROWS], kr1[LH / CHROWS];  /* dirty run per blit chunk */
-int nfull, npart, nrowd;        /* frame statistics for the demo report */
+int nfull, npart, nrowd, ngrp;  /* frame statistics for the demo report */
 char ranim[64];                 /* ring row holds animated tiles */
 int fullr = 1;                  /* redraw everything this frame */
 int lastcam = -1, lastanim = -1;
 int markp;                      /* scene pass: 1 = only mark rows */
-int spy[96], sph[96], nsp;      /* sprite row spans this frame */
+int spy[96], sph[96], nsp;      /* sprite rectangles this frame */
+int spc0[96], spc1[96];
 int lspy[96], lsph[96], nlsp;   /* ... and last frame */
+int lspc0[96], lspc1[96];
 int gentop;                     /* lowest world tile row not generated */
 int nrows;                      /* tile rows in this stage */
 int frame;
@@ -425,6 +437,7 @@ int mktabs()
 #endif
 		dblt[i] = w;
 		w = expand(i);
+		dbx[i] = w;
 		dbhi[i] = (w >> 8) & 0xFF;
 		dblo[i] = w & 0xFF;
 	}
@@ -454,6 +467,7 @@ UW *dbdst, *frdst, *frlut;
 char tlut[8 * 32];              /* tile id -> pixels, per tile line */
 UW fwl[8 * 32];                 /* tile id -> doubled pixels, per line */
 int tphase = -1;
+int ncnt;                       /* 4-byte groups per asm call */
 int dblit(), trow(), frow();     /* fbasm.s (C versions for HOST) */
 
 #ifdef HOST
@@ -466,7 +480,7 @@ int dblit()
 	s = dbsrc;
 	o1 = dbdst;
 	o2 = o1 + 64;
-	for (j = 0; j < 64; j++)
+	for (j = 0; j < ncnt * 4; j++)
 		*o1++ = *o2++ = dblt[*s++ & 0xFF];
 	return 0;
 }
@@ -480,7 +494,7 @@ int frow()
 	s = frsrc;
 	o1 = frdst;
 	o2 = o1 + 64;
-	for (j = 0; j < 64; j++)
+	for (j = 0; j < ncnt * 4; j++)
 		*o1++ = *o2++ = frlut[*s++ & 0xFF];
 	return 0;
 }
@@ -489,7 +503,7 @@ int trow()
 {
 	int c;
 
-	for (c = 0; c < 64; c++)
+	for (c = 0; c < ncnt * 4; c++)
 		trdst[c] = trlut[trsrc[c] & 0xFF];
 	return 0;
 }
@@ -506,9 +520,44 @@ int y, h;
 		y = 0;
 	if (e > LH)
 		e = LH;
-	p = &rdirty[y];
-	while (y++ < e)
-		*p++ = 1;
+	for (; y < e; y++) {
+		rdirty[y] = 1;
+		rlo[y] = 0;
+		rhi[y] = 15;
+	}
+	return 0;
+}
+
+/* rows y..y+h-1, byte columns c0..c1 only */
+int markspan(y, h, c0, c1)
+int y, h, c0, c1;
+{
+	int e;
+
+	e = y + h;
+	if (y < 0)
+		y = 0;
+	if (e > LH)
+		e = LH;
+	if (c0 < 0)
+		c0 = 0;
+	if (c1 > 63)
+		c1 = 63;
+	if (c0 > c1)
+		return 0;
+	c0 >>= 2;
+	c1 >>= 2;
+	for (; y < e; y++)
+		if (!rdirty[y]) {
+			rdirty[y] = 1;
+			rlo[y] = c0;
+			rhi[y] = c1;
+		} else {
+			if (rlo[y] > c0)
+				rlo[y] = c0;
+			if (rhi[y] < c1)
+				rhi[y] = c1;
+		}
 	return 0;
 }
 
@@ -516,13 +565,13 @@ int y, h;
 int nowrite;
 
 /* rows that sprites or text cover this frame */
-int markov(y, h)
-int y, h;
+int markov(y, h, c0, c1)
+int y, h, c0, c1;
 {
 	register char *p;
 	int e;
 
-	markrows(y, h);
+	markspan(y, h, c0, c1);
 	e = y + h;
 	if (y < 0)
 		y = 0;
@@ -534,64 +583,34 @@ int y, h;
 	return 0;
 }
 
-/* find each chunk's dirty run and fill it, so every row in the run is
-   redrawn this frame (rows between dirty ones are not left stale) */
-int runs()
+/* draw the dirty playfield rows, pixel-doubled, straight into the
+   frame buffer. While fusing, rows with no sprite or text on them go
+   from the tile map to the screen and never touch the playfield. */
+int blitpf()
 {
-	int k, r, r0, r1;
+	int r, wy, c;
 
 	if (fullr)
 		markrows(0, LH);
-	for (k = 0; k < LH / CHROWS; k++) {
-		r0 = k * CHROWS;
-		r1 = r0 + CHROWS - 1;
-		while (r0 <= r1 && !rdirty[r0])
-			r0++;
-		while (r1 >= r0 && !rdirty[r1])
-			r1--;
-		if (r0 > r1) {
-			kr0[k] = -1;
+	for (r = 0; r < LH; r++) {
+		if (!rdirty[r])
 			continue;
+		rdirty[r] = 0;
+		nrowd++;
+		c = rlo[r] * 4;
+		ncnt = rhi[r] - rlo[r] + 1;
+		ngrp += ncnt;
+		if (fusing && !rover[r]) {
+			wy = camy + r;
+			frsrc = &ring[((wy >> 3) & 63) * 64 + c];
+			frlut = &fwl[(wy & 7) * 32];
+			frdst = FBROW(PFTOP + r * 2) + c;
+			frow();
+		} else {
+			dbsrc = &pf[r * LW + c];
+			dbdst = FBROW(PFTOP + r * 2) + c;
+			dblit();
 		}
-		for (r = r0; r <= r1; r++)
-			rdirty[r] = 1;
-		kr0[k] = r0;
-		kr1[k] = r1;
-	}
-	return 0;
-}
-
-/* While fusing, rows with no sprite or text go straight from the tile
-   map to the chunk buffer and never touch the playfield. */
-int blitpf()
-{
-	register UW *o;
-	int k, r, wy;
-
-	runs();
-	for (k = 0; k < LH / CHROWS; k++) {
-		if (kr0[k] < 0)
-			continue;
-		o = cbw;
-		for (r = kr0[k]; r <= kr1[k]; r++) {
-			rdirty[r] = 0;
-			nrowd++;
-			if (fusing && !rover[r]) {
-				wy = camy + r;
-				frsrc = &ring[((wy >> 3) & 63) * 64];
-				frlut = &fwl[(wy & 7) * 32];
-				frdst = o;
-				frow();
-			} else {
-				dbsrc = &pf[r * LW];
-				dbdst = o;
-				dblit();
-			}
-			o += 128;
-		}
-		if (!nowrite)
-			fbwrite(FB_BASE + (long)(PFTOP + kr0[k] * 2) * PITCH,
-				(char *)cbw, (kr1[k] - kr0[k] + 1) * 2 * PITCH);
 	}
 	fullr = 0;
 	return 0;
@@ -623,7 +642,7 @@ char *s;
 			ch = 32;
 		g = &fontgfx[(ch - 32) * 8];
 		for (r = 0; r < 8; r++) {
-			w = expand(g[r] & 0xFF);
+			w = dbx[g[r] & 0xFF];
 			c[(2 * r) * PITCH + col * 2] = w >> 8;
 			c[(2 * r) * PITCH + col * 2 + 1] = w & 0xFF;
 			c[(2 * r + 1) * PITCH + col * 2] = w >> 8;
@@ -719,7 +738,7 @@ char *s;
 					if (sc == 1)
 						pf[yy * LW + bx + i] |= g[r];
 					else {
-						w = expand(g[r] & 0xFF);
+						w = dbx[g[r] & 0xFF];
 						pf[yy * LW + bx + i * 2] |= (w >> 8) & 0xFF;
 						pf[yy * LW + bx + i * 2 + 1] |= w & 0xFF;
 					}
@@ -749,7 +768,7 @@ char *s;
 	int n, bx, r, c;
 
 	if (markp) {
-		markov(y - 3, 8 * sc + 5);
+		markov(y - 3, 8 * sc + 5, 0, 63);
 		return 0;
 	}
 	n = strlen(s);
@@ -776,10 +795,13 @@ int id, x, y;
 	nw = sprw[id];
 	h = sprh[id];
 	if (markp) {
-		markov(y, h);
+		bx = TCOL(x);
+		markov(y, h, bx, bx + 2 * nw);
 		if (nsp < 96) {
 			spy[nsp] = y;
-			sph[nsp++] = h;
+			sph[nsp] = h;
+			spc0[nsp] = bx;
+			spc1[nsp++] = bx + 2 * nw;
 		}
 		return 0;
 	}
@@ -829,8 +851,10 @@ int drawtiles()
 		if (!rdirty[sy] || (fusing && !rover[sy]))
 			continue;
 		wy = camy + sy;
-		trsrc = &ring[((wy >> 3) & 63) * 64];
-		trdst = &pf[sy * LW];
+		i = rlo[sy] * 4;
+		ncnt = rhi[sy] - rlo[sy] + 1;
+		trsrc = &ring[((wy >> 3) & 63) * 64 + i];
+		trdst = &pf[sy * LW + i];
 		trlut = &tlut[(wy & 7) * 32];
 		trow();
 	}
@@ -2264,7 +2288,7 @@ int render()
 		markrows(0, LH);
 	else {
 		for (i = 0; i < nlsp; i++)
-			markrows(lspy[i], lsph[i]);
+			markspan(lspy[i], lsph[i], lspc0[i], lspc1[i]);
 		ph = ((frame >> 3) & 1) | ((frame >> 3) & 2);
 		if (ph != lastanim) {
 			r0 = camy >> 3;
@@ -2281,7 +2305,6 @@ int render()
 	else
 		npart++;
 	fusing = !nofuse;
-	runs();
 	drawtiles();
 	drawall();
 	banners();
@@ -2292,6 +2315,8 @@ int render()
 	for (i = 0; i < nsp; i++) {
 		lspy[i] = spy[i];
 		lsph[i] = sph[i];
+		lspc0[i] = spc0[i];
+		lspc1[i] = spc1[i];
 	}
 	nlsp = nsp;
 	return 0;
@@ -2441,13 +2466,14 @@ char *argv[];
 		pdone();
 		printf("firebreak demo frames=%d stage=%d score=%ld\n",
 			i - demo, stage + 1, score);
-		printf("frames full=%d partial=%d rows=%d\n", nfull, npart, nrowd);
+		printf("frames full=%d partial=%d rows=%d bytes=%ld\n", nfull, npart,
+			nrowd, (long)ngrp * 4);
 #ifndef HOST
 		/* code addresses, to name the profiler's PC buckets */
 		printf("at spr=%lx all=%lx til=%lx mrk=%lx\n", (long)drawspr,
 			(long)drawall, (long)drawtiles, (long)markrows);
-		printf("at blt=%lx run=%lx ent=%lx bul=%lx\n", (long)blitpf,
-			(long)runs, (long)upents, (long)upbul);
+		printf("at blt=%lx dbx=%lx ent=%lx bul=%lx\n", (long)blitpf,
+			(long)expand, (long)upents, (long)upbul);
 		printf("at aut=%lx ren=%lx ply=%lx spn=%lx\n", (long)autop,
 			(long)render, (long)play, (long)upspawn);
 		printf("at fir=%lx plr=%lx exp=%lx txt=%lx\n", (long)upfire,

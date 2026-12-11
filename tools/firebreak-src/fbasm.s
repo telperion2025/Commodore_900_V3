@@ -2,13 +2,17 @@
 / Called from C with no arguments; parameters are passed in globals.
 / Saves and restores r6-r13 like the code cc generates.
 / Each loop reads four source bytes with one ldl, looks each byte up
-/ with a based-indexed load (Coherent as writes it index(base): r1(rr6)), and stores four or eight bytes at a time.
+/ with a based-indexed load and stores four or eight bytes at a time.
+/ Coherent as writes based-indexed as index(base), e.g. r1(rr6): the
+/ other order assembles silently and faults (checked with a probe).
 / r1 is the lookup index: only rl1 is ever loaded, so rh1 stays 0.
 / Every buffer is word aligned (the C side declares them as UW arrays).
 
-/ dblit: pixel-double one 64-byte playfield row from dbsrc_ into two
-/ 128-byte chunk-buffer rows at dbdst_. dbhi_/dblo_ give the high and
-/ low byte of each doubled source byte.
+/ ncnt_ is the number of 4-byte groups to do (1-16 per row).
+/
+/ dblit: pixel-double ncnt_*4 playfield bytes from dbsrc_ into two
+/ screen rows at dbdst_ (the second 128 bytes below the first).
+/ dbhi_/dblo_ give the high and low byte of each doubled source byte.
 	.globl	dblit_
 dblit_:
 	sub	r15, $16
@@ -18,7 +22,7 @@ dblit_:
 	ldl	rr6, $dbhi_
 	ldl	rr12, $dblo_
 	clr	r1
-	ld	r0, $16
+	ld	r0, ncnt_
 L101:
 	ldl	rr2, (rr10)
 	inc	r11, $4
@@ -44,7 +48,7 @@ L101:
 	add	r15, $16
 	ret	un
 
-/ trow: one 64-byte playfield row from 64 tile ids at trsrc_, through
+/ trow: ncnt_*4 playfield bytes from the tile ids at trsrc_, through
 / the 32-entry byte table for this tile line at trlut_, into trdst_.
 	.globl	trow_
 trow_:
@@ -54,7 +58,7 @@ trow_:
 	ldl	rr8, trdst_
 	ldl	rr6, trlut_
 	clr	r1
-	ld	r0, $16
+	ld	r0, ncnt_
 L201:
 	ldl	rr2, (rr10)
 	inc	r11, $4
@@ -73,8 +77,8 @@ L201:
 	add	r15, $16
 	ret	un
 
-/ frow: a tile row with no sprites on it, straight from the 64 tile ids
-/ at frsrc_ to two doubled chunk-buffer rows at frdst_, through the
+/ frow: part of a tile row with no sprites on it, straight from the
+/ tile ids at frsrc_ to two doubled screen rows at frdst_, through the
 / 32-entry word table for this tile line at frlut_ (index = 2 * id).
 	.globl	frow_
 frow_:
@@ -84,7 +88,7 @@ frow_:
 	ldl	rr8, frdst_
 	ldl	rr6, frlut_
 	clr	r1
-	ld	r0, $16
+	ld	r0, ncnt_
 L301:
 	ldl	rr2, (rr10)
 	inc	r11, $4
