@@ -118,12 +118,13 @@ main()
 	exit(0);
 }}
 ''')
-    w(f'{d}/runprobe', RUNPROBE)
+    w(f'{d}/runsyn', RUNSYN)
+    w(f'{d}/runum', RUNUM)
 
-RUNPROBE = r'''# Umoria memory-fit probe, run by Coherent's sh in /work/um
-L=/work/um/probe.log
+RUNSYN = r'''# Umoria memory-fit probe, part 1: synthetic tests (Coherent sh)
+L=/work/um/syn.log
 cd /work/um
-echo "== ccx with no arguments" > $L
+echo "== ccx" > $L
 /bin/ccx < /dev/null >> $L 2>&1
 echo "== sizes" >> $L
 cc sizes.c >> $L 2>&1
@@ -133,21 +134,20 @@ do
 	echo "== $t" >> $L
 	rm l.out 2>/dev/null
 	cc $t.c >> $L 2>&1
-	echo "cc exit $?" >> $L
+	echo "cc $?" >> $L
 	if test -f l.out
 	then
 		size l.out >> $L 2>&1
 		./l.out >> $L 2>&1
-		echo "run exit $?" >> $L
+		echo "run $?" >> $L
 	fi
 done
-echo "== code modules" >> $L
+echo "== modules" >> $L
 for m in k1 k2 k3 k4 k5 k6
 do
 	cc -c $m.c >> $L 2>&1
 	size $m.o >> $L 2>&1
 done
-echo "== code sets" >> $L
 cc -c cm1.c cm2.c cm3.c cm4.c cm5.c cm6.c >> $L 2>&1
 for n in 1 2 3 4 5 6
 do
@@ -161,40 +161,44 @@ do
 	5) cc cm5.o k1.o k2.o k3.o k4.o k5.o >> $L 2>&1 ;;
 	6) cc cm6.o k1.o k2.o k3.o k4.o k5.o k6.o >> $L 2>&1 ;;
 	esac
-	echo "cc exit $?" >> $L
+	echo "cc $?" >> $L
 	if test -f l.out
 	then
 		size l.out >> $L 2>&1
 		./l.out >> $L 2>&1
-		echo "run exit $?" >> $L
+		echo "run $?" >> $L
 	fi
 done
-echo "== umoria" >> $L
+sync
+echo SYN DONE
+'''
+
+RUNUM = r'''# Umoria memory-fit probe, part 2: compile each Umoria file (Coherent sh)
+L=/work/um/um.log
+echo "== umoria" > $L
 for d in src1 src2
 do
 	cd /work/um/$d
 	for f in *.c
 	do
 		b=`basename $f .c`
-		echo "-- $b" >> $L
 		cc -c $f > /work/um/err.txt 2>&1
-		echo "cc exit $?" >> $L
-		sed -n 1,10p /work/um/err.txt >> $L
+		echo "-- $b cc $?" >> $L
+		sed -n 1,3p /work/um/err.txt >> $L
 		if test -f $b.o
 		then
 			size $b.o >> $L 2>&1
 		fi
+		sync
 	done
 done
-echo "== umoria link attempt" >> $L
+echo "== link" >> $L
 cd /work/um
 cc src1/*.o src2/*.o > err.txt 2>&1
-echo "cc exit $?" >> $L
-sed -n 1,40p err.txt >> $L
-cd /work/um
-echo "== end" >> $L
+echo "cc $?" >> $L
+sed -n 1,12p err.txt >> $L
 sync
-echo PROBE DONE
+echo UM DONE
 '''
 
 STUBS = {

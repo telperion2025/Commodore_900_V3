@@ -83,7 +83,7 @@ jobs:
         timeout-minutes: 30
         run: |
           set -o pipefail
-          ./bin/mkcoherent blank-fd.img --verify 2>&1 | grep -v '\[trace\]' | tee -a "$LOG"
+          ./bin/mkcoherent blank-fd.img --verify 2>&1 | grep -a -v '\[trace\]' | tee -a "$LOG"
       - name: Build and pack the probe floppies
         run: |
           set -o pipefail
@@ -98,12 +98,12 @@ jobs:
         run: |
           set -o pipefail
           ./bin/mkgames tools/umoria/probe.script umoria-hd.img --verbose 2>&1 \
-            | grep -v '\[trace\]' | tee -a "$LOG"
+            | grep -a -v '\[trace\]' | tee -a "$LOG"
       - name: Report the probe log
         if: always()
         run: |
           python3 tools/games_report.py umoria-hd.img --annotate --screens screens.txt \
-            '*/um/probe.log' 2>&1 | tee -a "$LOG"
+            '*/um/*.log' 2>&1 | tee -a "$LOG"
       - name: Prepare outputs
         if: always()
         run: |
