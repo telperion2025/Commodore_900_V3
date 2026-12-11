@@ -26,6 +26,8 @@ jobs:
           sudo apt-get install -y libsdl2-dev
           USE_SDL=1 ./build.sh release
           ldd bin/c900p | grep -q libSDL2
+          python3 tools/mkfont_lores.py
+          git diff --exit-code src/C900P.LoresFont.pas
           ./build.sh release
       # M0 gate: binary builds in release and debug. Suites are enforced
       # green (Python-oracle parity: same checks at the identical count).

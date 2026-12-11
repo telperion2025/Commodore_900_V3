@@ -1,14 +1,15 @@
 {$mode objfpc}{$H+}{$B+}
 unit C900P.Sdl;
 
-{ Minimal hand binding of libSDL2 for the hi-res monitor window in
+{ Minimal hand binding of libSDL2 for the monitor window in
   --interactive (built only with USE_SDL=1 / -dHAS_SDL).
 
-  The window shows the 1024x800 1 bpp framebuffer as monochrome.  Keys:
+  The window shows a 1 bpp framebuffer as monochrome: the hi-res card's
+  1024x800 bitmap, or the lo-res text screen rasterised by c900p.  Keys:
   printable characters arrive as SDL_TEXTINPUT (so Shift, capitals and
   symbols come from the host layout); Return, Backspace, Tab, Esc and
   Ctrl+letter arrive as SDL_KEYDOWN.  F1 cycles the floppy medium;
-  closing the window quits.
+  Ctrl-] or closing the window quits.
 
   SDL_Event is a 56-byte union (SDL2 SDL_events.h); it is read here from
   a 64-byte buffer at the documented offsets rather than declared as a
@@ -30,7 +31,10 @@ type
     FBuf: PByte;            { RGB24 staging buffer, W*H*3 }
     FKeys: string;          { host chars collected by Poll }
   public
-    constructor Create(AW, AH: Integer; const Title: string);
+    { AW x AH is the framebuffer (texture) size; the window is Scale
+      times that, scaled by the renderer. }
+    constructor Create(AW, AH: Integer; const Title: string;
+      Scale: Integer = 1);
     destructor Destroy; override;
     { Blit a 1 bpp framebuffer (MSB = leftmost pixel, PitchBytes per
       row) into the window. }
@@ -108,7 +112,8 @@ begin
   raise Exception.Create(What + ' failed: ' + string(SDL_GetError));
 end;
 
-constructor TSdlWindow.Create(AW, AH: Integer; const Title: string);
+constructor TSdlWindow.Create(AW, AH: Integer; const Title: string;
+  Scale: Integer);
 begin
   inherited Create;
   FW := AW;
@@ -121,7 +126,7 @@ begin
   if SDL_Init(SDL_INIT_VIDEO) <> 0 then
     SdlFail('SDL_Init');
   FWin := SDL_CreateWindow(PAnsiChar(AnsiString(Title)),
-    SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, FW, FH,
+    SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, FW * Scale, FH * Scale,
     SDL_WINDOW_SHOWN);
   if FWin = nil then
     SdlFail('SDL_CreateWindow');
@@ -225,6 +230,8 @@ begin
             FKeys := FKeys + #9
           else if Sym = SDLK_ESCAPE then
             FKeys := FKeys + #27
+          else if ((Md and KMOD_CTRL) <> 0) and (Sym = Ord(']')) then
+            DoQuit := True   { Ctrl-], the terminal's quit key, here too }
           else if (Md and KMOD_CTRL) <> 0 then
           begin
             { Ctrl+letter makes no TEXTINPUT; send the control code }
