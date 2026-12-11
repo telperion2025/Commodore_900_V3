@@ -346,10 +346,7 @@ begin
     if Ready then
     begin
       { bit 2: 0 = make (accept), 1 = break [C: kernel ISR] }
-      if LatchedBreak then
-        Result := AUX_BREAK
-      else
-        Result := AUX_ACCEPT;
+      Result := AUX_ACCEPT;  { NEGATIVE CONTROL: old model, no break flag }
     end
     else
       Result := Regs[Reg];
