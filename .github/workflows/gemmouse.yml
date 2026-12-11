@@ -4,7 +4,8 @@ name: gemmouse
 # Systems 5-byte protocol) on a C900 serial port, read the old-fashioned
 # way by a Coherent user process.
 # 1. tools/mkcoherent.pas builds a blank Coherent filesystem image,
-# 2. tools/inject_wump.py injects gemmouse.c into it offline,
+# 2. tools/inject_wump.py injects gemmouse.c (from Commodore_900_software,
+#    ports/gem900/coherent) into it offline,
 # 3. tools/mkgemmouse.pas runs the real Coherent `build` (hi-res dev
 #    system), compiles gemmouse.c with Coherent's OWN cc, runs it on
 #    /dev/tty52 and drives the emulated serial mouse; the gate is the
@@ -18,7 +19,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, 'gem/**']
-    paths: ['tools/mkgemmouse.pas', 'tools/gemmouse-src/**', 'src/C900P.Mouse.pas',
+    paths: ['tools/mkgemmouse.pas', 'src/C900P.Mouse.pas',
             '.github/workflows/gemmouse.yml']
 
 permissions:
@@ -26,6 +27,9 @@ permissions:
 
 env:
   LOG: ci-run.log
+  # the Coherent-side source lives in Commodore_900_software (ports/gem900);
+  # move this to main once that repo's gem/serial-mouse branch merges
+  SW_REF: gem/serial-mouse
   VOL3: assets/Coherent.0.7.3.Vol3.bin
   VOL3_MD5: 27f66963b11a255d6e75d8947a71fc10   # pinned from run 48598722314
 
@@ -35,6 +39,12 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+      - name: Check out the Coherent-side sources (Commodore_900_software)
+        uses: actions/checkout@v4
+        with:
+          repository: telperion2025/Commodore_900_software
+          ref: ${{ env.SW_REF }}
+          path: sw
       - name: Install FPC >= 3.2.2
         run: |
           set -o pipefail
@@ -70,7 +80,7 @@ jobs:
         run: |
           set -o pipefail
           python3 tools/inject_wump.py coherent-fd.img gemmouse-src.img \
-            tools/gemmouse-src/gemmouse.c 2>&1 | tee -a "$LOG"
+            sw/ports/gem900/coherent/gemmouse.c 2>&1 | tee -a "$LOG"
       - name: Real build, compile gemmouse.c, drive the serial mouse
         timeout-minutes: 90
         run: |

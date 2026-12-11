@@ -27,7 +27,7 @@ uses
   C900P.Cio, C900P.Scc, C900P.Hdc, C900P.Video.Hires, C900P.Mouse;
 
 const
-  WUMP_HOST_SRC = 'tools/gemmouse-src/gemmouse.c';
+  WUMP_HOST_SRC = 'sw/ports/gem900/coherent/gemmouse.c'; { Commodore_900_software checkout }
   KERNEL_PARK_PC = $300FC2;      { kernel idle HALT (logical) [C] }
   PARK_STABLE    = 300000;       { pc samples unchanged -> parked [C] }
   MIN_BOOT_STEPS = 3000000;      { ignore parks before this [C] }
