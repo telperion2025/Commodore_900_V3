@@ -1045,16 +1045,17 @@ begin
     Die('Coherent does not read back the whole firebreak.c (see wc above)');
   { syntax probes: how cc writes an indexed load, and what as makes of
     the addressing modes fbasm.s uses (od words, decoded by hand) }
-  S.TypeLine('cc -S probe.c');
-  S.WaitFor('# ', 'cc -S probe.c', CC_TIMEOUT);
-  S.TypeLine('cat probe.s');
-  S.WaitFor('# ', 'cat probe.s', 200000000);
-  DumpScreen(S, 'C-probe-s');
   S.TypeLine('cc -c probe2.s');
   S.WaitFor('# ', 'cc -c probe2.s', CC_TIMEOUT);
   S.TypeLine('od -x probe2.o');
   S.WaitFor('# ', 'od probe2.o', 200000000);
-  DumpScreen(S, 'C-probe-od');
+  S.TypeLine('cc -i -o probe3 probe3.c probe2.o');
+  S.WaitFor('# ', 'cc probe3', CC_TIMEOUT);
+  S.TypeLine('./probe3 1');
+  S.WaitFor('# ', 'probe3 1', 200000000);
+  S.TypeLine('./probe3 2');
+  S.WaitFor('# ', 'probe3 2', 200000000);
+  DumpScreen(S, 'C-probe');
   Mark := S.Cpu.StepCount;
   S.TypeLine('cc -i -O firebreak.c fbasm.s');
   S.WaitFor('# ', 'the Coherent cc compile of firebreak.c', CC_TIMEOUT);

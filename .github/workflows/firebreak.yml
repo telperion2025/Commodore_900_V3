@@ -88,7 +88,7 @@ jobs:
           set -o pipefail
           python3 tools/inject_wump.py coherent-fd.img firebreak-src.img \
             tools/firebreak-src/firebreak.c tools/firebreak-src/art.h tools/firebreak-src/fbasm.s \
-            tools/firebreak-src/probe.c tools/firebreak-src/probe2.s 2>&1 | tee -a "$LOG"
+            tools/firebreak-src/probe2.s tools/firebreak-src/probe3.c 2>&1 | tee -a "$LOG"
       - name: Real build, compile with Coherent cc, benchmark and play
         timeout-minutes: 90
         run: |

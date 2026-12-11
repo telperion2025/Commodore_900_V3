@@ -2,7 +2,7 @@
 / Called from C with no arguments; parameters are passed in globals.
 / Saves and restores r6-r13 like the code cc generates.
 / Each loop reads four source bytes with one ldl, looks each byte up
-/ with a based-indexed load, and stores four or eight bytes at a time.
+/ with a based-indexed load (Coherent as writes it index(base): r1(rr6)), and stores four or eight bytes at a time.
 / r1 is the lookup index: only rl1 is ever loaded, so rh1 stays 0.
 / Every buffer is word aligned (the C side declares them as UW arrays).
 
@@ -23,19 +23,19 @@ L101:
 	ldl	rr2, (rr10)
 	inc	r11, $4
 	ldb	rl1, rh2
-	ldb	rh4, rr6(r1)
-	ldb	rl4, rr12(r1)
+	ldb	rh4, r1(rr6)
+	ldb	rl4, r1(rr12)
 	ldb	rl1, rl2
-	ldb	rh5, rr6(r1)
-	ldb	rl5, rr12(r1)
+	ldb	rh5, r1(rr6)
+	ldb	rl5, r1(rr12)
 	ldl	(rr8), rr4
 	ldl	rr8(128), rr4
 	ldb	rl1, rh3
-	ldb	rh4, rr6(r1)
-	ldb	rl4, rr12(r1)
+	ldb	rh4, r1(rr6)
+	ldb	rl4, r1(rr12)
 	ldb	rl1, rl3
-	ldb	rh5, rr6(r1)
-	ldb	rl5, rr12(r1)
+	ldb	rh5, r1(rr6)
+	ldb	rl5, r1(rr12)
 	ldl	rr8(4), rr4
 	ldl	rr8(132), rr4
 	inc	r9, $8
@@ -59,13 +59,13 @@ L201:
 	ldl	rr2, (rr10)
 	inc	r11, $4
 	ldb	rl1, rh2
-	ldb	rh4, rr6(r1)
+	ldb	rh4, r1(rr6)
 	ldb	rl1, rl2
-	ldb	rl4, rr6(r1)
+	ldb	rl4, r1(rr6)
 	ldb	rl1, rh3
-	ldb	rh5, rr6(r1)
+	ldb	rh5, r1(rr6)
 	ldb	rl1, rl3
-	ldb	rl5, rr6(r1)
+	ldb	rl5, r1(rr6)
 	ldl	(rr8), rr4
 	inc	r9, $4
 	djnz	r0, L201
@@ -90,18 +90,18 @@ L301:
 	inc	r11, $4
 	ldb	rl1, rh2
 	add	r1, r1
-	ld	r4, rr6(r1)
+	ld	r4, r1(rr6)
 	ldb	rl1, rl2
 	add	r1, r1
-	ld	r5, rr6(r1)
+	ld	r5, r1(rr6)
 	ldl	(rr8), rr4
 	ldl	rr8(128), rr4
 	ldb	rl1, rh3
 	add	r1, r1
-	ld	r4, rr6(r1)
+	ld	r4, r1(rr6)
 	ldb	rl1, rl3
 	add	r1, r1
-	ld	r5, rr6(r1)
+	ld	r5, r1(rr6)
 	ldl	rr8(4), rr4
 	ldl	rr8(132), rr4
 	inc	r9, $8
