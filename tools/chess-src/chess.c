@@ -2573,7 +2573,17 @@ char *argv[];
 	int d, pos;
 	long n;
 
+	if (argc > 1 && argv[1][0] == '-' && argv[1][1] == 'v') {
+		write(1, "chess alive\n", 12);
+		exit(0);
+	}
 	init_tables();
+	if (argc > 1 && argv[1][0] == '-' && argv[1][1] == 'w') {
+		write(1, "tables ok\n", 10);
+		init_pst();
+		write(1, "pst ok\n", 7);
+		exit(0);
+	}
 	init_pst();
 	quiet = 1;
 	if (argc > 1 && argv[1][0] == '-') {
@@ -2585,6 +2595,7 @@ char *argv[];
 			first[0] = 0;
 			n = perft(d, 0);
 			printf("perft %d %d = %ld\n", pos, d, n);
+			fflush(stdout);
 			exit(0);
 		case 't':
 			exit(selftest() ? 1 : 0);

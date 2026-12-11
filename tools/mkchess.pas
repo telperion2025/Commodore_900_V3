@@ -728,6 +728,20 @@ begin
   Result := Trim(Copy(T, P, E - P));
 end;
 
+{ run one command; it must print Needle and give the prompt back }
+procedure Probe(S: TSession; const Cmd, Needle: string);
+begin
+  S.TypeLine(Cmd);
+  if WaitScreenSoft(S, Needle, 400000000) then
+    WriteLn('  PROBE ok: ', Cmd, ' -> ', ScreenLine(S, Needle))
+  else
+  begin
+    DumpScreen(S, 'PROBE-' + Cmd);
+    Die('probe failed: ' + Cmd + ' never printed "' + Needle + '"');
+  end;
+  S.WaitFor('# ', Cmd + ' exit', 400000000);
+end;
+
 var
   SrcPath, RomLo, RomHi, Vol1, Vol2, Vol3, Expect, Got: string;
   S: TSession;
@@ -810,8 +824,12 @@ begin
   DumpScreen(S, 'C-size');
 
   WriteLn('[4] engine gates inside Coherent');
-  S.TypeLine('clear');
-  S.WaitFor('# ', 'clear', 200000000);
+  Probe(S, 'chess -v', 'chess alive');
+  Probe(S, 'chess -w', 'pst ok');
+  Probe(S, 'chess -p 1 1', 'perft 1 1 = 20');
+  Probe(S, 'chess -p 2 1', 'perft 1 2 = 400');
+  Probe(S, 'chess -p 2 2', 'perft 2 2 = 2039');
+  Probe(S, 'chess -b 1 1', ' secs ');
   S.TypeLine('chess -t');
   if WaitScreenSoft(S, 'selftest ok', 3000000000) then
     WriteLn('  PASS: chess -t (selftest ok)')
@@ -832,8 +850,6 @@ begin
     Inc(Fails);
   end;
   S.WaitFor('# ', 'chess -p exit', 200000000);
-  S.TypeLine('clear');
-  S.WaitFor('# ', 'clear', 200000000);
   S.TypeLine('chess -b 1 20');
   if WaitScreenSoft(S, ' secs ', 3000000000) then
   begin
@@ -888,8 +904,6 @@ begin
   S.WaitFor('# ', 'chess exit', 200000000);
 
   WriteLn('[6] speed on the C900 (20 emulated seconds of search)');
-  S.TypeLine('clear');
-  S.WaitFor('# ', 'clear', 200000000);
   S.TypeLine('chess -s 20');
   if WaitScreenSoft(S, ' secs ', 2000000000) then
     WriteLn('  C900 speed: ', ScreenLine(S, 'bestmove'))
