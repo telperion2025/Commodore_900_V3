@@ -1063,16 +1063,21 @@ begin
   WriteLn('SUMMARY steps/frame: render=', Ren, ' blit=', Bli,
     ' (dither=', Dit, ' write=', Wri, ') render+blit=', Both);
 
-  WriteLn('[5] play: walk into the intake room and turn');
+  WriteLn('[5] play: look through the booth window, climb the stairs');
   S.TypeLine('coldrelay');
   S.Run(40000000);
   DumpPbm(S, 'coldrelay-play-0.pbm');
   LogView(S, 'play-start');
-  Keys := 'wwwwddddwwww';
+  Keys := 'aaaaaaaa';
   for I := 1 to Length(Keys) do
     PressKey(S, Keys[I], 6000000);
   DumpPbm(S, 'coldrelay-play-1.pbm');
-  LogView(S, 'play-moved');
+  LogView(S, 'play-window');
+  Keys := 'ddddddddwwwwddddddddwwwwwwwwwwww';
+  for I := 1 to Length(Keys) do
+    PressKey(S, Keys[I], 6000000);
+  DumpPbm(S, 'coldrelay-play-2.pbm');
+  LogView(S, 'play-hall');
   PressKey(S, 'q', 2000000);
   WaitScreenBudget(S, 'coldrelay: x=', 'the coldrelay exit report',
     100000000);
