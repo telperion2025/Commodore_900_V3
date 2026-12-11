@@ -92,7 +92,7 @@ jobs:
       - name: The compiler's assembly for the hot loops
         if: always()
         run: |
-          for f in crplat.s crrend.s; do
+          for f in nm.txt crplat.s crrend.s; do
             echo "=== $f"
             python3 -c "import sys; sys.path.insert(0, 'tools'); from coherentfs import CoherentFs; fs = CoherentFs(bytearray(open('src-after.img','rb').read())); d = dict(fs.listdir(2)); print(fs.read_file(d[sys.argv[1]]).decode('latin1') if sys.argv[1] in d else 'missing')" "$f" || true
           done

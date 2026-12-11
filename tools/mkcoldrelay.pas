@@ -57,6 +57,9 @@ type
     Steps: Int64;       { every TapStep, for the benchmark clock }
     Marks: array of Int64;     { step of each user-mode close trap }
     MarkFd: array of LongInt;  { r7 at that trap (first argument?) }
+    Profiling: Boolean;        { sample the user-mode pc every step }
+    Hist: array of LongWord;   { 64K buckets by pc offset }
+    KernelSteps: Int64;        { steps in system mode while profiling }
     constructor Create(const ARomLo, ARomHi, AHdPath, AFloppyPath: string;
       AVerbose: Boolean);
     procedure TapStep;
@@ -251,6 +254,13 @@ begin
     MarkFd[High(MarkFd)] := Cpu.Rw(7);
   end;
   Inc(Steps);
+  if Profiling then
+  begin
+    if Cpu.SysMode then
+      Inc(KernelSteps)
+    else
+      Inc(Hist[Cpu.Pc and $FFFF]);
+  end;
   Board.Step;
 end;
 
@@ -858,6 +868,44 @@ begin
   WriteLn('VIEW-END ', Tag, ' ', N);
 end;
 
+{ the profile of the last benchmark: top pc offsets, and the code
+  segment they fall in (match against nm.txt) }
+procedure DumpProfile(S: TSession; const Tag: string);
+var
+  I, J, Best: LongInt;
+  Total: Int64;
+  Used: array of Boolean;
+begin
+  Total := 0;
+  for I := 0 to High(S.Hist) do
+    Inc(Total, S.Hist[I]);
+  WriteLn('PROFILE ', Tag, ' user=', Total, ' kernel=', S.KernelSteps);
+  SetLength(Used, Length(S.Hist));
+  for J := 1 to 120 do
+  begin
+    Best := -1;
+    for I := 0 to High(S.Hist) do
+      if (not Used[I]) and (S.Hist[I] > 0) then
+        if (Best < 0) or (S.Hist[I] > S.Hist[Best]) then
+          Best := I;
+    if Best < 0 then
+      Break;
+    Used[Best] := True;
+    WriteLn('PC ', IntToHex(Best, 4), ' ', S.Hist[Best]);
+  end;
+end;
+
+procedure StartProfile(S: TSession);
+var
+  I: LongInt;
+begin
+  SetLength(S.Hist, 65536);
+  for I := 0 to High(S.Hist) do
+    S.Hist[I] := 0;
+  S.KernelSteps := 0;
+  S.Profiling := True;
+end;
+
 var
   SrcPath, RomLo, RomHi, Vol1, Vol2, Vol3, Files: string;
   S: TSession;
@@ -945,13 +993,18 @@ begin
   RunQuiet(S, 400000000, 'C-asm1');
   TypeAny(S, 'cc -S crrend.c');
   RunQuiet(S, 400000000, 'C-asm2');
+  TypeAny(S, 'nm /bin/coldrelay > nm.txt');
+  RunQuiet(S, 100000000, 'C-nm');
   S.TypeLine('sync');
   S.WaitFor('# ', 'sync', 200000000);
   DumpScreen(S, 'C-asm');
   FlushFloppy(S, 'src-after.img');
 
   WriteLn('[4] benchmarks, ', Frames, ' frames each');
+  StartProfile(S);
   Ren := Bench(S, 'r', 'render', Frames);
+  S.Profiling := False;
+  DumpProfile(S, 'render');
   Bli := Bench(S, 'w', 'blit', Frames);
   Dit := Bench(S, 'd', 'dither', Frames);
   Wri := Bench(S, 'k', 'write', Frames);
