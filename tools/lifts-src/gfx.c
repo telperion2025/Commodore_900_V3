@@ -186,8 +186,11 @@ void
 g_spr(x, y, img, flags)
 int x, y, img, flags;
 {
-	int h, ya, yb, r, bx, sh, ja, n, j, c, k, pc, pk, km;
-	char *d, *m, *p, *dd, *mm, *pp, *sr, *sl;
+	register char *pp, *dd, *mm;
+	register int j, c, k, pc, pk, km;
+	register char *sr, *sl;
+	int h, ya, yb, r, bx, sh, ja, n;
+	char *d, *m, *p;
 
 	h = img < 8 ? 48 : 32;
 	ya = y < gby0 ? gby0 : y;
@@ -308,9 +311,11 @@ int v, w;
 void
 g_tiles()
 {
-	int y, ya, yb, py, bx, e, t;
-	char *p, *row;
-	unsigned w0, w1;
+	register char *p;
+	register int bx, e;
+	register unsigned w0, w1;
+	int y, ya, yb, py, t;
+	char *row;
 	unsigned *tp, *tp0;
 
 	ya = gby0 < PY0 ? PY0 : gby0;
@@ -366,8 +371,9 @@ void
 g_paint(bx0, bx1, y0, y1)
 int bx0, bx1, y0, y1;
 {
-	int y, n, i, r, w;
-	char *p;
+	register char *p, *q;
+	register int w;
+	int y, n, r;
 	long off;
 
 	if (bx0 < 0)
@@ -388,7 +394,7 @@ int bx0, bx1, y0, y1;
 		gby1 = y + BANDH > y1 ? y1 : y + BANDH;
 		n = (gby1 - gby0) * PITCH;
 		off = (long)gby0 * PITCH;
-		if (gbw < PITCH)
+		if (gbw < PITCH && !pl_row(0))
 			pl_get(off, gband, n);
 		for (r = 0; r < gby1 - gby0; r++) {
 			/* a room's tiles cover the play area whole */
@@ -399,7 +405,17 @@ int bx0, bx1, y0, y1;
 				*p++ = 0;
 		}
 		scene();
-		pl_put(off, gband, n);
+		if (!pl_row(0)) {
+			pl_put(off, gband, n);
+			continue;
+		}
+		/* straight into the mapped screen, dirty columns only */
+		for (r = gby0; r < gby1; r++) {
+			p = gband + (r - gby0) * PITCH + bx0;
+			q = pl_row(r) + bx0;
+			for (w = gbw; w > 0; w--)
+				*q++ = *p++;
+		}
 	}
 }
 

@@ -87,6 +87,7 @@ int	pl_init();
 void	pl_done();
 void	pl_put();
 void	pl_get();
+char	*pl_row();
 extern int pl_fps;
 int	pl_key();
 long	pl_time();

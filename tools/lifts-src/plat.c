@@ -60,6 +60,17 @@ pl_done()
 		    hputs / (hframe ? hframe : 1), hgets / (hframe ? hframe : 1));
 }
 
+/* the host screen is always mapped */
+char *
+pl_row(y)
+int y;
+{
+	if (y < 0 || y >= SCRH)
+		abort();
+	hputs++;
+	return (char *)hfb + y * PITCH;
+}
+
 void
 pl_put(off, buf, n)
 long off;
@@ -163,6 +174,23 @@ static int kidpid = -1;
 static long keyseen;
 static struct sgttyb oldtty;
 static char kname[] = "/tmp/lrkXXXXXX";
+static int direct = 1;
+
+/*
+ * Coherent maps the hi-res bitmap into every process as segments 0x3A
+ * (rows 0-511) and 0x3B (rows 512-799), so rows are written in place.
+ * 'lifts -m' goes through /dev/mem instead (pl_row then answers 0).
+ */
+char *
+pl_row(y)
+int y;
+{
+	if (!direct)
+		return (char *)0;
+	if (y < 512)
+		return (char *)0x3A000000L + ((unsigned)y << 7);
+	return (char *)0x3B000000L + ((unsigned)(y - 512) << 7);
+}
 
 int
 pl_init(argc, argv)
@@ -170,9 +198,14 @@ int argc;
 char **argv;
 {
 	struct sgttyb t;
-	int w;
-	char c;
+	int w, i;
+	char c, *a;
 
+	for (i = 1; i < argc; i++)
+		if (argv[i][0] == '-')
+			for (a = argv[i] + 1; *a; a++)
+				if (*a == 'm')
+					direct = 0;
 	memfd = open("/dev/mem", 2);
 	if (memfd < 0) {
 		printf("lifts: cannot open /dev/mem (run as root)\n");

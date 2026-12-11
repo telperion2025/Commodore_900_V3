@@ -44,7 +44,8 @@ cabin, and restore the master circuit before the eight-hour shift ends.
 | T | back to the shaft |
 
 Q asks to end the shift. `lifts -d` adds a debug line (frame, last
-key, frames a second) at the top of the screen.
+key, frames a second) at the top of the screen. `lifts -m` draws
+through `/dev/mem` instead of the mapped screen segments.
 
 ## Playing it on the emulator
 
@@ -69,9 +70,11 @@ does the game.
   `world.c`. Both outputs are committed, so Coherent only needs the C.
 - `mk` is the Coherent build script: `cc -c -O` per file, then
   `cc -i` (separate code and data, 64 KB each).
-- `gfx.c` repaints dirty rectangles in whole-scanline bands through
-  `/dev/mem` (the 1024x800 bitmap at 0x3E0000 does not fit a 64 KB data
-  segment). `plat.c` holds the Coherent and host back ends: raw
+- `gfx.c` repaints dirty rectangles in bands: the scene is drawn into
+  a small buffer, clipped to the rectangle, and the dirty bytes are
+  copied straight into the screen, which Coherent maps into every
+  process as segments 0x3A (rows 0-511) and 0x3B (rows 512-799).
+  `lifts -m` falls back to `/dev/mem` (physical 0x3E0000). `plat.c` holds the Coherent and host back ends: raw
   keyboard through a reader child and an unlinked file, and frame
   pacing from `time()`.
 
