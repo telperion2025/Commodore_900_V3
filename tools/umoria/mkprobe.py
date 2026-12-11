@@ -1,0 +1,256 @@
+#!/usr/bin/env python3
+"""Build the Umoria memory-fit probe trees for the C900 (Coherent 0.7.3).
+
+usage: mkprobe.py UMORIA_SOURCE_DIR OUTDIR
+
+Writes two host trees, each small enough for one Coherent floppy:
+  OUTDIR/umsyn  synthetic tests: type sizes, big data (bss, one >64 KB
+                object, initialised tables), malloc ceiling, and six
+                ~20 KB code modules linked in growing sets, plus the
+                runprobe shell script that drives the whole probe.
+  OUTDIR/umsrc  Umoria 5.6 sources with comments stripped (gcc
+                -fpreprocessed, directives kept) and stub headers for
+                what Coherent lacks (string.h, stdlib.h, curses.h, ...).
+
+Everything is K&R C: Coherent's cc has no prototypes.
+"""
+import os, random, shutil, subprocess, sys
+
+def w(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'w', newline='\n') as f:
+        f.write(text)
+
+def synthetic(d):
+    w(f'{d}/sizes.c', r'''#include <stdio.h>
+int g;
+int fn() { return 1; }
+main()
+{
+	int l;
+	printf("int %d long %d short %d ptr %d fptr %d\n", sizeof(int),
+		sizeof(long), sizeof(short), sizeof(char *), sizeof(int (*)()));
+	printf("global %lx stack %lx func %lx\n", (long)&g, (long)&l, (long)fn);
+	exit(0);
+}
+''')
+    w(f'{d}/dbss.c', r'''#include <stdio.h>
+char a1[30000], a2[30000], a3[30000];
+main()
+{
+	a1[29999] = 1; a2[29999] = 2; a3[29999] = 3;
+	printf("dbss ok sum %d a1 %lx a3 %lx\n", a1[29999] + a2[29999] + a3[29999],
+		(long)a1, (long)a3);
+	exit(0);
+}
+''')
+    w(f'{d}/dhuge.c', r'''#include <stdio.h>
+char h[70000];
+main()
+{
+	h[69999] = 7;
+	printf("dhuge ok %d h %lx end %lx\n", h[69999], (long)h, (long)&h[69999]);
+	exit(0);
+}
+''')
+    def table(name, n, seed):
+        r = random.Random(seed)
+        vals = [str(r.randrange(1, 99999)) for _ in range(n)]
+        rows = [', '.join(vals[i:i+12]) for i in range(0, n, 12)]
+        return f'long {name}[{n}] = {{\n' + ',\n'.join(rows) + '\n};\n', vals
+    t, v = table('t1', 6000, 1)
+    w(f'{d}/di1.c', '#include <stdio.h>\n' + t + r'''main()
+{
+	printf("di1 ok %ld want ''' + v[-1] + r'''\n", t1[5999]);
+	exit(0);
+}
+''')
+    t1, v1 = table('u1', 10000, 2)
+    t2, v2 = table('u2', 10000, 3)
+    w(f'{d}/di2.c', '#include <stdio.h>\n' + t1 + t2 + r'''main()
+{
+	printf("di2 ok %ld %ld want ''' + v1[-1] + ' ' + v2[-1] + r'''\n",
+		u1[9999], u2[9999]);
+	exit(0);
+}
+''')
+    w(f'{d}/mtest.c', r'''#include <stdio.h>
+char *malloc();
+main()
+{
+	long t;
+	char *p, *first, *last;
+	int n;
+	t = 0; n = 0; first = last = 0;
+	while (n < 600 && (p = malloc(1024)) != NULL) {
+		if (first == 0) first = p;
+		last = p; p[1023] = 1; t += 1024; n++;
+	}
+	printf("malloc total %ld first %lx last %lx\n", t, (long)first, (long)last);
+	exit(0);
+}
+''')
+    # code modules: 30 functions x 50 statements each
+    mods = ['k1', 'k2', 'k3', 'k4', 'k5', 'k6']
+    for m in mods:
+        r = random.Random(m)
+        out = ['extern int g[];\n']
+        for fi in range(30):
+            out.append(f'int {m}f{fi}(a) int a;\n{{\n')
+            for _ in range(50):
+                i, j, k = r.randrange(64), r.randrange(64), r.randrange(64)
+                out.append(f'\tg[{i}] = g[{j}] * a + g[{k}] - {r.randrange(1, 999)};\n')
+            out.append('\treturn g[a & 63];\n}\n')
+        out.append(f'int {m}all(a) int a;\n{{\n\tint s;\n\ts = 0;\n')
+        for fi in range(30):
+            out.append(f'\ts += {m}f{fi}(a);\n')
+        out.append('\treturn s;\n}\n')
+        w(f'{d}/{m}.c', ''.join(out))
+    for n in range(1, 7):
+        used = mods[:n]
+        decl = ''.join(f'int {m}all();\n' for m in used)
+        calls = ''.join(f'\ts += {m}all(3);\n' for m in used)
+        w(f'{d}/cm{n}.c', '#include <stdio.h>\nint g[64];\n' + decl + r'''main()
+{
+	int s;
+	s = 0;
+''' + calls + f'''	printf("code set {n} ran %d\\n", s);
+	exit(0);
+}}
+''')
+    w(f'{d}/runprobe', RUNPROBE)
+
+RUNPROBE = r'''# Umoria memory-fit probe, run by Coherent's sh in /work/um
+L=/work/um/probe.log
+cd /work/um
+echo "== ccx with no arguments" > $L
+/bin/ccx < /dev/null >> $L 2>&1
+echo "== sizes" >> $L
+cc sizes.c >> $L 2>&1
+./l.out >> $L 2>&1
+for t in dbss dhuge di1 di2 mtest
+do
+	echo "== $t" >> $L
+	rm l.out 2>/dev/null
+	cc $t.c >> $L 2>&1
+	echo "cc exit $?" >> $L
+	if test -f l.out
+	then
+		size l.out >> $L 2>&1
+		./l.out >> $L 2>&1
+		echo "run exit $?" >> $L
+	fi
+done
+echo "== code modules" >> $L
+for m in k1 k2 k3 k4 k5 k6
+do
+	cc -c $m.c >> $L 2>&1
+	size $m.o >> $L 2>&1
+done
+echo "== code sets" >> $L
+cc -c cm1.c cm2.c cm3.c cm4.c cm5.c cm6.c >> $L 2>&1
+for n in 1 2 3 4 5 6
+do
+	echo "-- set $n" >> $L
+	rm l.out 2>/dev/null
+	case $n in
+	1) cc cm1.o k1.o >> $L 2>&1 ;;
+	2) cc cm2.o k1.o k2.o >> $L 2>&1 ;;
+	3) cc cm3.o k1.o k2.o k3.o >> $L 2>&1 ;;
+	4) cc cm4.o k1.o k2.o k3.o k4.o >> $L 2>&1 ;;
+	5) cc cm5.o k1.o k2.o k3.o k4.o k5.o >> $L 2>&1 ;;
+	6) cc cm6.o k1.o k2.o k3.o k4.o k5.o k6.o >> $L 2>&1 ;;
+	esac
+	echo "cc exit $?" >> $L
+	if test -f l.out
+	then
+		size l.out >> $L 2>&1
+		./l.out >> $L 2>&1
+		echo "run exit $?" >> $L
+	fi
+done
+echo "== umoria" >> $L
+cd /work/um/src
+for f in *.c
+do
+	b=`basename $f .c`
+	echo "-- $b" >> $L
+	cc -c -I../inc $f > ../err.txt 2>&1
+	echo "cc exit $?" >> $L
+	sed -n 1,10p ../err.txt >> $L
+	if test -f $b.o
+	then
+		size $b.o >> $L 2>&1
+	fi
+done
+echo "== umoria link attempt" >> $L
+cc *.o > ../err.txt 2>&1
+echo "cc exit $?" >> $L
+sed -n 1,40p ../err.txt >> $L
+cd /work/um
+echo "== end" >> $L
+sync
+echo PROBE DONE
+'''
+
+STUBS = {
+    'string.h': 'char *strcpy(), *strncpy(), *strcat(), *strncat(), *strchr(), *strrchr();\n'
+                'char *index(), *rindex();\nint strcmp(), strncmp(), strlen();\n',
+    'strings.h': '#include <string.h>\n',
+    'memory.h': 'char *memcpy(), *memset();\n',
+    'stdlib.h': 'char *malloc(), *calloc(), *realloc(), *getenv();\nlong atol();\nint atoi(), abs();\n',
+    'unistd.h': '',
+    'fcntl.h': '#define O_RDONLY 0\n#define O_WRONLY 1\n#define O_RDWR 2\n',
+    'sys/file.h': '#define O_RDONLY 0\n#define O_WRONLY 1\n#define O_RDWR 2\n',
+    'sys/param.h': '#define MAXPATHLEN 128\n',
+    'sys/ioctl.h': '#include <sgtty.h>\n',
+    'sys/wait.h': '',
+    'termio.h': '#include <sgtty.h>\n',
+    'curses.h': '''#ifndef CURSES_STUB
+#define CURSES_STUB
+#include <stdio.h>
+typedef struct _win { int _cury, _curx, _maxy, _maxx; } WINDOW;
+extern WINDOW *stdscr, *curscr, *newwin();
+extern int LINES, COLS;
+#define ERR (-1)
+#define OK 0
+#ifndef TRUE
+#define TRUE 1
+#define FALSE 0
+#endif
+#define bool char
+#define getyx(w, y, x) ((y) = (w)->_cury, (x) = (w)->_curx)
+#endif
+''',
+}
+
+def sources(src, d):
+    for name in sorted(os.listdir(src)):
+        if not name.endswith(('.c', '.h')):
+            continue
+        out = subprocess.run(['gcc', '-fpreprocessed', '-dD', '-E', '-P',
+                              os.path.join(src, name)],
+                             capture_output=True, text=True, check=True).stdout
+        if name == 'config.h':
+            # Coherent is neither Debian nor BSD-with-everything
+            out = out.replace('#define DEBIAN_LINUX', '/* not DEBIAN_LINUX */')
+        w(f'{d}/src/{name}', out)
+    for name, text in STUBS.items():
+        w(f'{d}/inc/{name}', text)
+
+def main():
+    if len(sys.argv) != 3:
+        raise SystemExit(__doc__)
+    src, out = sys.argv[1], sys.argv[2]
+    for sub in ('umsyn', 'umsrc'):
+        shutil.rmtree(os.path.join(out, sub), ignore_errors=True)
+    synthetic(os.path.join(out, 'umsyn'))
+    sources(src, os.path.join(out, 'umsrc'))
+    for sub in ('umsyn', 'umsrc'):
+        tot = 0
+        for root, _, files in os.walk(os.path.join(out, sub)):
+            tot += sum(os.path.getsize(os.path.join(root, f)) for f in files)
+        print(f'{sub}: {tot} bytes')
+
+if __name__ == '__main__':
+    main()
