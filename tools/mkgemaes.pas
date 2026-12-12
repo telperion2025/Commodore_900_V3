@@ -883,14 +883,16 @@ begin
   Shot('gemaes-4-return.pbm', 300000000);
 
   WriteLn('[6] the File menu with the serial mouse, then Quit');
-  { the cursor starts at the centre (512,400); File is the second title,
-    characters 8..13 of the bar, so x 64..111 and y 0..18 }
-  Mouse.Move(-424, -392);
+  { the cursor starts at the centre (512,400). GEM/3 moves the Desk title
+    to the right end of the bar (it shows the program's name), so File
+    is the first title, x 16..63 (run 48969661993); the bar is y 0..18 }
+  Mouse.Move(-472, -392);
   Drain(S, Mouse, 'move to the File title');
   Shot('gemaes-5-file.pbm', 200000000);
-  { Quit is the first item under File: one row down }
-  Mouse.Move(0, 24);
+  { Quit is the only item under File, the row below the bar }
+  Mouse.Move(0, 20);
   Drain(S, Mouse, 'move to Quit');
+  Shot('gemaes-5b-quit-hover.pbm', 100000000);
   Mouse.SetButtons(MOUSE_BTN_LEFT);
   Drain(S, Mouse, 'left button down on Quit');
   Mouse.SetButtons(0);
