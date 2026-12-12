@@ -166,10 +166,10 @@ def runum(names1, names2):
         o.append(f'cd /work/um/{d}')
         for n in names:
             b = n[:-2]
-            o.extend([f'cc -c {n} > /work/um/err.txt 2>&1', f'echo "-- {b} cc $?" >> $L',
+            o.extend([f'/bin/ccx -VSPVAL -VSUREG -VSUVAR -c {n} > /work/um/err.txt 2>&1', f'echo "-- {b} cc $?" >> $L',
                       'sed -n 1,3p /work/um/err.txt >> $L', f'size {b}.o >> $L 2>&1', 'sync'])
     o.extend(['echo "== link" >> $L', 'cd /work/um',
-              'cc ' + ' '.join(f'src1/{n[:-2]}.o' for n in names1) + ' ' +
+              '/bin/ccx -VSPVAL -VSUREG -VSUVAR ' + ' '.join(f'src1/{n[:-2]}.o' for n in names1) + ' ' +
               ' '.join(f'src2/{n[:-2]}.o' for n in names2) + ' > err.txt 2>&1',
               'echo "cc $?" >> $L', 'sed -n 1,12p err.txt >> $L', 'sync', 'echo UM DONE'])
     return '\n'.join(o) + '\n'

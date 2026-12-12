@@ -18,7 +18,7 @@ on:
     inputs:
       script:
         description: 'tools/umoria/NAME.script'
-        default: 'probe-syn'
+        default: 'probe'
   push:
     paths: ['tools/umoria/**', '.github/workflows/umoria.yml']
 
@@ -31,7 +31,7 @@ env:
   VOL3_MD5: 27f66963b11a255d6e75d8947a71fc10
   UMORIA_TAG: v5.6.0
   C900P_FAST_XLATE: '1'
-  SCRIPT: ${{ inputs.script || 'probe-syn' }}
+  SCRIPT: ${{ inputs.script || 'probe' }}
 
 jobs:
   probe:
