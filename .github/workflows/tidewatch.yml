@@ -1,0 +1,132 @@
+name: tidewatch
+
+# TIDEWATCH games-disk factory and play-through gate:
+# 1. tools/mkcoherent.pas builds a blank Coherent filesystem image,
+# 2. tools/inject_wump.py injects the TIDEWATCH sources into it (the game
+#    lives in telperion2025/Commodore_900_software, own/tidewatch; this
+#    repo keeps only the factory),
+# 3. tools/mktidewatch.pas runs the real hi-res Coherent `build`,
+#    compiles the game with Coherent's OWN cc, installs it, flushes the
+#    hard disk (tidewatch-sysdisk.img) and plays the game to ending 1,
+#    dumping the hi-res screen at each stage.
+# Screens are printed into the log as base64 PNG (between ==PNG and
+# ==END lines) as well as uploaded. Boot EPROMs are fetched at runtime
+# with pinned MD5s and never published.
+# NOTE: step names must never contain an unquoted 'colon+space'.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'claude/tidewatch']
+    paths: ['tools/mktidewatch.pas', '.github/workflows/tidewatch.yml']
+
+permissions:
+  contents: read
+
+env:
+  LOG: ci-run.log
+  # The game's source. Switch to main once the software repo's TIDEWATCH
+  # branch is merged.
+  SOFTWARE_REPO: telperion2025/Commodore_900_software
+  SOFTWARE_REF: claude/tidewatch
+  GAME: sw/own/tidewatch
+  VOL3: assets/Coherent.0.7.3.Vol3.bin
+  VOL3_MD5: 27f66963b11a255d6e75d8947a71fc10   # pinned from run 48598722314
+
+jobs:
+  tidewatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out the game source (Commodore_900_software)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.SOFTWARE_REPO }}
+          ref: ${{ env.SOFTWARE_REF }}
+          path: sw
+      - name: Install FPC >= 3.2.2
+        run: |
+          set -o pipefail
+          { sudo apt-get update; sudo apt-get install -y fp-compiler-3.2.2 python3-pil; fpc -iV; } 2>&1 | tee -a "$LOG"
+      - name: Fetch boot EPROMs (runtime only, pinned MD5, never published)
+        timeout-minutes: 10
+        run: |
+          set -o pipefail
+          bash tools/fetch_roms.sh 2>&1 | tee -a "$LOG"
+      - name: Fetch Coherent Vol3 (pinned MD5, fatal on mismatch)
+        timeout-minutes: 5
+        run: |
+          set -o pipefail
+          {
+            curl -fsSL -o "$VOL3" \
+              "https://bozimmerman.com/anonftp/pub/cbm/firmware/computers/c900/Coherent.0.7.3.Vol3.bin" \
+              || curl -fsSL -o "$VOL3" \
+              "http://ftp.zimmers.net/anonftp/pub/cbm/firmware/computers/c900/Coherent.0.7.3.Vol3.bin"
+            echo "$VOL3_MD5  $VOL3" | md5sum -c -
+          } 2>&1 | tee -a "$LOG"
+      - name: Host gate (gcc K&R pedantic build of the game)
+        run: |
+          set -o pipefail
+          cd "$GAME"
+          python3 mkdat.py tidewatch.txt tidewatch.dat 2>&1 | tee -a "$GITHUB_WORKSPACE/$LOG"
+          gcc -std=gnu89 -DHOST -w -o /tmp/twhost tw.c term.c gfx.c schem.c scope.c twfont.c 2>&1 | tee -a "$GITHUB_WORKSPACE/$LOG"
+      - name: Build the tools
+        run: |
+          set -o pipefail
+          mkdir -p bin lib
+          fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkcoherent.pas 2>&1 | tee -a "$LOG"
+          fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mktidewatch.pas 2>&1 | tee -a "$LOG"
+      # 2000 blocks: the injected files are appended past the fs end, and
+      # floppy blocks from 2376 up read back as errors in-session (run
+      # 48879571502: sum reports read errors from the first file there)
+      - name: Build the base Coherent filesystem image
+        timeout-minutes: 30
+        run: |
+          set -o pipefail
+          ./bin/mkcoherent coherent-fd.img --blocks 2000 --verify --verbose 2>&1 | tee -a "$LOG"
+      - name: Inject the TIDEWATCH sources (offline fs surgery)
+        run: |
+          set -o pipefail
+          d="$GAME"
+          python3 tools/inject_wump.py coherent-fd.img tidewatch-src.img \
+            $d/tw.h $d/tw.c $d/term.c $d/gfx.c $d/schem.c $d/scope.c \
+            $d/twfont.c $d/tidewatch.dat $d/alarmt.c 2>&1 | tee -a "$LOG"
+      - name: Real build, compile with Coherent cc, play to ending 1
+        timeout-minutes: 90
+        run: |
+          set -o pipefail
+          ./bin/mktidewatch tidewatch-src.img tidewatch-sysdisk.img --verbose 2>&1 | tee -a "$LOG"
+      - name: Screens to the log (base64 PNG)
+        if: always()
+        run: |
+          mkdir -p out
+          for f in tw-*.pbm; do
+            [ -f "$f" ] || continue
+            python3 -c "import sys
+          from PIL import Image, ImageOps
+          im = Image.open(sys.argv[1]).convert('L')
+          ImageOps.invert(im).convert('1').save(sys.argv[2], optimize=True)" "$f" "out/${f%.pbm}.png"
+            echo "==PNG ${f%.pbm}"
+            base64 -w 0 "out/${f%.pbm}.png"; echo
+            echo "==END"
+          done
+      - name: Prepare outputs
+        if: always()
+        run: |
+          mkdir -p out
+          for f in tidewatch-sysdisk.img; do
+            if [ -f "$f" ]; then
+              md5sum "$f" > "out/$f.md5"
+              gzip -9c "$f" > "out/$f.gz"
+            fi
+          done
+          cp "$LOG" out/ 2>/dev/null || true
+      - name: Upload outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tidewatch-${{ github.run_id }}
+          path: out/
+          retention-days: 14
+          if-no-files-found: warn
