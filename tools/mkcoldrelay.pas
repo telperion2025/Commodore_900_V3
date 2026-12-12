@@ -1163,7 +1163,7 @@ begin
       Frames := StrToInt(ParamStr(I + 1));
   Files := GetEnvironmentVariable('CR_FILES');
   if Files = '' then
-    Files := 'crmain.c crrend.c crplat.c crmap.c crtab.c crworld.c crthing.c crspr.c crblit.s';
+    Files := 'crmain.c crrend.c crplat.c crmap.c crtab.c crworld.c crthing.c crspr.c crblit.s crwp.s';
   if not FileExists(RomLo) then
     Die('boot EPROM (low) not found - run tools/fetch_roms.sh');
   if not FileExists(Vol3) then
