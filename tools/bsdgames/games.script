@@ -1,0 +1,25 @@
+# Build the BSD games inside Coherent: copy the staged source tree off the
+# floppies (tools/bsdgames/split_floppies.py writes the copy steps) to
+# /usr/src/bsdgames, run its mkall (libc900, then every game:
+# make, make install, and a smoke run from smoke.in when there is one).
+# The logs stay on the hard disk for tools/games_report.py.
+mark games: copy the sources
+type mkdir /usr/src
+prompt
+type mkdir /usr/src/bsdgames
+prompt
+@COPY@
+type cd /usr/src/bsdgames
+prompt
+type ls
+prompt
+dump staged
+mark games: mkall
+type sh mkall
+prompt 100000000000
+dump after-mkall
+type cd /
+prompt
+type sync
+prompt 100000000
+flush
