@@ -792,7 +792,12 @@ begin
   RomLo := 'assets/roms/EPROM_C_900_boot-L_V_1.0.bin';
   RomHi := 'assets/roms/EPROM_C_900_boot-H_V_1.0.bin';
   VerboseFlag := FindCmdLineSwitch('verbose');
-  S := TSession.Create(RomLo, RomHi, ParamStr(1), '', VerboseFlag);
+  { FLOPPY_IMG 'x' = no floppy at power-on (boot from the hd); any
+    other path is in the drive at power-on (a boot floppy) }
+  if ParamStr(2) = 'x' then
+    S := TSession.Create(RomLo, RomHi, ParamStr(1), '', VerboseFlag)
+  else
+    S := TSession.Create(RomLo, RomHi, ParamStr(1), ParamStr(2), VerboseFlag);
   AssignFile(F, ParamStr(3));
   Reset(F);
   while not Eof(F) do
@@ -818,6 +823,55 @@ begin
       if THiResConsole(S.Board.Video).LoadKernelFont(S.Cpu.Mem, $A3AE6) =
         $FFFFFFFF then
         WriteLn('font not found');
+    end
+    else if Cmd = 'pc' then
+    begin
+      Write('PC=', IntToHex(S.Cpu.Pc, 8), ' FCW=', IntToHex(S.Cpu.Fcw, 4), ' R:');
+      for Idx := 0 to 15 do Write(' ', IntToHex(S.Cpu.Regs[Idx], 4));
+      WriteLn;
+    end
+    else if Cmd = 'ring' then
+    begin
+      { single-step until the pc leaves the game (segment < 3) after
+        having been in it; print the last 64 pcs }
+      SetLength(Hist, 64);
+      C1 := 0; Idx := 0; T := 0;
+      while T < StrToInt64(Arg) do
+      begin
+        S.Run(1); Inc(T);
+        Hist[Idx and 63] := S.Cpu.Pc; Inc(Idx);
+        if (S.Cpu.Pc shr 16) >= 3 then C1 := 1
+        else if C1 = 1 then Break;
+      end;
+      WriteLn('ring after ', T, ' steps');
+      for P := Idx - 64 to Idx - 1 do
+        if P >= 0 then Write(IntToHex(Hist[P and 63], 6), ' ');
+      WriteLn;
+    end
+    else if Cmd = 'dlog' then
+      WriteLn(StringReplace(S.CmdLogText(StrToInt(Arg)), ' | ', LineEnding, [rfReplaceAll]))
+    else if Cmd = 'memdump' then
+    begin
+      AssignFile(G, Arg);
+      Rewrite(G, 1);
+      BlockWrite(G, S.Cpu.Mem^[0], $100000);
+      CloseFile(G);
+    end
+    else if Cmd = 'untilseg' then
+    begin
+      T := 0;
+      while ((S.Cpu.Pc shr 16) <> LongWord(StrToInt(Arg))) and (T < 100000000) do
+      begin
+        S.Run(1); Inc(T);
+      end;
+      WriteLn('untilseg after ', T, ' steps, PC=', IntToHex(S.Cpu.Pc, 8));
+    end
+    else if Cmd = 'peek' then
+    begin
+      C1 := StrToInt(Arg);
+      Write(IntToHex(C1, 6), ':');
+      for Idx := 0 to 31 do Write(' ', IntToHex(S.Cpu.Mem^[C1 + Idx], 2));
+      WriteLn;
     end
     else if Cmd = 'floppy' then
       SwapFloppy(S, Arg)
@@ -930,6 +984,64 @@ begin
         WriteLn('CYC ', Hits[Idx], ' ', PtrInt(Hits.Objects[Idx]));
       WriteLn('CYCTOTAL user steps ', StU, ' cycles ', CycU,
         ' sys steps ', StS, ' cycles ', CycS);
+      Hits.Free;
+    end
+    else if Cmd = 'cycb' then
+    begin
+      { cycb BUDGET PCHEX [KEY]: a program that owns the machine (no
+        user/system split): estimated cycles over BUDGET steps, frames =
+        times the pc reaches PCHEX, KEY pressed again at every frame;
+        per-16-byte pc buckets }
+      P := Pos(' ', Arg);
+      Budget := StrToInt64(Copy(Arg, 1, P - 1));
+      K := Copy(Arg, P + 1, Length(Arg));
+      P := Pos(' ', K);
+      if P > 0 then
+      begin
+        L := Copy(K, P + 1, Length(K));
+        K := Copy(K, 1, P - 1);
+      end
+      else
+        L := '';
+      SavePc := LongWord(StrToInt('$' + K));
+      Hits := TStringList.Create;
+      Hits.Sorted := True;
+      Hits.Duplicates := dupIgnore;
+      T := 0; CycU := 0; StU := 0; C1 := 0;
+      while T < Budget do
+      begin
+        Inc(T);
+        if S.Cpu.Halt then
+        begin
+          S.Run(1);
+          Continue;
+        end;
+        if S.Cpu.Pc = SavePc then
+        begin
+          Inc(StU);
+          if (L <> '') and not S.Kbd.KeyPending then
+            S.Kbd.Press(Char(ScanCode(L[1])));
+        end;
+        Op1 := 0; Op2 := 0;
+        try
+          Idx := S.Cpu.Pc;
+          Op1 := S.Cpu.FetchW;
+          Op2 := S.Cpu.FetchW;
+        except
+        end;
+        S.Cpu.Pc := LongWord(Idx);
+        C1 := EstCycles(Op1, Op2);
+        Inc(CycU, C1);
+        K := IntToHex(LongWord(Idx) and $FFFFFFF0, 8);
+        Idx := Hits.IndexOf(K);
+        if Idx < 0 then
+          Idx := Hits.AddObject(K, TObject(PtrInt(0)));
+        Hits.Objects[Idx] := TObject(PtrInt(Hits.Objects[Idx]) + C1);
+        S.Run(1);
+      end;
+      for Idx := 0 to Hits.Count - 1 do
+        WriteLn('CYC ', Hits[Idx], ' ', PtrInt(Hits.Objects[Idx]));
+      WriteLn('CYCB steps ', T, ' cycles ', CycU, ' frames ', StU);
       Hits.Free;
     end
     else if Cmd = 'flushfd' then
