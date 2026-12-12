@@ -690,6 +690,36 @@ begin
   end;
 end;
 
+{ compare the live bitmap with a host-rendered reference PBM (P4,
+  1 = black; the C900 stores black as 0 bits). Rows from FromRow down
+  are the console's last text lines, where the shell prompt lands. }
+procedure CompareWithReference(S: TSession; const Path: string;
+  Rows: LongInt);
+var
+  Ref: TByteArr;
+  P: PByteArray;
+  Off, I, Diff, FirstRow: LongInt;
+begin
+  Ref := LoadFileBytes(Path);
+  Off := Length(Ref) - 1024 * 800 div 8;
+  if Off < 0 then
+    Die('reference PBM too short: ' + Path);
+  P := PByteArray(THiResConsole(S.Board.Video).Vram);
+  Diff := 0;
+  FirstRow := -1;
+  for I := 0 to Rows * 128 - 1 do
+    if P^[I] <> ((not Ref[Off + I]) and $FF) then
+    begin
+      Inc(Diff);
+      if FirstRow < 0 then
+        FirstRow := I div 128;
+    end;
+  WriteLn('  bitmap vs host reference, rows 0..', Rows - 1, ': ', Diff,
+    ' differing bytes (first at row ', FirstRow, ')');
+  if Diff <> 0 then
+    Die('the C900 screen does not match the host rendering of the VDI demo');
+end;
+
 procedure RunWithMouse(S: TSession; M: TSerialMouse; N: Int64);
 var
   I: Int64;
@@ -723,7 +753,7 @@ begin
 end;
 
 var
-  SrcPath, RomLo, RomHi, Vol1, Vol2, Vol3, Expect: string;
+  SrcPath, RefPath, RomLo, RomHi, Vol1, Vol2, Vol3, Expect: string;
   S: TSession;
   Blocks: LongInt;
   Mouse: TSerialMouse;
@@ -737,10 +767,13 @@ begin
   Blocks := 41616; { ST225 geometry, as mksysdisk }
   if ParamCount < 1 then
   begin
-    WriteLn('usage: mkgemmouse SRC_FLOPPY [--verbose]');
+    WriteLn('usage: mkgemmouse SRC_FLOPPY VDI_REFERENCE.pbm [--verbose]');
     Halt(2);
   end;
   SrcPath := ParamStr(1);
+  RefPath := ParamStr(2);
+  if not FileExists(RefPath) then
+    Die('VDI reference PBM not found: ' + RefPath);
   if FindCmdLineSwitch('verbose') then
     VerboseFlag := True;
   if not FileExists(RomLo) then
@@ -813,4 +846,18 @@ begin
   DumpScreen(S, 'D-report');
   DumpPbm(S, 'gemmouse-2-final.pbm');
   WriteLn('PASS: ', Expect);
+
+  WriteLn('[5] compile and run the VDI demo, compare with the host rendering');
+  S.TypeLine('cc vdidemo.c');
+  S.WaitFor('# ', 'the Coherent cc compile of vdidemo.c', CC_TIMEOUT);
+  DumpScreen(S, 'E-cc');
+  S.TypeLine('mv l.out /bin/vdidemo');
+  S.WaitFor('# ', 'mv l.out', 200000000);
+  if Pos('mv: l.out', THiResConsole(S.Board.Video).KernelText) > 0 then
+    Die('cc vdidemo.c produced no l.out (see the cc output above)');
+  S.TypeLine('vdidemo');
+  S.WaitFor('# ', 'vdidemo to finish drawing', 2000000000);
+  DumpPbm(S, 'vdidemo-c900.pbm');
+  CompareWithReference(S, RefPath, 750);
+  WriteLn('PASS: vdidemo matches the host rendering byte for byte');
 end.

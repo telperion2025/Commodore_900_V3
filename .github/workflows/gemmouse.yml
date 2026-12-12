@@ -80,18 +80,25 @@ jobs:
         run: |
           set -o pipefail
           python3 tools/inject_wump.py coherent-fd.img gemmouse-src.img \
-            sw/ports/gem900/coherent/gemmouse.c 2>&1 | tee -a "$LOG"
-      - name: Real build, compile gemmouse.c, drive the serial mouse
+            sw/ports/gem900/coherent/gemmouse.c sw/ports/gem900/coherent/vdi.c \
+            sw/ports/gem900/coherent/vfont.h sw/ports/gem900/coherent/vdidemo.c \
+            2>&1 | tee -a "$LOG"
+      - name: Host reference rendering of the VDI demo
+        run: |
+          set -o pipefail
+          gcc -std=gnu89 -DHOSTFB -o vdidemo-host sw/ports/gem900/coherent/vdidemo.c 2>&1 | tee -a "$LOG"
+          ./vdidemo-host vdidemo-host.pbm 2>&1 | tee -a "$LOG"
+      - name: Real build, gemmouse with the serial mouse, VDI demo vs host
         timeout-minutes: 90
         run: |
           set -o pipefail
-          ./bin/mkgemmouse gemmouse-src.img --verbose 2>&1 | tee -a "$LOG"
+          ./bin/mkgemmouse gemmouse-src.img vdidemo-host.pbm --verbose 2>&1 | tee -a "$LOG"
       - name: Prepare outputs
         if: always()
         run: |
           mkdir -p out
           python3 -m pip install --quiet pillow || true
-          for f in gemmouse-*.pbm; do
+          for f in gemmouse-*.pbm vdidemo-*.pbm; do
             [ -f "$f" ] && python3 -c "import sys;from PIL import Image;Image.open(sys.argv[1]).save(sys.argv[2])" "$f" "out/${f%.pbm}.png" || true
             [ -f "$f" ] && cp "$f" out/
           done
