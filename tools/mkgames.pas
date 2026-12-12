@@ -757,28 +757,70 @@ begin
 end;
 
 { keys TEXT: press keys with no Enter after them (for full-screen
-  programs); '~' is Escape and '^' is Enter }
+  programs). '~' is Escape, '^' Enter, '%x' Ctrl+x; capitals and the
+  shifted symbols < > ? : " are typed with Shift held. }
 procedure TypeKeys(S: TSession; const T: string);
+const
+  K_SHIFT = $2A;
+  K_CTRL = $1D;
 var
-  I, Code, N: LongInt;
-begin
-  for I := 1 to Length(T) do
+  I, Code, Modi: LongInt;
+  Ch: Char;
+
+  procedure Hit(C: LongInt; Up: Boolean);
+  var
+    N: LongInt;
   begin
-    if T[I] = '~' then
-      Code := $01
-    else if T[I] = '^' then
-      Code := $1C
+    if Up then
+      S.Kbd.Release(Char(C))
     else
-      Code := ScanCode(T[I]);
-    if Code < 0 then
-      Die('keys: cannot type character ' + IntToStr(Ord(T[I])));
-    S.Kbd.Press(Char(Code));
+      S.Kbd.Press(Char(C));
     N := 0;
     repeat
       S.TapStep;
       Inc(N);
     until (not S.Kbd.KeyPending) or (N >= CONSUME_STEPS);
     S.Run(SETTLE_STEPS);
+  end;
+
+begin
+  I := 1;
+  while I <= Length(T) do
+  begin
+    Ch := T[I];
+    Modi := 0;
+    if (Ch = '%') and (I < Length(T)) then
+    begin
+      Modi := K_CTRL;
+      Inc(I);
+      Ch := T[I];
+    end;
+    if Ch = '~' then
+      Code := $01
+    else if Ch = '^' then
+      Code := $1C
+    else if Ch in ['A'..'Z'] then
+    begin
+      Code := ScanCode(Chr(Ord(Ch) + 32));
+      Modi := K_SHIFT;
+    end
+    else if Ch = '>' then begin Code := ScanCode('.'); Modi := K_SHIFT; end
+    else if Ch = '<' then begin Code := ScanCode(','); Modi := K_SHIFT; end
+    else if Ch = '?' then begin Code := ScanCode('/'); Modi := K_SHIFT; end
+    else if Ch = ':' then begin Code := ScanCode(';'); Modi := K_SHIFT; end
+    else
+      Code := ScanCode(Ch);
+    if Code < 0 then
+      Die('keys: cannot type character ' + IntToStr(Ord(Ch)));
+    if Modi <> 0 then
+      Hit(Modi, False);
+    Hit(Code, False);
+    if Modi <> 0 then
+    begin
+      Hit(Code, True);
+      Hit(Modi, True);
+    end;
+    Inc(I);
   end;
 end;
 
