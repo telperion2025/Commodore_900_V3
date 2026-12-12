@@ -847,7 +847,7 @@ end;
 
 procedure SamplePcs(S: TSession; N: Int64);
 { run N steps; every 509th step in normal (user) mode, count the PC.
-  Prints the 30 commonest PCs and the registers at the last sample:
+  Prints the 160 commonest PCs and the registers at the last sample:
   enough to place a hang in a loaded object. }
 var
   Pcs: array of LongWord;
@@ -892,7 +892,7 @@ begin
     end;
   end;
   WriteLn('  [pcs] ', Used, ' distinct user PCs in ', N, ' steps');
-  for K := 1 to 30 do
+  for K := 1 to 160 do
   begin
     Best := -1;
     for I := 0 to Used - 1 do
