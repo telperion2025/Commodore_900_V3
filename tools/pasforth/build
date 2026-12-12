@@ -1,0 +1,12 @@
+: build - make, test and install forth900 and pas900: sh build
+cd forth
+make >make.log 2>&1
+sh check
+cp forth /usr/bin/forth
+chmod 755 /usr/bin/forth
+cd ../pas
+make >make.log 2>&1
+make install >>make.log 2>&1
+sh check
+cd ..
+cat forth/make.log pas/make.log forth/fcheck.log pas/pcheck.log

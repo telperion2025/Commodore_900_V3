@@ -1,0 +1,37 @@
+# forth900 and pas900: build both with Coherent's own cc and make, run
+# their test batteries inside Coherent, install forth in /usr/bin and the
+# Pascal compiler pc in /usr/bin (runtime in /usr/lib/libpas.a), and
+# type a few words at the forth prompt.
+mark pasforth: copy the sources
+floppy pf-fd.img
+type /etc/mount /dev/fd1 /f0
+prompt 100000000
+type cpdir /f0/pf /usr/pf
+prompt 4000000000
+type /etc/umount /dev/fd1
+prompt 100000000
+type cd /usr/pf
+prompt
+type ranlib /lib/libc.a
+prompt 400000000
+type ranlib /lib/libm.a
+prompt 400000000
+mark pasforth: build and test
+type sh build
+prompt 100000000000
+dump check
+mark pasforth: forth prompt
+type forth
+run 20000000
+key 6 7 * .
+screen 42 400000000
+key 100 3 / .
+screen 33 400000000
+dump forth
+key bye
+prompt 400000000
+type cd /
+prompt
+type sync
+prompt 100000000
+flush

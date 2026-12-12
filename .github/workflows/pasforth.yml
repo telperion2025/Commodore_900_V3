@@ -1,0 +1,121 @@
+name: pasforth
+
+# forth900 (a Forth) and pas900 (a Pascal compiler), both from
+# Commodore_900_software own/, built by Coherent itself:
+# 1. tools/mkcoherent.pas makes a blank Coherent floppy filesystem,
+# 2. tools/pasforth/pack.sh packs both source trees, their tests and a
+#    build script onto it,
+# 3. tools/mkgames.pas runs the real Coherent `build` (Vol1 -> hd, then
+#    Vol2 + Vol3) and tools/pasforth/pasforth.script: make both with
+#    Coherent's own cc, run the forth and Pascal batteries inside
+#    Coherent, install forth, pc and libpas.a, and type at the forth prompt,
+# 4. the two check logs are read back off the hard disk and gate the run.
+# The finished hard disk (pf-hd.img.gz) has forth and pc installed:
+#   ./bin/c900p --interactive --config hires --hd pf-hd.img
+# Boot EPROMs are fetched at runtime with pinned MD5s and never published.
+# NOTE: step names must never contain an unquoted 'colon+space'.
+
+on:
+  workflow_dispatch:
+    inputs:
+      software_ref:
+        description: 'Commodore_900_software ref with own/forth900 and own/pas900'
+        default: 'main'
+  push:
+    paths: ['tools/pasforth/**', 'tools/mkgames.pas', 'tools/cofs_pack.py',
+            '.github/workflows/pasforth.yml']
+
+permissions:
+  contents: read
+
+env:
+  LOG: ci-run.log
+  VOL3: assets/Coherent.0.7.3.Vol3.bin
+  VOL3_MD5: 27f66963b11a255d6e75d8947a71fc10
+  SOFTWARE_REF: ${{ inputs.software_ref || 'claude/forth-pascal' }}
+
+jobs:
+  pasforth:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out forth900 and pas900 (Commodore_900_software)
+        uses: actions/checkout@v4
+        with:
+          repository: telperion2025/Commodore_900_software
+          ref: ${{ env.SOFTWARE_REF }}
+          path: sw
+      - name: Install FPC >= 3.2.2
+        run: |
+          set -o pipefail
+          { sudo apt-get update; sudo apt-get install -y fp-compiler-3.2.2; fpc -iV; } 2>&1 | tee -a "$LOG"
+      - name: Fetch boot EPROMs (runtime only, pinned MD5, never published)
+        timeout-minutes: 10
+        run: |
+          set -o pipefail
+          bash tools/fetch_roms.sh 2>&1 | tee -a "$LOG"
+      - name: Fetch Coherent Vol3 (pinned MD5, fatal on mismatch)
+        timeout-minutes: 5
+        run: |
+          set -o pipefail
+          {
+            curl -fsSL -o "$VOL3" \
+              "https://bozimmerman.com/anonftp/pub/cbm/firmware/computers/c900/Coherent.0.7.3.Vol3.bin" \
+              || curl -fsSL -o "$VOL3" \
+              "http://ftp.zimmers.net/anonftp/pub/cbm/firmware/computers/c900/Coherent.0.7.3.Vol3.bin"
+            echo "$VOL3_MD5  $VOL3" | md5sum -c -
+          } 2>&1 | tee -a "$LOG"
+      - name: Host tests (gcc)
+        timeout-minutes: 10
+        run: |
+          set -o pipefail
+          { sh sw/own/pas900/tests/run_host.sh && sh sw/own/forth900/tests/run_host.sh; } 2>&1 | tee -a "$LOG"
+      - name: Build the factories
+        run: |
+          set -o pipefail
+          mkdir -p bin lib
+          fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkcoherent.pas 2>&1 | tee -a "$LOG"
+          fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkgames.pas 2>&1 | tee -a "$LOG"
+      - name: Make a blank Coherent floppy filesystem
+        timeout-minutes: 30
+        run: |
+          set -o pipefail
+          ./bin/mkcoherent blank-fd.img --verify 2>&1 | tee -a "$LOG"
+      - name: Pack the forth and Pascal floppy
+        run: |
+          set -o pipefail
+          bash tools/pasforth/pack.sh sw 2>&1 | tee -a "$LOG"
+      - name: Build and test forth900 and pas900 inside Coherent
+        timeout-minutes: 75
+        run: |
+          set -o pipefail
+          ./bin/mkgames tools/pasforth/pasforth.script pf-hd.img --verbose 2>&1 \
+            | grep -v '\[trace\]' | tee -a "$LOG"
+      - name: Gate on the in-Coherent check logs
+        run: |
+          set -o pipefail
+          for f in forth/fcheck.log pas/pcheck.log; do
+            python3 tools/coherentfs.py pf-hd.img --cat /usr/pf/$f | sed 's/\\n/\n/g; s/\\t/\t/g' || true
+          done > check.txt 2>&1
+          cat check.txt | tee -a "$LOG"
+          for t in 'ok forth core' 'ok forth io' 'ok forth sieve' 'ok forth hanoi' \
+                   'ok hello' 'ok sieve' 'ok strings' 'ok records' 'ok reals' 'ok files' 'ok algos'; do
+            grep -q "$t" check.txt || { echo "::error::missing: $t"; exit 1; }
+          done
+          test "$(grep -c '^ok rejected' check.txt)" -eq 6
+          ! grep -q 'FAIL' check.txt
+      - name: Prepare outputs
+        if: always()
+        run: |
+          mkdir -p out
+          [ -f pf-hd.img ] && gzip -9c pf-hd.img > out/pf-hd.img.gz
+          cp "$LOG" check.txt out/ 2>/dev/null || true
+      - name: Upload outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pasforth-${{ github.run_id }}
+          path: out/
+          retention-days: 14
+          if-no-files-found: warn
