@@ -125,7 +125,7 @@ jobs:
       - name: Dump probe objects as base64 (for offline study)
         if: always()
         run: |
-          python3 tools/umoria/dumpobj.py umoria-hd.img '*/um/*.o' '*/um/*.out' '*/um/libc.a' 2>&1 | tee -a "$LOG"
+          python3 tools/umoria/dumpobj.py umoria-hd.img '*/um/*.o' '*/um/*.out' '*/um/libc.a' '*/moria/obj/generate.o' '*/moria/obj/misc1.o' '*/moria/obj/rnd.o' 2>&1 | tee -a "$LOG"
       - name: Prepare outputs
         if: always()
         run: |

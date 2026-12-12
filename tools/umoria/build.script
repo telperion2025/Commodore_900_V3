@@ -91,7 +91,11 @@ run 50000000
 keys %d
 run 50000000
 keys 2^
-run 600000000
+run 1000000000
+shot dungeon-1g
+run 2000000000
+shot dungeon-3g
+run 3000000000
 shot dungeon
 keys 4444
 run 300000000
