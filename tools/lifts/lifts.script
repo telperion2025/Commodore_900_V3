@@ -1,0 +1,54 @@
+# Lifts and Robots: copy the sources off the floppy, build them with
+# Coherent's own cc, then play a scripted opening and save screenshots.
+mark lifts: mount the source floppy
+floppy lifts-fd.img
+type /etc/mount /dev/fd1 /f0
+prompt 100000000
+type mkdir /work
+prompt
+type cpdir /f0/lifts /work/lifts
+prompt 400000000
+type cd /work/lifts
+prompt
+mark lifts: compile with Coherent cc
+type sh mk
+prompt 30000000000
+dump after-mk
+mark lifts: play
+type ./lifts -d
+run 200000000
+pbm lifts-0-title
+press _
+run 100000000
+pbm lifts-1-shaft
+press d
+run 100000000
+pbm lifts-2-room
+press d
+run 2500000
+pbm lifts-3-walking
+press x
+run 4000000
+pbm lifts-4-walked
+press _
+run 600000
+pbm lifts-5-jump
+run 20000000
+press a
+run 60000000
+pbm lifts-6-shaft
+press t
+run 60000000
+pbm lifts-7-terminal
+press t
+run 30000000
+press q
+run 20000000
+press y
+run 50000000
+dump after-quit
+type cd /
+prompt
+type sync
+prompt 100000000
+flush
