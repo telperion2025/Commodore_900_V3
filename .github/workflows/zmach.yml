@@ -32,7 +32,7 @@ env:
   LOG: ci-run.log
   VOL3: assets/Coherent.0.7.3.Vol3.bin
   VOL3_MD5: 27f66963b11a255d6e75d8947a71fc10
-  SOFTWARE_REF: ${{ inputs.software_ref || 'claude/zmach900' }}
+  SOFTWARE_REF: ${{ inputs.software_ref || 'main' }}
 
 jobs:
   zmach:

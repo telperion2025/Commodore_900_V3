@@ -25,10 +25,9 @@ permissions:
 
 env:
   LOG: ci-run.log
-  # The game's source. Switch to main once the software repo's TIDEWATCH
-  # branch is merged.
+  # The game's source: own/tidewatch in the software repo.
   SOFTWARE_REPO: telperion2025/Commodore_900_software
-  SOFTWARE_REF: claude/tidewatch
+  SOFTWARE_REF: main
   GAME: sw/own/tidewatch
   VOL3: assets/Coherent.0.7.3.Vol3.bin
   VOL3_MD5: 27f66963b11a255d6e75d8947a71fc10   # pinned from run 48598722314
