@@ -756,6 +756,53 @@ begin
   CloseFile(F);
 end;
 
+{ keys TEXT: press keys with no Enter after them (for full-screen
+  programs); '~' is Escape and '^' is Enter }
+procedure TypeKeys(S: TSession; const T: string);
+var
+  I, Code, N: LongInt;
+begin
+  for I := 1 to Length(T) do
+  begin
+    if T[I] = '~' then
+      Code := $01
+    else if T[I] = '^' then
+      Code := $1C
+    else
+      Code := ScanCode(T[I]);
+    if Code < 0 then
+      Die('keys: cannot type character ' + IntToStr(Ord(T[I])));
+    S.Kbd.Press(Char(Code));
+    N := 0;
+    repeat
+      S.TapStep;
+      Inc(N);
+    until (not S.Kbd.KeyPending) or (N >= CONSUME_STEPS);
+    S.Run(SETTLE_STEPS);
+  end;
+end;
+
+{ shot TAG: the whole 1024x800 hi-res bitmap as shot-TAG.pbm (PBM
+  1 = black, so lit pixels are inverted to show light on dark) }
+procedure SaveShot(S: TSession; const Tag: string);
+var
+  F: File;
+  Hdr: AnsiString;
+  Buf: array of Byte;
+  I: LongInt;
+begin
+  Hdr := 'P4' + #10 + '1024 800' + #10;
+  SetLength(Buf, 128 * 800);
+  for I := 0 to 128 * 800 - 1 do
+    Buf[I] := not THiResConsole(S.Board.Video).Vram^[I];
+  AssignFile(F, 'shot-' + Tag + '.pbm');
+  Rewrite(F, 1);
+  BlockWrite(F, Hdr[1], Length(Hdr));
+  BlockWrite(F, Buf[0], Length(Buf));
+  CloseFile(F);
+  WriteLn('  [shot] shot-', Tag, '.pbm');
+end;
+
 procedure RunScript(var S: TSession; const Path, OutPath: string);
 var
   L: TStringList;
@@ -815,6 +862,10 @@ begin
         DumpScreen(S, Arg);
         SaveScreen(S, Arg);
       end
+      else if Cmd = 'keys' then
+        TypeKeys(S, Arg)
+      else if Cmd = 'shot' then
+        SaveShot(S, Arg)
       else if Cmd = 'flush' then
       begin
         if Arg = '' then

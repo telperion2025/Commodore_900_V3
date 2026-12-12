@@ -134,6 +134,9 @@ jobs:
             [ -f "$f" ] && gzip -9c "$f" > "out/$f.gz"
           done
           cp "$LOG" out/ 2>/dev/null || true
+          if ls shot-*.pbm >/dev/null 2>&1; then
+            python3 tools/umoria/pbm2png.py shot-*.pbm && cp shot-*.png out/
+          fi
       - name: Upload outputs
         if: always()
         uses: actions/upload-artifact@v4

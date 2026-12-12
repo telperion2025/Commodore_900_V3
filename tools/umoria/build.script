@@ -43,6 +43,45 @@ mark moria900: build
 type sh /work/m9/mkmoria
 look M9 DONE 60000000000
 dump after-build
+shot after-build
+mark moria900: play
+type cd /tmp
+prompt
+key /usr/games/moria
+run 400000000
+shot title
+keys ^
+run 100000000
+keys ^
+run 100000000
+shot race
+keys a
+run 50000000
+keys m
+run 100000000
+shot stats
+keys ~
+run 50000000
+keys a
+run 100000000
+keys hero^
+run 300000000
+shot town
+keys 6
+run 50000000
+keys 6
+run 50000000
+keys 2
+run 50000000
+keys 2
+run 50000000
+shot walk
+keys i
+run 100000000
+shot inventory
+keys ~
+run 50000000
+shot back
 type cd /
 prompt
 type sync
