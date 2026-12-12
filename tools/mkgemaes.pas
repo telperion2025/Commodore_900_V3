@@ -4,14 +4,15 @@ program mkgemaes;
 { First run of the GEM AES on the C900 (gem900 port). Derived from
   tools/mkgemmouse.pas (same session/typing machinery, the same real
   Coherent `build` of a hi-res dev system, and the scripted serial
-  mouse). After the build it mounts a floppy carrying the AES sources
-  (Commodore_900_software ports/gem900, packed as shell archives), the
-  segld loader and the big-endian GEM.RSC, and runs gemaes.sh there: it
-  compiles every AES module with Coherent's own cc and links segld.
-  Then it starts the AES through segld (run.sh), dumps the screen as
-  PBM at intervals, presses Return (the alert's default button), and
-  opens the File menu with the serial mouse and chooses Quit. The hard
-  disk is flushed to gemaes-hd.img at the end so the build and run logs
+  mouse). After the build it mounts a floppy carrying the AES and
+  Desktop sources (Commodore_900_software ports/gem900, packed as shell
+  archives), the segld loader and the big-endian resources, and runs
+  gemaes.sh there: it compiles every module with Coherent's own cc and
+  links segld.
+  Then it starts GEM through segld (run.sh): the AES runs the FreeGEM
+  Desktop, linked in with it. It dumps the screen as PBM at intervals,
+  opens the File menu with the serial mouse, then clicks on the empty
+  desktop. The hard disk is flushed to gemaes-hd.img at the end so the build and run logs
   (/aes/build.log, /aes/run.log) can be read off-line.
 
   usage: mkgemaes SRC_FLOPPY [--verbose] }
@@ -878,26 +879,22 @@ begin
   Shot('gemaes-2.pbm', 700000000);
   Shot('gemaes-3.pbm', 1000000000);
 
-  WriteLn('[5] Return: the alert''s default button');
-  S.TypeLine('');
-  Shot('gemaes-4-return.pbm', 300000000);
-
-  WriteLn('[6] the File menu with the serial mouse, then Quit');
+  WriteLn('[5] the File menu with the serial mouse');
   { the cursor starts at the centre (512,400). GEM/3 moves the Desk title
     to the right end of the bar (it shows the program's name), so File
     is the first title, x 16..63 (run 48969661993); the bar is y 0..18 }
   Mouse.Move(-472, -392);
   Drain(S, Mouse, 'move to the File title');
-  Shot('gemaes-5-file.pbm', 200000000);
-  { Quit is the only item under File, the row below the bar }
-  Mouse.Move(0, 20);
-  Drain(S, Mouse, 'move to Quit');
-  Shot('gemaes-5b-quit-hover.pbm', 100000000);
+  Shot('gemaes-5-file.pbm', 300000000);
+
+  WriteLn('[6] away from the menu, and a click on the empty desktop');
+  Mouse.Move(400, 500);
+  Drain(S, Mouse, 'move to the desktop');
   Mouse.SetButtons(MOUSE_BTN_LEFT);
-  Drain(S, Mouse, 'left button down on Quit');
+  Drain(S, Mouse, 'left button down');
   Mouse.SetButtons(0);
   Drain(S, Mouse, 'left button up');
-  Shot('gemaes-6-quit.pbm', 500000000);
+  Shot('gemaes-6-desk.pbm', 300000000);
 
   S.Run(200000000);
   S.TypeLine('sync');

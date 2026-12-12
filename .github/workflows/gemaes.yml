@@ -1,9 +1,9 @@
 name: gemaes
 
-# GEM port: build the FreeGEM AES for the C900 with Coherent's own cc
-# inside the emulator, link the segld loader (Umoria port), run the AES
-# with its demo application, and drive it with the keyboard and the
-# serial mouse (tools/mkgemaes.pas). The logs and screen dumps are
+# GEM port: build the FreeGEM AES and Desktop for the C900 with Coherent's
+# own cc inside the emulator, link the segld loader (Umoria port), run
+# GEM with the Desktop, and drive it with the keyboard and the serial
+# mouse (tools/mkgemaes.pas). The logs and screen dumps are
 # printed by tools/gemaes_report.py (pictures as text and base64 PNG).
 # Boot EPROMs are fetched at runtime with pinned MD5s and never published.
 # NOTE: step names must never contain an unquoted 'colon+space'.
@@ -80,12 +80,23 @@ jobs:
       - name: Pack the AES, segld and GEM.RSC and inject them (offline fs surgery)
         run: |
           set -o pipefail
-          python3 sw/ports/gem900/tools/rsc2be.py sw/ports/gem900/aes/gem.rsc gem.rsc 2>&1 | tee -a "$LOG"
-          python3 tools/mkshar.py aes 60000 sw/ports/gem900/aes/*.c sw/ports/gem900/aes/*.h \
-            sw/ports/gem900/coherent/vdisrv.c sw/ports/gem900/coherent/vdi.c sw/ports/gem900/coherent/vfont.h \
-            m9/ports/moria900/segld/segld.c sw/ports/gem900/build/libref.c 2>&1 | tee -a "$LOG"
+          G=sw/ports/gem900
+          python3 $G/tools/rsc2be.py $G/aes/gem.rsc gem.rsc 2>&1 | tee -a "$LOG"
+          python3 $G/tools/rsc2be.py $G/desktop/desktop.rsc desktop.rsc 2>&1 | tee -a "$LOG"
+          python3 $G/tools/icn2be.py $G/desktop/deskhi.icn deskhi.icn 2>&1 | tee -a "$LOG"
+          cp $G/build/desktop.inf desktop.inf
+          # AES (39 modules) and Desktop (25) together pass segld's 64
+          sed -i 's/^#define MAXMOD\t64$/#define MAXMOD\t96/' m9/ports/moria900/segld/segld.c
+          grep -n '^#define MAXMOD' m9/ports/moria900/segld/segld.c 2>&1 | tee -a "$LOG"
+          python3 tools/mkshar.py aes 60000 $G/aes/*.c $G/aes/*.h \
+            $G/coherent/vdisrv.c $G/coherent/vdi.c $G/coherent/vfont.h \
+            m9/ports/moria900/segld/segld.c $G/build/libref.c $G/build/vaprobe.c 2>&1 | tee -a "$LOG"
+          python3 tools/mkshar.py desk 60000 \
+            $(ls $G/desktop/*.c | grep -v -e icn2xml -e xml2icn -e '/int3.c' -e '/main.c') \
+            $G/desktop/*.h $G/desktop/ppdinc/*.h 2>&1 | tee -a "$LOG"
           python3 tools/inject_wump.py coherent-fd.img gemaes-src.img \
-            sw/ports/gem900/build/gemaes.sh sw/ports/gem900/build/run.sh gem.rsc aes*.sh 2>&1 | tee -a "$LOG"
+            $G/build/gemaes.sh $G/build/run.sh gem.rsc desktop.rsc deskhi.icn desktop.inf \
+            aes*.sh desk*.sh 2>&1 | tee -a "$LOG"
       - name: Real build, then build and run the AES
         timeout-minutes: 120
         run: |
