@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the Umoria memory-fit probe trees for the C900 (Coherent 0.7.3).
 
-usage: mkprobe.py UMORIA_SOURCE_DIR COHERENT_SYSROOT_INCLUDE OUTDIR
+usage: mkprobe.py UMORIA_SOURCE_DIR COHERENT_SYSROOT_INCLUDE OUTDIR [SEGLD_C]
 
 Writes two host trees, each small enough for one Coherent floppy:
   OUTDIR/umsyn  synthetic tests: type sizes, big data (bss, one >64 KB
@@ -14,7 +14,7 @@ Writes two host trees, each small enough for one Coherent floppy:
 
 Everything is K&R C: Coherent's cc has no prototypes.
 """
-import os, random, shutil, subprocess, sys
+import os, random, re, shutil, subprocess, sys
 
 def w(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -232,6 +232,36 @@ main() { printf("rel %d\n", f(5)); exit(0); }
         'cp /lib/libc.a /work/um/libc.a', 'cp /lib/crts0.o /work/um/crts0.o',
         'sync', 'echo X DONE']) + '\n')
 
+def segldtest(d, segld_src):
+    """The hand-made large model: build segld inside Coherent and load
+    rel.o + relm2.o (and a 40 KB-bss module that pushes them into other
+    segments) from heap blocks."""
+    shutil.copy(segld_src, f'{d}/segld.c')
+    w(f'{d}/relm2.c', r'''#include <stdio.h>
+extern int f();
+char ext[4];
+int h(x) int x; { return x * 2; }
+int umain(argc, argv) int argc; char *argv[];
+{
+	printf("rel %d argc %d %s\n", f(5), argc, argv[0]);
+	return 3;
+}
+''')
+    w(f'{d}/big.c', r'''static char big[40000];
+int bigf() { big[1] = 1; return big[39999]; }
+''')
+    w(f'{d}/list1', 'rel.o\nrelm2.o\n')
+    w(f'{d}/list2', ': a big module first\nbig.o\nrel.o\nrelm2.o\n')
+    w(f'{d}/runld', '\n'.join([
+        ': segld test', 'L=/work/um/ld.log', 'cd /work/um',
+        'echo "== segld" > $L', 'cc segld.c >> $L 2>&1', 'echo "cc $?" >> $L',
+        'mv l.out segld', 'size segld >> $L 2>&1',
+        'cc -c rel.c >> $L 2>&1', 'cc -c relm2.c >> $L 2>&1', 'cc -c big.c >> $L 2>&1',
+        'SEGLD=/work/um/segld', 'export SEGLD',
+        'echo "== list1" >> $L', './segld -v list1 a b >> $L 2>&1', 'echo "run $?" >> $L',
+        'echo "== list2" >> $L', './segld -v list2 >> $L 2>&1', 'echo "run $?" >> $L',
+        'sync', 'echo LD DONE']) + '\n')
+
 def runsyn():
     """Coherent sh: ':' comments only (a '#' line is a syntax error),
     no case, no backticks - everything unrolled on the host."""
@@ -308,6 +338,20 @@ extern int LINES, COLS;
 ''',
 }
 
+COMPAT = """#define O_CREAT 0x100
+#define O_EXCL 0x200
+#define O_TRUNC 0x400
+#define L_SET 0
+#define SIGFPE 12
+#define SIGILL 13
+#define SIGIOT 14
+"""
+
+def stripvoid(text):
+    """Coherent's code generator dies on (void) applied to a call that
+    returns a pointer or long ("No match / Cast S8"): drop the casts."""
+    return re.sub(r'\(void\)\s*(?=[A-Za-z_(*])', '', text)
+
 def sources(src, d, sysroot):
     """Preprocess each Umoria .c on the host against Coherent's own
     headers (sysroot) plus stubs for what Coherent lacks: Coherent's cpp
@@ -324,6 +368,7 @@ def sources(src, d, sysroot):
         if name.endswith('.h'):
             shutil.copy(os.path.join(src, name), tmp)
     w(f'{tmp}/config.h', cfg)
+    w(f'{stubs}/c900compat.h', COMPAT)
     bad = []
     outs = []
     for name in sorted(os.listdir(src)):
@@ -333,13 +378,14 @@ def sources(src, d, sysroot):
         r = subprocess.run(['gcc', '-E', '-P', '-traditional-cpp', '-nostdinc',
                             '-undef', '-DZ8001', '-DCOHERENT', '-DNO_STDINT', '-Dunix',
                             '-I', tmp, '-I', stubs, '-I', sysroot,
+                            '-include', os.path.join(stubs, 'c900compat.h'),
                             os.path.join(tmp, name)],
                            capture_output=True, text=True)
         if r.returncode:
             bad.append(name)
             print(f'host cpp failed on {name}:\n{r.stderr[:2000]}')
             continue
-        text = '\n'.join(ln for ln in r.stdout.split('\n') if ln.strip())
+        text = stripvoid('\n'.join(ln for ln in r.stdout.split('\n') if ln.strip()))
         outs.append((name, text + '\n'))
     shutil.rmtree(d)
     if bad:
@@ -356,12 +402,14 @@ def sources(src, d, sysroot):
     w(os.path.join(os.path.dirname(d), 'umsyn', 'runum'), runum(parts[1], parts[2]))
 
 def main():
-    if len(sys.argv) != 4:
+    if len(sys.argv) not in (4, 5):
         raise SystemExit(__doc__)
     src, sysroot, out = sys.argv[1], sys.argv[2], sys.argv[3]
     for sub in ('umsyn', 'umsrc', 'umsrc1', 'umsrc2'):
         shutil.rmtree(os.path.join(out, sub), ignore_errors=True)
     synthetic(os.path.join(out, 'umsyn'))
+    if len(sys.argv) == 5:
+        segldtest(os.path.join(out, 'umsyn'), sys.argv[4])
     sources(src, os.path.join(out, 'umsrc'), sysroot)
     for sub in ('umsyn', 'umsrc1', 'umsrc2'):
         tot = 0

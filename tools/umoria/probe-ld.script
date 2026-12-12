@@ -1,0 +1,46 @@
+# Umoria: segld loader test, then a compile pass over the Umoria sources with
+# the (void)-cast workaround. Leaves ld.log and um.log in /work/um.
+mark umoria probe: synthetic tests floppy
+floppy umsyn-fd.img
+type /etc/mount /dev/fd1 /f0
+prompt 100000000
+type mkdir /work
+prompt
+type cpdir /f0/umsyn /work/um
+prompt 600000000
+type /etc/umount /dev/fd1
+prompt 100000000
+mark umoria probe: umoria sources floppy 1
+floppy umsrc1-fd.img
+type /etc/mount /dev/fd1 /f0
+prompt 100000000
+type cpdir /f0/umsrc1/src /work/um/src1
+prompt 600000000
+type /etc/umount /dev/fd1
+prompt 100000000
+mark umoria probe: umoria sources floppy 2
+floppy umsrc2-fd.img
+type /etc/mount /dev/fd1 /f0
+prompt 100000000
+type cpdir /f0/umsrc2/src /work/um/src2
+prompt 600000000
+type /etc/umount /dev/fd1
+prompt 100000000
+type ls /work/um /work/um/src2
+prompt
+dump after-copy
+type cd /work/um
+prompt
+mark umoria: segld loader test
+type sh runld
+look LD DONE 3000000000
+dump after-ld
+mark umoria: compile pass
+type sh runum
+look UM DONE 60000000000
+dump after-um
+type cd /
+prompt
+type sync
+prompt 100000000
+flush
