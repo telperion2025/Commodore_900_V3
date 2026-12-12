@@ -93,8 +93,12 @@ jobs:
           set -o pipefail
           script="tools/bsdgames/$SESSION.script"
           [ -f "$SESSION.gen.script" ] && script="$SESSION.gen.script"
+          set +e
           ./bin/mkgames "$script" games-hd.img --verbose 2>&1 \
-            | grep -v '\[trace\]' | tee -a "$LOG"
+            | grep --line-buffered -v '\[trace\]' | tee -a "$LOG"
+          rc=${PIPESTATUS[0]}
+          echo "mkgames exit status $rc" | tee -a "$LOG"
+          exit $rc
       - name: Report the logs left on the hard disk
         if: always()
         run: |
