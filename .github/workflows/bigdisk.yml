@@ -19,10 +19,10 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['tools/mkbigdisk.pas', 'tools/bigdisk_kernel.py',
+    paths: ['tools/mkbigdisk.pas', 'tools/fetch_roms.sh', '.github/actions/c900-setup/**', 'tools/bigdisk_kernel.py',
             'tools/bigdisk_fsck.py', '.github/workflows/bigdisk.yml']
   pull_request:
-    paths: ['tools/mkbigdisk.pas', 'tools/bigdisk_kernel.py',
+    paths: ['tools/mkbigdisk.pas', 'tools/fetch_roms.sh', '.github/actions/c900-setup/**', 'tools/bigdisk_kernel.py',
             'tools/bigdisk_fsck.py', '.github/workflows/bigdisk.yml']
 
 permissions:
@@ -36,29 +36,21 @@ env:
 jobs:
   bigdisk:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        rom: [real, synthetic]
     timeout-minutes: 60
+    env:
+      C900_ROM: ${{ matrix.rom }}   # tools/fetch_roms.sh: real or synthetic boot ROM
     steps:
       - uses: actions/checkout@v4
-      - name: Install FPC >= 3.2.2
-        run: |
-          set -o pipefail
-          { sudo apt-get update; sudo apt-get install -y fp-compiler-3.2.2; fpc -iV; } 2>&1 | tee -a "$LOG"
-      - name: Fetch boot EPROMs (runtime only, pinned MD5, never published)
-        timeout-minutes: 10
-        run: |
-          set -o pipefail
-          bash tools/fetch_roms.sh 2>&1 | tee -a "$LOG"
-      - name: Fetch Coherent Vol3 (pinned MD5, fatal on mismatch)
-        timeout-minutes: 5
-        run: |
-          set -o pipefail
-          {
-            curl -fsSL -o "$VOL3" \
-              "https://bozimmerman.com/anonftp/pub/cbm/firmware/computers/c900/Coherent.0.7.3.Vol3.bin" \
-              || curl -fsSL -o "$VOL3" \
-              "http://ftp.zimmers.net/anonftp/pub/cbm/firmware/computers/c900/Coherent.0.7.3.Vol3.bin"
-            echo "$VOL3_MD5  $VOL3" | md5sum -c -
-          } 2>&1 | tee -a "$LOG"
+      - name: Harness setup (FPC, boot ROM per matrix, Vol3)
+        uses: ./.github/actions/c900-setup
+        with:
+          rom: ${{ matrix.rom }}
+          vol3: true
+          log: ${{ env.LOG }}
       - name: Build the factory
         run: |
           set -o pipefail
@@ -96,7 +88,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: bigdisk-${{ github.run_id }}
+          name: bigdisk-${{ matrix.rom }}-${{ github.run_id }}
           path: out/
           retention-days: 14
           if-no-files-found: warn
