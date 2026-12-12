@@ -15,6 +15,10 @@ name: umoria
 
 on:
   workflow_dispatch:
+    inputs:
+      script:
+        description: 'tools/umoria/NAME.script'
+        default: 'probe-syn'
   push:
     paths: ['tools/umoria/**', '.github/workflows/umoria.yml']
 
@@ -27,6 +31,7 @@ env:
   VOL3_MD5: 27f66963b11a255d6e75d8947a71fc10
   UMORIA_TAG: v5.6.0
   C900P_FAST_XLATE: '1'
+  SCRIPT: ${{ inputs.script || 'probe-syn' }}
 
 jobs:
   probe:
@@ -70,7 +75,7 @@ jobs:
         run: |
           {
             python3 tools/umoria/cohdump.py "$VOL3" /usr/include/l.out.h /usr/include/mtype.h /usr/include/mdata.h /usr/include/stdio.h
-            python3 tools/umoria/cohdump.py assets/Coherent.0.7.3.Vol2.bin --strings /bin/ccx /bin/ld /bin/size
+            python3 tools/umoria/cohdump.py assets/Coherent.0.7.3.Vol2.bin --strings /bin/ccx /bin/ld /bin/nld /bin/size
             python3 tools/umoria/cohdump.py "$VOL3" --strings /lib/cc0 /lib/cc2
           } 2>&1 | tee -a "$LOG"
       - name: Build the factories
@@ -97,7 +102,7 @@ jobs:
         timeout-minutes: 270
         run: |
           set -o pipefail
-          ./bin/mkgames tools/umoria/probe.script umoria-hd.img --verbose 2>&1 \
+          C900_TRAPLOG=1 ./bin/mkgames "tools/umoria/$SCRIPT.script" umoria-hd.img --verbose 2>&1 \
             | grep -a -v '\[trace\]' | tee -a "$LOG"
       - name: Report the probe log
         if: always()

@@ -55,7 +55,7 @@ main()
 ''')
     def table(name, n, seed):
         r = random.Random(seed)
-        vals = [str(r.randrange(1, 99999)) for _ in range(n)]
+        vals = [str(r.randrange(1, 32000)) for _ in range(n)]
         rows = [', '.join(vals[i:i+12]) for i in range(0, n, 12)]
         return f'long {name}[{n}] = {{\n' + ',\n'.join(rows) + '\n};\n', vals
     t, v = table('t1', 6000, 1)
@@ -90,19 +90,32 @@ main()
 	exit(0);
 }
 ''')
-    # code modules: 30 functions x 50 statements each
+    # struct members: K&R 1978 kept one member namespace for all structs
+    w(f'{d}/memb.c', r'''#include <stdio.h>
+struct a { char x; int ac; int level; };
+struct b { int ac; long damage; char level; };
+struct a sa;
+struct b sb;
+main()
+{
+	sa.ac = 1; sb.ac = 2; sa.level = 3; sb.level = 4;
+	printf("memb ok %d %d %d %d\n", sa.ac, sb.ac, sa.level, sb.level);
+	exit(0);
+}
+''')
+    # code modules: 15 functions x 50 statements each (~20 KB of code)
     mods = ['k1', 'k2', 'k3', 'k4', 'k5', 'k6']
     for m in mods:
         r = random.Random(m)
         out = ['extern int g[];\n']
-        for fi in range(30):
+        for fi in range(15):
             out.append(f'int {m}f{fi}(a) int a;\n{{\n')
             for _ in range(50):
                 i, j, k = r.randrange(64), r.randrange(64), r.randrange(64)
                 out.append(f'\tg[{i}] = g[{j}] * a + g[{k}] - {r.randrange(1, 999)};\n')
             out.append('\treturn g[a & 63];\n}\n')
         out.append(f'int {m}all(a) int a;\n{{\n\tint s;\n\ts = 0;\n')
-        for fi in range(30):
+        for fi in range(15):
             out.append(f'\ts += {m}f{fi}(a);\n')
         out.append('\treturn s;\n}\n')
         w(f'{d}/{m}.c', ''.join(out))
@@ -130,8 +143,14 @@ def runsyn():
         o.extend([f'echo "== {tag}" >> $L', 'rm l.out', f'{cmd} >> $L 2>&1',
                   'echo "cc $?" >> $L', 'size l.out >> $L 2>&1',
                   './l.out >> $L 2>&1', 'echo "run $?" >> $L'])
-    for t in ['dbss', 'dhuge', 'di1', 'di2', 'mtest']:
+    build('memb cc', 'cc memb.c')
+    build('memb ccx plain', '/bin/ccx memb.c')
+    build('memb ccx pval', '/bin/ccx -VSPVAL memb.c')
+    build('memb ccx inu', '/bin/ccx -VSINU memb.c')
+    build('memb ccx ureg uvar', '/bin/ccx -VSUREG -VSUVAR memb.c')
+    for t in ['di1', 'di2']:
         build(t, f'cc {t}.c')
+    o.append('df >> $L 2>&1')
     o.append('echo "== modules" >> $L')
     for m in ['k1', 'k2', 'k3', 'k4', 'k5', 'k6']:
         o.extend([f'cc -c {m}.c >> $L 2>&1', f'size {m}.o >> $L 2>&1'])
