@@ -4,7 +4,8 @@
 Spread the top-level entries of a staged source tree (kit, mkall, games,
 one directory per game) over as many floppies as needed, into
 stage-split/games-fdN/, and write OUT_SCRIPT: TEMPLATE with its
-'@COPY@' line replaced by the floppy swaps and copy commands.
+'@COPY@' line replaced by the floppy swaps and copy commands, each
+floppy followed by 'mkall -c' for its games.
 
 A Coherent floppy from mkcoherent has 2300 512-byte blocks; the budget
 below leaves room for inodes, directories and indirect blocks.
@@ -70,6 +71,17 @@ def main():
                 lines += [f'type cp /f0/bsdgames/{e} /usr/src/bsdgames/{e}',
                           'prompt 400000000']
         lines += ['type /etc/umount /dev/fd1', 'prompt 100000000']
+        # Coherent's root filesystem (10149 blocks) cannot hold every
+        # source tree at once: build this floppy's games now, keeping
+        # only their logs (mkall -c)
+        built = [e for e in ents if e in games]
+        if built:
+            lines += [f'mark games: mkall {" ".join(built)}',
+                      'type cd /usr/src/bsdgames', 'prompt',
+                      f'type sh mkall -c {" ".join(built)}',
+                      'prompt 100000000000',
+                      'type df', 'prompt',
+                      'type cd /', 'prompt']
         print(f'games-fd{k}: {" ".join(ents)}')
     text = open(template).read()
     assert '\n@COPY@\n' in text

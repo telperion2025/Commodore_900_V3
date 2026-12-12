@@ -19,8 +19,8 @@ on:
         description: 'session name (tools/bsdgames/NAME.script)'
         default: 'probe'
       software_ref:
-        description: 'Commodore_900_software ref with the ports'
-        default: 'main'
+        description: 'Commodore_900_software ref with the ports (empty: claude/bsdgames-coherent)'
+        default: ''
   push:
     paths: ['tools/mkgames.pas', 'tools/cofs_pack.py', 'tools/games_report.py',
             'tools/bsdgames/**', 'src/**', '.github/workflows/bsdgames.yml']
@@ -105,7 +105,7 @@ jobs:
         if: always()
         run: |
           mkdir -p out
-          for f in games-hd.img devsys-hd.img *-fd.img; do
+          for f in games-hd.img devsys-hd.img *-fd.img games-fd*.img; do
             [ -f "$f" ] && gzip -9c "$f" > "out/$f.gz"
           done
           cp "$LOG" out/ 2>/dev/null || true
