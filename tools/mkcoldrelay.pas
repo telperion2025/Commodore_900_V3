@@ -1072,7 +1072,7 @@ begin
   WriteLn('CYCPROF ', Tag, ' per frame: user=', Total div N, ' kernel=',
     S.KernelCyc div N);
   SetLength(Used, Length(S.CHist));
-  for J := 1 to 60 do
+  for J := 1 to 250 do
   begin
     Best := -1;
     for I := 0 to High(S.CHist) do
