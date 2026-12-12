@@ -916,12 +916,7 @@ begin
   Drain(S, Mouse, 'left button down on Open');
   Mouse.SetButtons(0);
   Drain(S, Mouse, 'left button up');
-  { the window opening in stages, to see what draws over what }
-  Shot('gemaes-8a-open.pbm', 20000000);
-  Shot('gemaes-8b-open.pbm', 40000000);
-  Shot('gemaes-8c-open.pbm', 80000000);
-  Shot('gemaes-8d-open.pbm', 160000000);
-  Shot('gemaes-8-window.pbm', 700000000);
+  Shot('gemaes-8-window.pbm', 1000000000);
 
   S.Run(200000000);
   S.TypeLine('sync');
