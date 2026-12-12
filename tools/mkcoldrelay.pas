@@ -1252,6 +1252,15 @@ begin
   Bli := Bench(S, 'w', 'blit', Frames);
   Dit := Bench(S, 'd', 'dither', Frames);
   Wri := Bench(S, 'k', 'write', Frames);
+  { the frame mark alone (no render, no blit): what the kernel costs
+    a frame whatever the game does }
+  StartCycles(S);
+  S.CycArm := Length(S.Marks) + 1;
+  Bench(S, 'z', 'sync', Frames);
+  DumpCycles(S, 'sync', Frames);
+  SetLength(S.CHist, 0);
+  SetLength(S.KHist, 0);
+  S.CycArm := 0;
   StartCycles(S);
   S.CycArm := Length(S.Marks) + 1;     { the run's start mark }
   Both := Bench(S, 'b', 'frame', Frames);
