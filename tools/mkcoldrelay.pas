@@ -61,6 +61,7 @@ type
     Hist: array of LongWord;   { 64K buckets by pc offset }
     KernelSteps: Int64;        { steps in system mode while profiling }
     CHist: array of Int64;     { estimated user cycles by 16-byte pc bucket }
+    KHist: array of Int64;     { kernel cycles by 16-byte bucket of seg:off }
     KernelCyc: Int64;          { estimated kernel cycles while profiling }
     CycArm: LongInt;           { zero the cycle profile at this mark (skip start-up) }
     MulDiv: array[0..3] of Int64;  { MULTL MULT DIVL DIV executed }
@@ -352,7 +353,11 @@ begin
   C1 := EstCycles(Op1, Op2);
   Inc(Cyc, C1);
   if Cpu.SysMode then
-    Inc(KernelCyc, C1)
+  begin
+    Inc(KernelCyc, C1);
+    if Length(KHist) > 0 then
+      Inc(KHist[(SavePc shr 4) and $7FFFF], C1);
+  end
   else if Length(CHist) > 0 then
     Inc(CHist[(SavePc and $FFFF) shr 4], C1);
 end;
@@ -382,6 +387,8 @@ begin
     if (CycArm > 0) and (Length(Marks) = CycArm) and (Length(CHist) > 0) then
     begin
       FillChar(CHist[0], Length(CHist) * SizeOf(Int64), 0);
+      if Length(KHist) > 0 then
+        FillChar(KHist[0], Length(KHist) * SizeOf(Int64), 0);
       KernelCyc := 0;
     end;
   end;
@@ -1084,6 +1091,24 @@ begin
     Used[Best] := True;
     WriteLn('CYCPC ', IntToHex(Best * 16, 4), ' ', S.CHist[Best] div N);
   end;
+  { the kernel's share, by segment:offset }
+  if Length(S.KHist) = 0 then
+    Exit;
+  SetLength(Used, 0);
+  SetLength(Used, Length(S.KHist));
+  for J := 1 to 60 do
+  begin
+    Best := -1;
+    for I := 0 to High(S.KHist) do
+      if (not Used[I]) and (S.KHist[I] > 0) then
+        if (Best < 0) or (S.KHist[I] > S.KHist[Best]) then
+          Best := I;
+    if Best < 0 then
+      Break;
+    Used[Best] := True;
+    WriteLn('KCYCPC ', IntToHex(Best shr 12, 2), ':', IntToHex((Best and $FFF) * 16, 4),
+      ' ', S.KHist[Best] div N);
+  end;
 end;
 
 procedure StartCycles(S: TSession);
@@ -1093,6 +1118,9 @@ begin
   SetLength(S.CHist, 4096);
   for I := 0 to High(S.CHist) do
     S.CHist[I] := 0;
+  SetLength(S.KHist, $80000);
+  for I := 0 to High(S.KHist) do
+    S.KHist[I] := 0;
   S.KernelCyc := 0;
 end;
 
@@ -1202,8 +1230,11 @@ begin
   RunQuiet(S, 400000000, 'C-asm2');
   TypeAny(S, 'nm /bin/coldrelay > nm.txt');
   RunQuiet(S, 100000000, 'C-nm');
+  { the kernel's symbols, to read the KCYCPC buckets }
+  TypeAny(S, 'nm -n /coherent > knm.txt');
+  RunQuiet(S, 100000000, 'C-knm');
   { the CI reads these back from the floppy image }
-  S.TypeLine('cp nm.txt crplat.s crrend.s /f0');
+  S.TypeLine('cp nm.txt knm.txt crplat.s crrend.s /f0');
   S.WaitFor('# ', 'copy outputs to the floppy', 600000000);
   S.TypeLine('df');
   S.WaitFor('# ', 'df', 200000000);
