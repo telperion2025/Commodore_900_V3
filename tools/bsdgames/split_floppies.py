@@ -29,6 +29,8 @@ def blocks(path):
         total += blocks(os.path.join(path, name))
     return total
 
+GAME_BUDGET = 4000000000   # steps; about 40 minutes of runner time
+
 def main():
     stage, template, out = sys.argv[1:4]
     entries = sorted(os.listdir(stage))
@@ -75,12 +77,18 @@ def main():
         # source tree at once: build this floppy's games now, keeping
         # only their logs (mkall -c)
         built = [e for e in ents if e in games]
+        # one mkall per game, each with a finite budget: mkall's own tmo
+        # limits (make 900 s, install 600 s, smoke 400 s) fit inside it,
+        # so a game that still hangs ends the session here - mkgames
+        # flushes the hard disk on the way out and the report step reads
+        # results.log and the logs of every game before it
         if built:
-            lines += [f'mark games: mkall {" ".join(built)}',
-                      'type cd /usr/src/bsdgames', 'prompt',
-                      f'type sh mkall -c {" ".join(built)}',
-                      'prompt 100000000000',
-                      'type df', 'prompt',
+            lines += ['type cd /usr/src/bsdgames', 'prompt']
+            for g in built:
+                lines += [f'mark games: mkall {g}',
+                          f'type sh mkall -c {g}',
+                          f'prompt {GAME_BUDGET}']
+            lines += ['type df', 'prompt',
                       'type cd /', 'prompt']
         print(f'games-fd{k}: {" ".join(ents)}')
     text = open(template).read()
