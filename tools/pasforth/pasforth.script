@@ -16,10 +16,18 @@ type ranlib /lib/libc.a
 prompt 400000000
 type ranlib /lib/libm.a
 prompt 400000000
-mark pasforth: build and test
-type sh build
-prompt 100000000000
-dump check
+mark pasforth: forth900 make and check
+type sh build forth
+prompt 40000000000
+dump forth-check
+mark pasforth: pas900 make and install
+type sh build pas
+prompt 40000000000
+dump pas-built
+mark pasforth: pas900 battery (34 compiles, the long step)
+type sh build check
+prompt 400000000000
+dump pas-check
 mark pasforth: forth prompt
 type forth
 run 20000000

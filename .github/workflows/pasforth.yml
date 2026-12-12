@@ -37,7 +37,7 @@ env:
 jobs:
   pasforth:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 330
     steps:
       - uses: actions/checkout@v4
       - name: Check out forth900 and pas900 (Commodore_900_software)
@@ -87,7 +87,7 @@ jobs:
           set -o pipefail
           bash tools/pasforth/pack.sh sw 2>&1 | tee -a "$LOG"
       - name: Build and test forth900 and pas900 inside Coherent
-        timeout-minutes: 75
+        timeout-minutes: 300
         run: |
           set -o pipefail
           ./bin/mkgames tools/pasforth/pasforth.script pf-hd.img --verbose 2>&1 \
