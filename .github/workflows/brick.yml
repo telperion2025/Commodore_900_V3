@@ -25,7 +25,7 @@ on:
     inputs:
       game_ref:
         description: Commodore_900_software ref with own/brick900
-        default: own/brick
+        default: main
   push:
     branches: [main, 'claude/brick**']
     paths: ['tools/mkbrick.pas', '.github/workflows/brick.yml']
@@ -39,7 +39,7 @@ env:
   LOG: ci-run.log
   VOL3: assets/Coherent.0.7.3.Vol3.bin
   VOL3_MD5: 27f66963b11a255d6e75d8947a71fc10   # pinned from run 48598722314
-  GAME_REF: ${{ inputs.game_ref || 'own/brick' }}
+  GAME_REF: ${{ inputs.game_ref || 'main' }}
   GAME: sw/own/brick900
 
 jobs:
