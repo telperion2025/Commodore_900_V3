@@ -842,6 +842,9 @@ var
   I: Integer;
 
 begin
+  { flush stdout on every line: piped through tee in CI it is block
+    buffered, and a crash then loses the last minutes of the log }
+  TextRec(Output).FlushFunc := TextRec(Output).InOutFunc;
   RomLo := 'assets/roms/EPROM_C_900_boot-L_V_1.0.bin';
   RomHi := 'assets/roms/EPROM_C_900_boot-H_V_1.0.bin';
   Vol1 := 'assets/Coherent.0.7.3.Vol1.Hi.Res.bin';
