@@ -136,6 +136,7 @@ jobs:
           cp "$LOG" out/ 2>/dev/null || true
           if ls shot-*.pbm >/dev/null 2>&1; then
             python3 tools/umoria/pbm2png.py shot-*.pbm && cp shot-*.png out/
+            for f in shot-*.png; do echo "<<<SHOT $f"; base64 -w0 "$f"; echo; echo ">>>"; done
           fi
       - name: Upload outputs
         if: always()
