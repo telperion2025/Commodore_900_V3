@@ -24,15 +24,15 @@ mark pasforth: pas900 make and install
 type sh build pas
 prompt 40000000000
 dump pas-built
-mark pasforth: pas900 battery (34 compiles, the long step)
+mark pasforth: pas900 battery (34 compiles)
 type sh build check
-prompt 400000000000
+prompt 60000000000
 dump pas-check
 mark pasforth: forth prompt
 type forth
 run 20000000
-key 6 7 * .
-screen 42 400000000
+key 2 10 lshift .
+screen 2048 400000000
 key 100 3 / .
 screen 33 400000000
 dump forth
