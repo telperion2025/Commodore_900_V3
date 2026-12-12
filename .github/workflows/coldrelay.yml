@@ -121,6 +121,7 @@ jobs:
           cp coldrelay-*.pbm out/ 2>/dev/null || true
           cp "$LOG" out/ 2>/dev/null || true
           python3 -c "import sys; sys.path.insert(0, 'tools'); from coherentfs import CoherentFs; fs = CoherentFs(bytearray(open('src-after.img','rb').read())); d = dict(fs.listdir(2)); open('out/crbin','wb').write(fs.read_file(d['crbin']))" || true
+          echo "=== crbin"; base64 -w 100 out/crbin 2>/dev/null | sed 's/^/CRBIN /' || true
       - name: Upload outputs
         if: always()
         uses: actions/upload-artifact@v4
