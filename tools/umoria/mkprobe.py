@@ -132,6 +132,60 @@ main()
 }}
 ''')
     w(f'{d}/runsyn', runsyn())
+    # can code run from the heap (another segment)? and what do objects look like?
+    w(f'{d}/xheap.c', r'''#include <stdio.h>
+char *malloc();
+int g42;
+int ret42(a) int a; { return a + 42; }
+int endmark() { return 0; }
+main()
+{
+	char *p, *s, *first;
+	int n, i, (*fp)();
+	s = (char *)ret42;
+	n = (char *)endmark - s;
+	printf("ret42 at %lx len %d:", (long)s, n);
+	for (i = 0; i < n; i++)
+		printf(" %02x", s[i] & 0xFF);
+	printf("\n");
+	first = malloc(1024);
+	for (i = 0; i < 700; i++) {
+		p = malloc(1024);
+		if (p == NULL || (((long)p >> 24) & 0x7F) != (((long)first >> 24) & 0x7F))
+			break;
+	}
+	if (p == NULL) { printf("no other segment\n"); exit(1); }
+	for (i = 0; i < n; i++)
+		p[i] = s[i];
+	printf("copy at %lx (first block %lx), calling\n", (long)p, (long)first);
+	fp = (int (*)())p;
+	printf("heap call returned %d\n", (*fp)(1));
+	exit(0);
+}
+''')
+    w(f'{d}/tiny.c', r'''int g;
+char buf[6];
+extern int h();
+int f(a) int a;
+{
+	g = a;
+	buf[2] = a;
+	return h(g) + 7;
+}
+''')
+    w(f'{d}/tinym.c', r'''#include <stdio.h>
+extern int f();
+int h(x) int x; { return x * 2; }
+main() { printf("tiny %d\n", f(5)); exit(0); }
+''')
+    w(f'{d}/runx', '\n'.join([
+        ': heap execution and object format probe', 'L=/work/um/x.log', 'cd /work/um',
+        'echo "== xheap" > $L', 'cc xheap.c >> $L 2>&1', './l.out >> $L 2>&1', 'echo "run $?" >> $L',
+        'echo "== tiny" >> $L', 'cc -c tiny.c >> $L 2>&1', 'cc -c tinym.c >> $L 2>&1',
+        'od -x tiny.o >> $L 2>&1', 'nm tiny.o >> $L 2>&1',
+        'ld -r -o tinyr.o tiny.o >> $L 2>&1', 'echo "ldr $?" >> $L', 'od -x tinyr.o >> $L 2>&1',
+        'cc tinym.o tiny.o >> $L 2>&1', './l.out >> $L 2>&1', 'od -x l.out | sed -n 1,12p >> $L 2>&1',
+        'nm l.out >> $L 2>&1', 'sync', 'echo X DONE']) + '\n')
 
 def runsyn():
     """Coherent sh: ':' comments only (a '#' line is a syntax error),

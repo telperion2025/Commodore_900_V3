@@ -1,0 +1,11 @@
+# Umoria memory-fit probe, synthetic stage only: copy the two probe floppies onto the hard
+# disk, run runprobe (cc, size, run) and leave /work/um/probe.log there.
+mark umoria probe: heap execution
+type sh runx
+look X DONE 5000000000
+dump after-x
+type cd /
+prompt
+type sync
+prompt 100000000
+flush
