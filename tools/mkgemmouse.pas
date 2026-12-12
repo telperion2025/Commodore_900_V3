@@ -720,6 +720,57 @@ begin
     Die('the C900 screen does not match the host rendering of the VDI demo');
 end;
 
+const
+  ARROW: array[0..15] of LongWord = ($8000, $C000, $E000, $F000, $F800,
+    $FC00, $FE00, $FF00, $FF80, $FC00, $EC00, $C600, $8600, $0300, $0300,
+    $0000);
+
+{ the reference bitmap as the C900 stores it (black = 0 bits) }
+function RefRaw(const Path: string): TByteArr;
+var
+  Ref: TByteArr;
+  Off, I: LongInt;
+begin
+  Ref := LoadFileBytes(Path);
+  Off := Length(Ref) - 1024 * 800 div 8;
+  SetLength(Result, 1024 * 800 div 8);
+  for I := 0 to High(Result) do
+    Result[I] := (not Ref[Off + I]) and $FF;
+end;
+
+{ XOR the vdisrv arrow at (X,Y) into a raw bitmap copy }
+procedure XorArrow(var B: TByteArr; X, Y: LongInt);
+var
+  R, Col, Sh: LongInt;
+  Bits: LongWord;
+begin
+  Col := X shr 3;
+  Sh := X and 7;
+  for R := 0 to 15 do
+  begin
+    if Y + R >= 800 then
+      Break;
+    Bits := ARROW[R] shl (8 - Sh);
+    B[(Y + R) * 128 + Col] := B[(Y + R) * 128 + Col] xor ((Bits shr 16) and $FF);
+    if Col + 1 < 128 then
+      B[(Y + R) * 128 + Col + 1] := B[(Y + R) * 128 + Col + 1] xor ((Bits shr 8) and $FF);
+    if Col + 2 < 128 then
+      B[(Y + R) * 128 + Col + 2] := B[(Y + R) * 128 + Col + 2] xor (Bits and $FF);
+  end;
+end;
+
+function DiffRows(S: TSession; const Want: TByteArr; Rows: LongInt): LongInt;
+var
+  P: PByteArray;
+  I: LongInt;
+begin
+  P := PByteArray(THiResConsole(S.Board.Video).Vram);
+  Result := 0;
+  for I := 0 to Rows * 128 - 1 do
+    if P^[I] <> Want[I] then
+      Inc(Result);
+end;
+
 procedure RunWithMouse(S: TSession; M: TSerialMouse; N: Int64);
 var
   I: Int64;
@@ -757,6 +808,9 @@ var
   S: TSession;
   Blocks: LongInt;
   Mouse: TSerialMouse;
+  Want: TByteArr;
+  D: LongInt;
+  Steps: Int64;
 
 begin
   RomLo := 'assets/roms/EPROM_C_900_boot-L_V_1.0.bin';
@@ -860,4 +914,56 @@ begin
   DumpPbm(S, 'vdidemo-c900.pbm');
   CompareWithReference(S, RefPath, 750);
   WriteLn('PASS: vdidemo matches the host rendering byte for byte');
+
+  WriteLn('[6] GEM client + VDI server over pipes, with the serial mouse');
+  S.TypeLine('cc vdisrv.c');
+  S.WaitFor('# ', 'the Coherent cc compile of vdisrv.c', CC_TIMEOUT);
+  DumpScreen(S, 'F-cc-vdisrv');
+  S.TypeLine('mv l.out /bin/vdisrv');
+  S.WaitFor('# ', 'mv l.out', 200000000);
+  if Pos('mv: l.out', THiResConsole(S.Board.Video).KernelText) > 0 then
+    Die('cc vdisrv.c produced no l.out (see the cc output above)');
+  S.TypeLine('cc gemdemo.c');
+  S.WaitFor('# ', 'the Coherent cc compile of gemdemo.c', CC_TIMEOUT);
+  DumpScreen(S, 'F-cc-gemdemo');
+  S.TypeLine('mv l.out /bin/gemdemo');
+  S.WaitFor('# ', 'mv l.out', 200000000);
+  if Pos('mv: l.out', THiResConsole(S.Board.Video).KernelText) > 0 then
+    Die('cc gemdemo.c produced no l.out (see the cc output above)');
+  Mouse.Free;
+  Mouse := TSerialMouse.Create(TSccConsole(S.Board.AuxSccs[0]));
+  S.TypeLine('gemdemo');
+  Want := RefRaw(RefPath);
+  XorArrow(Want, 512, 400);
+  { the scene drawn, cursor shown at the centre: poll until it matches }
+  Steps := 0;
+  repeat
+    RunWithMouse(S, Mouse, 5000000);
+    Inc(Steps, 5000000);
+    D := DiffRows(S, Want, 750);
+  until (D = 0) or (Steps >= 3000000000);
+  WriteLn('  gemdemo scene + cursor at (512,400): ', D,
+    ' differing bytes after ', Steps, ' steps');
+  DumpPbm(S, 'gemdemo-1-scene.pbm');
+  if D <> 0 then
+    Die('gemdemo through vdisrv did not draw the reference scene');
+  Mouse.Move(100, 50);
+  Drain(S, Mouse, 'mouse move (+100,+50) to vdisrv');
+  RunWithMouse(S, Mouse, 20000000);
+  Want := RefRaw(RefPath);
+  XorArrow(Want, 612, 450);
+  D := DiffRows(S, Want, 750);
+  WriteLn('  cursor moved to (612,450): ', D, ' differing bytes');
+  DumpPbm(S, 'gemdemo-2-moved.pbm');
+  if D <> 0 then
+    Die('the VDI server did not move the cursor with the serial mouse');
+  Mouse.SetButtons(MOUSE_BTN_RIGHT);
+  Drain(S, Mouse, 'right button (gemdemo exits)');
+  S.WaitFor('# ', 'gemdemo to exit on the right button', 500000000);
+  Want := RefRaw(RefPath);
+  D := DiffRows(S, Want, 750);
+  WriteLn('  after v_hide_c + v_clswk: ', D, ' differing bytes');
+  if D <> 0 then
+    Die('the cursor was not removed cleanly');
+  WriteLn('PASS: GEM client -> pipe -> VDI server draws the reference scene and tracks the serial mouse');
 end.

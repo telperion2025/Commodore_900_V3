@@ -82,6 +82,8 @@ jobs:
           python3 tools/inject_wump.py coherent-fd.img gemmouse-src.img \
             sw/ports/gem900/coherent/gemmouse.c sw/ports/gem900/coherent/vdi.c \
             sw/ports/gem900/coherent/vfont.h sw/ports/gem900/coherent/vdidemo.c \
+            sw/ports/gem900/coherent/vdisrv.c sw/ports/gem900/coherent/libvdi.c \
+            sw/ports/gem900/coherent/gemdemo.c \
             2>&1 | tee -a "$LOG"
       - name: Host reference rendering of the VDI demo
         run: |
@@ -98,7 +100,7 @@ jobs:
         run: |
           mkdir -p out
           python3 -m pip install --quiet pillow || true
-          for f in gemmouse-*.pbm vdidemo-*.pbm; do
+          for f in gemmouse-*.pbm vdidemo-*.pbm gemdemo-*.pbm; do
             [ -f "$f" ] && python3 -c "import sys;from PIL import Image;Image.open(sys.argv[1]).save(sys.argv[2])" "$f" "out/${f%.pbm}.png" || true
             [ -f "$f" ] && cp "$f" out/
           done
