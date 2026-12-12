@@ -1,0 +1,265 @@
+Get:1 file:/etc/apt/apt-mirrors.txt Mirrorlist [152 B]
+Hit:2 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute InRelease
+Get:3 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-updates InRelease [137 kB]
+Get:4 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-backports InRelease [137 kB]
+Get:5 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-security InRelease [137 kB]
+Get:6 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 Packages [992 kB]
+Get:7 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-updates/main Translation-en [220 kB]
+Get:8 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-updates/universe amd64v3 Packages [478 kB]
+Get:9 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-updates/universe Translation-en [161 kB]
+Get:10 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-updates/restricted amd64v3 Packages [708 kB]
+Get:11 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-updates/restricted Translation-en [145 kB]
+Get:12 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-updates/multiverse amd64v3 Packages [18.5 kB]
+Get:13 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-updates/multiverse Translation-en [2512 B]
+Get:14 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-security/main amd64v3 Packages [857 kB]
+Get:22 https://packages.microsoft.com/ubuntu/26.04/prod resolute InRelease [3964 B]
+Get:15 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-security/main Translation-en [185 kB]
+Get:16 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-security/universe amd64v3 Packages [613 kB]
+Get:17 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-security/universe Translation-en [122 kB]
+Get:18 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-security/restricted amd64v3 Packages [684 kB]
+Get:19 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-security/restricted Translation-en [142 kB]
+Get:20 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-security/multiverse amd64v3 Packages [28.7 kB]
+Get:21 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute-security/multiverse Translation-en [4024 B]
+Get:23 https://packages.microsoft.com/ubuntu/26.04/prod resolute/main amd64 Packages [213 kB]
+Get:24 https://packages.microsoft.com/ubuntu/26.04/prod resolute/main arm64 Packages [197 kB]
+Get:25 https://packages.microsoft.com/ubuntu/26.04/prod resolute/main armhf Packages [1186 B]
+Fetched 6188 kB in 0s (12.8 MB/s)
+Reading package lists...
+Reading package lists...
+Building dependency tree...
+Reading state information...
+Solving dependencies...
+The following additional packages will be installed:
+  fp-units-rtl-3.2.2 fp-utils-3.2.2
+Suggested packages:
+  fp-docs-3.2.2
+The following NEW packages will be installed:
+  fp-compiler-3.2.2 fp-units-rtl-3.2.2 fp-utils-3.2.2
+0 upgraded, 3 newly installed, 0 to remove and 201 not upgraded.
+Need to get 17.3 MB of archives.
+After this operation, 121 MB of additional disk space will be used.
+Get:1 file:/etc/apt/apt-mirrors.txt Mirrorlist [152 B]
+Get:2 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute/universe amd64v3 fp-units-rtl-3.2.2 amd64 3.2.2+dfsg-49 [8056 kB]
+Get:3 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute/universe amd64v3 fp-compiler-3.2.2 amd64 3.2.2+dfsg-49 [2342 kB]
+Get:4 http://us-west-2.ec2.archive.ubuntu.com/ubuntu resolute/universe amd64v3 fp-utils-3.2.2 amd64 3.2.2+dfsg-49 [6905 kB]
+Preconfiguring packages ...
+Fetched 17.3 MB in 1s (25.6 MB/s)
+Selecting previously unselected package fp-units-rtl-3.2.2:amd64.
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 214064 files and directories currently installed.)
+Preparing to unpack .../fp-units-rtl-3.2.2_3.2.2+dfsg-49_amd64v3.deb ...
+Unpacking fp-units-rtl-3.2.2:amd64 (3.2.2+dfsg-49) ...
+Selecting previously unselected package fp-compiler-3.2.2:amd64.
+Preparing to unpack .../fp-compiler-3.2.2_3.2.2+dfsg-49_amd64v3.deb ...
+Unpacking fp-compiler-3.2.2:amd64 (3.2.2+dfsg-49) ...
+Selecting previously unselected package fp-utils-3.2.2.
+Preparing to unpack .../fp-utils-3.2.2_3.2.2+dfsg-49_amd64v3.deb ...
+Unpacking fp-utils-3.2.2 (3.2.2+dfsg-49) ...
+Setting up fp-units-rtl-3.2.2:amd64 (3.2.2+dfsg-49) ...
+Setting up fp-compiler-3.2.2:amd64 (3.2.2+dfsg-49) ...
+update-alternatives: using /usr/bin/x86_64-linux-gnu-fpc-3.2.2 to provide /usr/bin/fpc (fpc) in auto mode
+update-alternatives: using /etc/fpc-3.2.2.cfg to provide /etc/fpc.cfg (fpc.cfg) in auto mode
+update-alternatives: using /usr/bin/fpc to provide /usr/bin/pc (pc) in auto mode
+Setting up fp-utils-3.2.2 (3.2.2+dfsg-49) ...
+update-alternatives: using /usr/lib/x86_64-linux-gnu/fpc/3.2.2 to provide /usr/lib/x86_64-linux-gnu/fpc/default (fp-utils) in auto mode
+Processing triggers for tex-common (6.20) ...
+Processing triggers for man-db (2.13.1-1build1) ...
+Not building database; man-db/auto-update is not 'true'.
+
+Running kernel seems to be up-to-date.
+
+Restarting services...
+
+Service restarts being deferred:
+ systemctl restart hosted-compute-agent.service
+
+No containers need to be restarted.
+
+No user sessions are running outdated binaries.
+
+No VM guests are running outdated hypervisor (qemu) binaries on this host.
+3.2.2
+fetching EPROM_C_900_boot-L_V_1.0.bin ...
+EPROM_C_900_boot-L_V_1.0.bin: OK (3b012295da0f72be7b6eb4c2a28c80e4)
+fetching EPROM_C_900_boot-H_V_1.0.bin ...
+EPROM_C_900_boot-H_V_1.0.bin: OK (372820dbc2e5dca437599febae482807)
+boot ROMs ready in /home/runner/work/Commodore_900_V3/Commodore_900_V3/assets/roms (untracked; see .gitignore)
+assets/Coherent.0.7.3.Vol3.bin: OK
+Free Pascal Compiler version 3.2.2+dfsg-49 [2026/02/27] for x86_64
+Copyright (c) 1993-2021 by Florian Klaempfl and others
+Target OS: Linux for x86-64
+Compiling tools/mkcoherent.pas
+Compiling ./src/C900P.Cpu.K.pas
+C900P.Cpu.K.pas(444,11) Warning: Comment level 2 found
+C900P.Cpu.K.pas(478,65) Note: Call to subroutine "function TCore.AddrAdd(Addr:LongWord;D:LongWord):DWord; Static;" marked as inline is not inlined
+C900P.Cpu.K.pas(519,23) Note: Call to subroutine "function TCore.AddrAdd(Addr:LongWord;D:LongWord):DWord; Static;" marked as inline is not inlined
+C900P.Cpu.K.pas(846,22) Note: Call to subroutine "function TCore.Rl(N:LongInt):DWord;" marked as inline is not inlined
+C900P.Cpu.K.pas(854,32) Note: Call to subroutine "function TCore.Rl(N:LongInt):DWord;" marked as inline is not inlined
+Compiling ./src/C900P.Cpu.pas
+Compiling ./src/C900P.Cpu.Ops.pas
+C900P.Cpu.Ops.pas(353,3) Note: Local variable "SField" not used
+C900P.Cpu.Ops.pas(353,11) Note: Local variable "DField" not used
+C900P.Cpu.Ops.pas(426,13) Note: Call to subroutine "procedure TCore.Zsp(Res:Byte);" marked as inline is not inlined
+C900P.Cpu.Ops.pas(428,13) Note: Call to subroutine "procedure TCore.Zsp(Res:Byte);" marked as inline is not inlined
+C900P.Cpu.Ops.pas(430,13) Note: Call to subroutine "procedure TCore.Zsp(Res:Byte);" marked as inline is not inlined
+C900P.Cpu.Ops.pas(460,36) Note: Call to subroutine "function TCore.Rl(N:LongInt):DWord;" marked as inline is not inlined
+C900P.Cpu.Ops.pas(475,36) Note: Call to subroutine "function TCore.Rl(N:LongInt):DWord;" marked as inline is not inlined
+C900P.Cpu.Ops.pas(546,3) Note: Local variable "Mask" is assigned but never used
+C900P.Cpu.Ops.pas(610,22) Warning: Local variable "Dst" does not seem to be initialized
+C900P.Cpu.Ops.pas(612,23) Warning: Local variable "Addr" does not seem to be initialized
+C900P.Cpu.Ops.pas(666,14) Note: Call to subroutine "procedure TCore.Zsp(Res:Byte);" marked as inline is not inlined
+C900P.Cpu.Ops.pas(708,3) Note: Local variable "I" not used
+C900P.Cpu.Ops.pas(726,70) Note: Call to subroutine "function TCore.Rl(N:LongInt):DWord;" marked as inline is not inlined
+C900P.Cpu.Ops.pas(748,63) Note: Call to subroutine "function TCore.Rl(N:LongInt):DWord;" marked as inline is not inlined
+C900P.Cpu.Ops.pas(815,57) Note: Call to subroutine "function TCore.Rl(N:LongInt):DWord;" marked as inline is not inlined
+C900P.Cpu.Ops.pas(820,52) Note: Call to subroutine "function TCore.Rl(N:LongInt):DWord;" marked as inline is not inlined
+C900P.Cpu.Ops.pas(861,47) Note: Call to subroutine "function TCore.FetchW:Word;" marked as inline is not inlined
+C900P.Cpu.Ops.pas(865,32) Note: Call to subroutine "function TCore.Adj(Addr:LongWord):DWord;" marked as inline is not inlined
+C900P.Cpu.Ops.pas(874,47) Note: Call to subroutine "function TCore.FetchW:Word;" marked as inline is not inlined
+C900P.Cpu.Ops.pas(878,32) Note: Call to subroutine "function TCore.Adj(Addr:LongWord):DWord;" marked as inline is not inlined
+C900P.Cpu.Ops.pas(887,47) Note: Call to subroutine "function TCore.FetchW:Word;" marked as inline is not inlined
+C900P.Cpu.Ops.pas(914,44) Note: Call to subroutine "function TCore.FetchW:Word;" marked as inline is not inlined
+C900P.Cpu.Ops.pas(968,31) Note: Call to subroutine "function TCore.Adj(Addr:LongWord):DWord;" marked as inline is not inlined
+C900P.Cpu.Ops.pas(984,3) Note: Local variable "Src" is assigned but never used
+C900P.Cpu.Ops.pas(1029,27) Note: Call to subroutine "function TCore.Rl(N:LongInt):DWord;" marked as inline is not inlined
+C900P.Cpu.Ops.pas(1053,37) Note: Call to subroutine "function TCore.Rl(N:LongInt):DWord;" marked as inline is not inlined
+C900P.Cpu.Ops.pas(1106,40) Note: Call to subroutine "function TCore.Rl(N:LongInt):DWord;" marked as inline is not inlined
+C900P.Cpu.Ops.pas(1170,46) Note: Call to subroutine "function TCore.Rl(N:LongInt):DWord;" marked as inline is not inlined
+C900P.Cpu.Ops.pas(1745,24) Note: Call to subroutine "function TCore.Adj(Addr:LongWord):DWord;" marked as inline is not inlined
+C900P.Cpu.Ops.pas(1747,24) Note: Call to subroutine "function TCore.Adj(Addr:LongWord):DWord;" marked as inline is not inlined
+C900P.Cpu.Ops.pas(1849,59) Note: Call to subroutine "function TCore.RdB(Addr:LongWord):Byte;" marked as inline is not inlined
+C900P.Cpu.Ops.pas(1849,48) Note: Call to subroutine "function TCore.AddrFromReg(Reg:LongInt):DWord;" marked as inline is not inlined
+C900P.Cpu.Ops.pas(1877,59) Note: Call to subroutine "function TCore.RdB(Addr:LongWord):Byte;" marked as inline is not inlined
+C900P.Cpu.Ops.pas(1877,48) Note: Call to subroutine "function TCore.AddrFromReg(Reg:LongInt):DWord;" marked as inline is not inlined
+Compiling ./src/C900P.Board.pas
+Compiling ./src/C900P.Bus.pas
+Compiling ./src/C900P.Mmu.pas
+Compiling ./src/C900P.Vi.pas
+Compiling ./src/C900P.Cio.pas
+Compiling ./src/C900P.Scc.pas
+Compiling ./src/C900P.Hdc.pas
+C900P.Board.pas(186,6) Note: Local variable "N" is assigned but never used
+C900P.Board.pas(189,3) Note: Local variable "Src" not used
+C900P.Board.pas(192,8) Note: Local variable "V" not used
+C900P.Board.pas(192,11) Note: Local variable "P" not used
+C900P.Board.pas(192,14) Note: Local variable "BestP" not used
+Compiling ./src/C900P.Machine.pas
+Compiling ./src/C900P.Loader.pas
+Compiling ./src/C900P.Video.Lores.pas
+Compiling ./src/C900P.Crtc.pas
+Compiling ./src/C900P.Video.Hires.pas
+C900P.Video.Hires.pas(242,3) Note: Local variable "Base" not used
+mkcoherent.pas(397,1) Warning: function result variable of a managed type does not seem to be initialized
+mkcoherent.pas(464,3) Note: Local variable "Echo" is assigned but never used
+Linking bin/mkcoherent
+17477 lines compiled, 0.4 sec
+4 warning(s) issued
+43 note(s) issued
+Free Pascal Compiler version 3.2.2+dfsg-49 [2026/02/27] for x86_64
+Copyright (c) 1993-2021 by Florian Klaempfl and others
+Target OS: Linux for x86-64
+Compiling tools/mkgamekit.pas
+mkgamekit.pas(587,1) Warning: function result variable of a managed type does not seem to be initialized
+mkgamekit.pas(654,3) Note: Local variable "Echo" is assigned but never used
+Linking bin/mkgamekit
+1127 lines compiled, 0.1 sec
+1 warning(s) issued
+1 note(s) issued
+[1/3] booting Coherent (root fs on the boot floppy, rootdev doctrine) ...
+[2/3] swapping in the blank hard-disk medium and building the filesystem with Coherent mkfs ...
+[3/3] flushing the medium to blank-fd.img ...
+  wrote 1177600 bytes (2300 blocks) - a Coherent-built filesystem
+[verify] rebooting and mounting the new image ...
+  verified: /f0/success is present on the mounted image
+done: blank-fd.img
+THE SUMP STAIR           down=0 up(pitons)=4 have=6+1 crates 
+THE DRIPPING GALLERIES   down=0 up(pitons)=7 have=8+2 crates 
+THE BROKEN BRIDGES       down=0 up(pitons)=4 have=8+2 crates 
+THE STEAM WORKS          down=0 up(pitons)=5 have=8+2 crates 
+THE DEEP SUMP            down=0 up(pitons)=8 have=9+3 crates 
+total 132
+-rw-r--r-- 1 runner runner   367 Dec 12 00:06 build.sh
+-rw-r--r-- 1 runner runner 28932 Dec 12 00:06 gfx.c
+-rw-r--r-- 1 runner runner   905 Dec 12 00:06 gfx.h
+-rw-r--r-- 1 runner runner 10733 Dec 12 00:06 gk.c
+-rw-r--r-- 1 runner runner  2347 Dec 12 00:06 gk.h
+-rw-r--r-- 1 runner runner 46408 Dec 12 00:06 lantern.c
+-rw-r--r-- 1 runner runner 12230 Dec 12 00:06 levels.c
+-rw-r--r-- 1 runner runner   895 Dec 12 00:06 levels.h
+-rw-r--r-- 1 runner runner  4829 Dec 12 00:06 lnasm.s
+-rw-r--r-- 1 runner runner  3114 Dec 12 00:06 mb.c
+lantern-fd.img: /lantern with 10 files verified; 2030 blocks (1015 KB) and 314 inodes left
+[1] booting the prebuilt dev system devsys-cached.img
+  [screen devsys write(4) tail]: load: kv: device busy
+# 
+  [screen devsys kernel decode]:
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+#                                                                                    
+  [screen devsys last disk commands]: hd op=08 lba=847 n=1 dma=098600 | hd op=08 lba=848 n=1 dma=098C00 | hd op=08 lba=849 n=1 dma=098400 | hd op=08 lba=850 n=1 dma=098200 | hd op=08 lba=187 n=1 dma=098000 | hd op=08 lba=1334 n=1 dma=097C00 | hd op=08 lba=13 n=1 dma=094A00 | hd op=08 lba=1550 n=1 dma=097E00 | hd op=08 lba=11 n=1 dma=097A00 | hd op=08 lba=1337 n=1 dma=097800
+[3] running session script tools/games/lantern.script
+=== lantern: mount the sources floppy
+  [screen ls write(4) tail]: load: kv: device busy
+  [screen ls kernel decode]:
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+# /etc/mount /dev/fd1 /f0                                                            
+#c d /f0/lantern                                                                     
+# ls -l                                                                              
+-rw-r--r--  1 root         367 Fri Dec 11  2026 build.sh                             
+-rw-r--r--  1 root       28932 Fri Dec 11  2026 gfx.c                                
+-rw-r--r--  1 root         905 Fri Dec 11  2026 gfx.h                                
+-rw-r--r--  1 root       10733 Fri Dec 11  2026 gk.c                                 
+-rw-r--r--  1 root        2347 Fri Dec 11  2026 gk.h                                 
+-rw-r--r--  1 root       46408 Fri Dec 11  2026 lantern.c                            
+-rw-r--r--  1 root       12230 Fri Dec 11  2026 levels.c                             
+-rw-r--r--  1 root         895 Fri Dec 11  2026 levels.h                             
+-rw-r--r--  1 root        4829 Fri Dec 11  2026 lnasm.s                              
+-rw-r--r--  1 root        3114 Fri Dec 11  2026 mb.c                                 
+#                                                                                    
+  [screen ls last disk commands]: hd op=0A lba=7 n=1 dma=098600 | hd op=08 lba=765 n=1 dma=097800 | hd op=08 lba=766 n=1 dma=097E00 | hd op=08 lba=767 n=1 dma=097A00 | fd op=08 lba=2 n=1 dma=098A00 | fd op=08 lba=3 n=1 dma=098000 | hd op=08 lba=187 n=1 dma=097400 | hd op=08 lba=1334 n=1 dma=097000 | hd op=08 lba=12 n=1 dma=098E00 | hd op=08 lba=1484 n=1 dma=097200
+=== lantern: compile with coherent cc

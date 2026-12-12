@@ -1,0 +1,132 @@
+----- ls
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+# /etc/mount /dev/fd1 /f0                                                            
+#c d /f0/lantern                                                                     
+# ls -l                                                                              
+-rw-r--r--  1 root         367 Fri Dec 11  2026 build.sh                             
+-rw-r--r--  1 root       28932 Fri Dec 11  2026 gfx.c                                
+-rw-r--r--  1 root         905 Fri Dec 11  2026 gfx.h                                
+-rw-r--r--  1 root       10733 Fri Dec 11  2026 gk.c                                 
+-rw-r--r--  1 root        2347 Fri Dec 11  2026 gk.h                                 
+-rw-r--r--  1 root       46408 Fri Dec 11  2026 lantern.c                            
+-rw-r--r--  1 root       12230 Fri Dec 11  2026 levels.c                             
+-rw-r--r--  1 root         895 Fri Dec 11  2026 levels.h                             
+-rw-r--r--  1 root        4829 Fri Dec 11  2026 lnasm.s                              
+-rw-r--r--  1 root        3114 Fri Dec 11  2026 mb.c                                 
+#                                                                                    
+----- cclog
+-rw-r--r--  1 root         367 Fri Dec 11  2026 build.sh                             
+-rw-r--r--  1 root       28932 Fri Dec 11  2026 gfx.c                                
+-rw-r--r--  1 root         905 Fri Dec 11  2026 gfx.h                                
+-rw-r--r--  1 root       10733 Fri Dec 11  2026 gk.c                                 
+-rw-r--r--  1 root        2347 Fri Dec 11  2026 gk.h                                 
+-rw-r--r--  1 root       46408 Fri Dec 11  2026 lantern.c                            
+-rw-r--r--  1 root       12230 Fri Dec 11  2026 levels.c                             
+-rw-r--r--  1 root         895 Fri Dec 11  2026 levels.h                             
+-rw-r--r--  1 root        4829 Fri Dec 11  2026 lnasm.s                              
+-rw-r--r--  1 root        3114 Fri Dec 11  2026 mb.c                                 
+#s h build.sh                                                                        
+#d f                                                                                 
+/dev/fd1     1711/  2257 = 75.8%                                                     
+#c at cc.log                                                                         
+== cc                                                                                
+lantern.c:                                                                           
+2101: Warning: trailing "," in initialization list                                   
+levels.c:                                                                            
+330: Warning: trailing "," in initialization list                                    
+338: Warning: trailing "," in initialization list                                    
+gfx.c:                                                                               
+302: Warning: trailing "," in initialization list                                    
+1229: Warning: trailing "," in initialization list                                   
+gk.c:                                                                                
+94: Warning: trailing "," in initialization list                                     
+lnasm.s:                                                                             
+cc status 0                                                                          
+-rwxr-xr-x  1 root       66462 Fri Jun  7 17:46 lantern                              
+== done                                                                              
+== mb                                                                                
+cc status 0                                                                          
+#                                                                                    
+----- title-decode
+                                                                         ?           
+                                                                         ?           
+                                                                         ?           
+                                                                         ?           
+                          ??    ????? ????????????????? ??               ?           
+                          ??   ????????? ?? ???? ?????????               ?           
+                          ?????????????? ?? ??????????????               ?           
+                          ??????? ??? ?? ?? ??????? ??? ??               ?           
+                                 ??   ?????? ??????                      ?           
+                                 ??    ?? ?????????                      ?           
+                                 ??????????? ??????                      ?           
+                                                                         ?           
+                                                                         ?           
+                       ??? ????? ??? ??????? ??? ?????? ??????           ?           
+                         ?? ???? ?? ???? ????? ???? ???? ???             ?           
+                       ???????????????????????????????????????           ?           
+                                                                         ?           
+                                                                         ?           
+                    ???? ???????????????    ???? ????????????????        ?           
+                 ?????  ???? ? ????? ? ??? ??     ?  ??????? ??? ???                 
+                                ?? ??????    ?? ?????                                
+                                                                                     
+                                                                                     
+                          ???????? ???????? ??? ???? ??????                          
+                                                                                     
+                                                                                     
+                                  ???? ????? ??????                                  
+                                                                                     
+                                                                                     
+                                                                                     
+?????????????????????????????????????????????????????????????????????????????????????
+                                                                                     
+----- after-quit
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+                                                                                     
+lantern: score 250, frames 2828, last fps 12                                         
+#                                                                                    
