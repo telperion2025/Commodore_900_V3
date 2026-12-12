@@ -845,6 +845,67 @@ begin
   WriteLn('  [shot] shot-', Tag, '.pbm');
 end;
 
+procedure SamplePcs(S: TSession; N: Int64);
+{ run N steps; every 509th step in normal (user) mode, count the PC.
+  Prints the 30 commonest PCs and the registers at the last sample:
+  enough to place a hang in a loaded object. }
+var
+  Pcs: array of LongWord;
+  Cnt: array of LongInt;
+  I, J, K, Used, Best: LongInt;
+  Step: Int64;
+  Pc: LongWord;
+  Last: string;
+begin
+  SetLength(Pcs, 4096);
+  SetLength(Cnt, 4096);
+  Used := 0;
+  Last := '';
+  Step := 0;
+  while Step < N do
+  begin
+    S.TapStep;
+    Inc(Step);
+    if (Step mod 509 = 0) and ((S.Cpu.Fcw and $4000) = 0) then
+    begin
+      Pc := S.Cpu.Pc;
+      J := -1;
+      for I := 0 to Used - 1 do
+        if Pcs[I] = Pc then
+        begin
+          J := I;
+          Break;
+        end;
+      if J < 0 then
+        if Used < 4096 then
+        begin
+          J := Used;
+          Pcs[J] := Pc;
+          Cnt[J] := 0;
+          Inc(Used);
+        end;
+      if J >= 0 then
+        Inc(Cnt[J]);
+      Last := Format('pc=%06x', [Pc]);
+      for I := 0 to 15 do
+        Last := Last + Format(' %04x', [S.Cpu.Regs[I]]);
+    end;
+  end;
+  WriteLn('  [pcs] ', Used, ' distinct user PCs in ', N, ' steps');
+  for K := 1 to 30 do
+  begin
+    Best := -1;
+    for I := 0 to Used - 1 do
+      if (Cnt[I] > 0) and ((Best < 0) or (Cnt[I] > Cnt[Best])) then
+        Best := I;
+    if Best < 0 then
+      Break;
+    WriteLn(Format('  [pcs] %06x %d', [Pcs[Best], Cnt[Best]]));
+    Cnt[Best] := 0;
+  end;
+  WriteLn('  [pcs] last ', Last);
+end;
+
 procedure RunScript(var S: TSession; const Path, OutPath: string);
 var
   L: TStringList;
@@ -906,6 +967,8 @@ begin
       end
       else if Cmd = 'keys' then
         TypeKeys(S, Arg)
+      else if Cmd = 'pcs' then
+        SamplePcs(S, StrToInt64(Arg))
       else if Cmd = 'shot' then
         SaveShot(S, Arg)
       else if Cmd = 'flush' then
