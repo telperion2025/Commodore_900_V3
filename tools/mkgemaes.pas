@@ -896,6 +896,28 @@ begin
   Drain(S, Mouse, 'left button up');
   Shot('gemaes-6-desk.pbm', 300000000);
 
+  WriteLn('[7] select the C: drive, then File, Open');
+  { the mouse is at (440,508); the C: icon is at x 944..976, y 30..46
+    (run 48980656272) }
+  Mouse.Move(520, -468);
+  Drain(S, Mouse, 'move to the C: icon');
+  Mouse.SetButtons(MOUSE_BTN_LEFT);
+  Drain(S, Mouse, 'left button down on C:');
+  Mouse.SetButtons(0);
+  Drain(S, Mouse, 'left button up');
+  Shot('gemaes-7-csel.pbm', 200000000);
+  { File is at x 16..63 of the bar, Open the first item, y about 26 }
+  Mouse.Move(-920, -32);
+  Drain(S, Mouse, 'move to the File title');
+  Shot('gemaes-7b-file.pbm', 200000000);
+  Mouse.Move(0, 18);
+  Drain(S, Mouse, 'move to Open');
+  Mouse.SetButtons(MOUSE_BTN_LEFT);
+  Drain(S, Mouse, 'left button down on Open');
+  Mouse.SetButtons(0);
+  Drain(S, Mouse, 'left button up');
+  Shot('gemaes-8-window.pbm', 1000000000);
+
   S.Run(200000000);
   S.TypeLine('sync');
   S.Run(200000000);
