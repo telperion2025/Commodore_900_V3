@@ -95,7 +95,7 @@ jobs:
           [ -f "$SESSION.gen.script" ] && script="$SESSION.gen.script"
           set +e
           ./bin/mkgames "$script" games-hd.img --verbose 2>&1 \
-            | grep --line-buffered -v '\[trace\]' | tee -a "$LOG"
+            | grep -a --line-buffered -v '\[trace\]' | tee -a "$LOG"
           rc=${PIPESTATUS[0]}
           echo "mkgames exit status $rc" | tee -a "$LOG"
           exit $rc
