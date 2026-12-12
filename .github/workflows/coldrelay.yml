@@ -110,7 +110,7 @@ jobs:
       - name: The compiler's assembly for the hot loops
         if: always()
         run: |
-          for f in nm.txt knm.txt crplat.s crrend.s wdbg.txt; do
+          for f in nm.txt nmg.txt knm.txt crplat.s crrend.s wdbg.txt; do
             echo "=== $f"
             python3 -c "import sys; sys.path.insert(0, 'tools'); from coherentfs import CoherentFs; fs = CoherentFs(bytearray(open('src-after.img','rb').read())); d = dict(fs.listdir(2)); print(fs.read_file(d[sys.argv[1]]).decode('latin1') if sys.argv[1] in d else 'missing')" "$f" || true
           done
@@ -120,6 +120,7 @@ jobs:
           mkdir -p out
           cp coldrelay-*.pbm out/ 2>/dev/null || true
           cp "$LOG" out/ 2>/dev/null || true
+          python3 -c "import sys; sys.path.insert(0, 'tools'); from coherentfs import CoherentFs; fs = CoherentFs(bytearray(open('src-after.img','rb').read())); d = dict(fs.listdir(2)); open('out/crbin','wb').write(fs.read_file(d['crbin']))" || true
       - name: Upload outputs
         if: always()
         uses: actions/upload-artifact@v4

@@ -1230,11 +1230,15 @@ begin
   RunQuiet(S, 400000000, 'C-asm2');
   TypeAny(S, 'nm /bin/coldrelay > nm.txt');
   RunQuiet(S, 100000000, 'C-nm');
+  { nm gives up past its symbol limit: the globals alone, and the
+    binary itself for the CI to read the symbol table }
+  TypeAny(S, 'nm -g /bin/coldrelay > nmg.txt');
+  RunQuiet(S, 100000000, 'C-nmg');
   { the kernel's symbols, to read the KCYCPC buckets }
   TypeAny(S, 'nm -n /coherent > knm.txt');
   RunQuiet(S, 100000000, 'C-knm');
   { the CI reads these back from the floppy image }
-  S.TypeLine('cp nm.txt knm.txt crplat.s crrend.s /f0');
+  S.TypeLine('cp nm.txt nmg.txt knm.txt crplat.s crrend.s /f0; cp /bin/coldrelay /f0/crbin');
   S.WaitFor('# ', 'copy outputs to the floppy', 600000000);
   S.TypeLine('df');
   S.WaitFor('# ', 'df', 200000000);
