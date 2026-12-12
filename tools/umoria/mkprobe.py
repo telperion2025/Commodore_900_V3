@@ -247,8 +247,9 @@ int umain(argc, argv) int argc; char *argv[];
 	return 3;
 }
 ''')
-    w(f'{d}/big.c', r'''static char big[40000];
-int bigf() { big[1] = 1; return big[39999]; }
+    w(f'{d}/big.c', r'''static char big[30000];
+char cbig[30000];
+int bigf() { big[1] = 1; cbig[2] = 2; return big[29999]; }
 ''')
     w(f'{d}/list1', 'rel.o\nrelm2.o\n')
     w(f'{d}/list2', ': a big module first\nbig.o\nrel.o\nrelm2.o\n')
@@ -295,9 +296,11 @@ def runum(parts, label):
         o.append(f'cd /work/um/src{p}')
         for n in parts[p]:
             b = n[:-2]
-            o.extend([f'/bin/ccx -VSPVAL -VSUREG -VSUVAR -c {n} > /work/um/err.txt 2>&1',
-                      f'echo "-- {label[n]} cc $?" >> $L',
-                      'sed -n 1,12p /work/um/err.txt >> $L', f'rm {b}.o', 'sync'])
+            for flags, tag in (('-VSPVAL -VSUREG -VSUVAR', ''), ('-VSPVAL -VSUVAR', ' no-VSUREG'),
+                               ('-VSPVAL', ' plain')):
+                o.extend([f'/bin/ccx {flags} -c {n} > /work/um/err.txt 2>&1',
+                          f'echo "-- {label[n]}{tag} cc $?" >> $L',
+                          'grep -v Strict /work/um/err.txt | sed -n 1,4p >> $L', f'rm {b}.o', 'sync'])
     o.extend(['sync', 'echo UM DONE'])
     return '\n'.join(o) + '\n'
 
@@ -447,7 +450,8 @@ def sources(src, d, sysroot):
     # the files that still fail: whole, or one unit per function for the
     # ones that crash cc ("address error"), over three floppies
     BISECT = ('dungeon.c', 'misc1.c', 'moria1.c', 'moria2.c', 'recall.c')
-    WHOLE = ('death.c', 'signals.c', 'player.c')
+    WHOLE = ()
+    FAILING = ('dungeon', 'loc_symbol', 'py_bonuses', 'calc_bonuses', 'minus_ac', 'roff_recall')
     tmpd = d + '_units'
     todo, label = [], {}
     for name, text in outs:
@@ -455,8 +459,13 @@ def sources(src, d, sysroot):
             todo.append((name, text)); label[name] = name[:-2]
         elif name in BISECT:
             for u, fn in bisect(name, text, tmpd):
-                todo.append((u, re.sub(r'^[ \t]+', '', open(f'{tmpd}/{u}').read(), flags=re.M)))
+                if fn not in FAILING:
+                    continue
+                t = re.sub(r'^[ \t]+', '', open(f'{tmpd}/{u}').read(), flags=re.M)
+                todo.append((u, t))
                 label[u] = f'{name[:-2]}:{fn}'
+                todo.append(('r' + u, re.sub(r'\bregister\b', '', t)))
+                label['r' + u] = f'{name[:-2]}:{fn} no-register'
     shutil.rmtree(tmpd, ignore_errors=True)
     parts = {1: [], 2: [], 3: []}
     third = sum(len(t) for _, t in todo) / 3
