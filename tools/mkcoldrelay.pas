@@ -998,7 +998,7 @@ begin
   Result := Avg;
 end;
 
-{ the view area (rows 150..490) as base64 of a gzip-free PBM: the CI
+{ the view area and the status strip (rows 150..512) as base64 of a gzip-free PBM: the CI
   log is the only artifact route the dev sandbox can read }
 procedure LogView(S: TSession; const Tag: string);
 const
@@ -1009,7 +1009,7 @@ var
   Line: string;
 begin
   Y0 := 150;
-  Y1 := 490;
+  Y1 := 512;
   N := (Y1 - Y0) * 128;
   SetLength(Buf, N + 2);
   Move(THiResConsole(S.Board.Video).Vram^[Y0 * 128], Buf[0], N);
@@ -1163,7 +1163,7 @@ begin
       Frames := StrToInt(ParamStr(I + 1));
   Files := GetEnvironmentVariable('CR_FILES');
   if Files = '' then
-    Files := 'crmain.c crrend.c crplat.c crmap.c crtab.c crworld.c crblit.s';
+    Files := 'crmain.c crrend.c crplat.c crmap.c crtab.c crworld.c crthing.c crspr.c crblit.s';
   if not FileExists(RomLo) then
     Die('boot EPROM (low) not found - run tools/fetch_roms.sh');
   if not FileExists(Vol3) then
@@ -1294,7 +1294,9 @@ begin
   LogView(S, 'bench-size4');
 
   WriteLn('[5] play: look through the booth window, climb the stairs, the corridor');
-  S.TypeLine('coldrelay');
+  { the test mode: the world moves one tick per key, so the host's
+    run of the same keys gives the same frames }
+  S.TypeLine('coldrelay t');
   S.Run(40000000);
   DumpPbm(S, 'coldrelay-play-0.pbm');
   LogView(S, 'play-start');
