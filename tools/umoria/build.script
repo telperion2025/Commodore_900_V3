@@ -66,6 +66,9 @@ keys a
 run 100000000
 keys hero^
 run 300000000
+shot sheet
+keys ^
+run 300000000
 shot town
 keys 6
 run 50000000
@@ -76,14 +79,13 @@ run 50000000
 keys 2
 run 50000000
 shot walk
+keys 4444
+run 200000000
+shot walk2
 keys i
 run 100000000
 shot inventory
 keys ~
 run 50000000
 shot back
-type cd /
-prompt
-type sync
-prompt 100000000
 flush
