@@ -756,6 +756,156 @@ begin
   CloseFile(F);
 end;
 
+{ keys TEXT: press keys with no Enter after them (for full-screen
+  programs). '~' is Escape, '^' Enter, '%x' Ctrl+x; capitals and the
+  shifted symbols < > ? : " are typed with Shift held. }
+procedure TypeKeys(S: TSession; const T: string);
+const
+  K_SHIFT = $2A;
+  K_CTRL = $1D;
+var
+  I, Code, Modi: LongInt;
+  Ch: Char;
+
+  procedure Hit(C: LongInt; Up: Boolean);
+  var
+    N: LongInt;
+  begin
+    if Up then
+      S.Kbd.Release(Char(C))
+    else
+      S.Kbd.Press(Char(C));
+    N := 0;
+    repeat
+      S.TapStep;
+      Inc(N);
+    until (not S.Kbd.KeyPending) or (N >= CONSUME_STEPS);
+    S.Run(SETTLE_STEPS);
+  end;
+
+begin
+  I := 1;
+  while I <= Length(T) do
+  begin
+    Ch := T[I];
+    Modi := 0;
+    if (Ch = '%') and (I < Length(T)) then
+    begin
+      Modi := K_CTRL;
+      Inc(I);
+      Ch := T[I];
+    end;
+    if Ch = '~' then
+      Code := $01
+    else if Ch = '^' then
+      Code := $1C
+    else if Ch in ['A'..'Z'] then
+    begin
+      Code := ScanCode(Chr(Ord(Ch) + 32));
+      Modi := K_SHIFT;
+    end
+    else if Ch = '>' then begin Code := ScanCode('.'); Modi := K_SHIFT; end
+    else if Ch = '<' then begin Code := ScanCode(','); Modi := K_SHIFT; end
+    else if Ch = '?' then begin Code := ScanCode('/'); Modi := K_SHIFT; end
+    else if Ch = ':' then begin Code := ScanCode(';'); Modi := K_SHIFT; end
+    else
+      Code := ScanCode(Ch);
+    if Code < 0 then
+      Die('keys: cannot type character ' + IntToStr(Ord(Ch)));
+    if Modi <> 0 then
+      Hit(Modi, False);
+    Hit(Code, False);
+    if Modi <> 0 then
+    begin
+      Hit(Code, True);
+      Hit(Modi, True);
+    end;
+    Inc(I);
+  end;
+end;
+
+{ shot TAG: the whole 1024x800 hi-res bitmap as shot-TAG.pbm (PBM
+  1 = black, so lit pixels are inverted to show light on dark) }
+procedure SaveShot(S: TSession; const Tag: string);
+var
+  F: File;
+  Hdr: AnsiString;
+  Buf: array of Byte;
+  I: LongInt;
+begin
+  Hdr := 'P4' + #10 + '1024 800' + #10;
+  SetLength(Buf, 128 * 800);
+  for I := 0 to 128 * 800 - 1 do
+    Buf[I] := not THiResConsole(S.Board.Video).Vram^[I];
+  AssignFile(F, 'shot-' + Tag + '.pbm');
+  Rewrite(F, 1);
+  BlockWrite(F, Hdr[1], Length(Hdr));
+  BlockWrite(F, Buf[0], Length(Buf));
+  CloseFile(F);
+  WriteLn('  [shot] shot-', Tag, '.pbm');
+end;
+
+procedure SamplePcs(S: TSession; N: Int64);
+{ run N steps; every 509th step in normal (user) mode, count the PC.
+  Prints the 160 commonest PCs and the registers at the last sample:
+  enough to place a hang in a loaded object. }
+var
+  Pcs: array of LongWord;
+  Cnt: array of LongInt;
+  I, J, K, Used, Best: LongInt;
+  Step: Int64;
+  Pc: LongWord;
+  Last: string;
+begin
+  SetLength(Pcs, 4096);
+  SetLength(Cnt, 4096);
+  Used := 0;
+  Last := '';
+  Step := 0;
+  while Step < N do
+  begin
+    S.TapStep;
+    Inc(Step);
+    if (Step mod 509 = 0) and ((S.Cpu.Fcw and $4000) = 0) then
+    begin
+      Pc := S.Cpu.Pc;
+      J := -1;
+      for I := 0 to Used - 1 do
+        if Pcs[I] = Pc then
+        begin
+          J := I;
+          Break;
+        end;
+      if J < 0 then
+        if Used < 4096 then
+        begin
+          J := Used;
+          Pcs[J] := Pc;
+          Cnt[J] := 0;
+          Inc(Used);
+        end;
+      if J >= 0 then
+        Inc(Cnt[J]);
+      Last := Format('pc=%06x', [Pc]);
+      for I := 0 to 15 do
+        Last := Last + Format(' %04x', [S.Cpu.Regs[I]]);
+    end;
+  end;
+  WriteLn('  [pcs] ', Used, ' distinct user PCs in ', N, ' steps');
+  for K := 1 to 160 do
+  begin
+    Best := -1;
+    for I := 0 to Used - 1 do
+      if (Cnt[I] > 0) and ((Best < 0) or (Cnt[I] > Cnt[Best])) then
+        Best := I;
+    if Best < 0 then
+      Break;
+    WriteLn(Format('  [pcs] %06x %d', [Pcs[Best], Cnt[Best]]));
+    Cnt[Best] := 0;
+  end;
+  WriteLn('  [pcs] last ', Last);
+end;
+
 procedure RunScript(var S: TSession; const Path, OutPath: string);
 var
   L: TStringList;
@@ -815,6 +965,12 @@ begin
         DumpScreen(S, Arg);
         SaveScreen(S, Arg);
       end
+      else if Cmd = 'keys' then
+        TypeKeys(S, Arg)
+      else if Cmd = 'pcs' then
+        SamplePcs(S, StrToInt64(Arg))
+      else if Cmd = 'shot' then
+        SaveShot(S, Arg)
       else if Cmd = 'flush' then
       begin
         if Arg = '' then

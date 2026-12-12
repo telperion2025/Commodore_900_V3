@@ -1,0 +1,105 @@
+# Umoria for the C900: copy the three port floppies (made by the moria900
+# port's mkport.py) to /work/m9, run mkmoria (compile every module with
+# Coherent's cc, link the segld resident, install under /usr/games), and
+# leave /work/m9/build.log.
+mark moria900: floppy 1
+floppy m9a-fd.img
+type /etc/mount /dev/fd1 /f0
+prompt 100000000
+type mkdir /work
+prompt
+type mkdir /work/m9
+prompt
+type cpdir /f0/m9a/srca /work/m9/srca
+prompt 600000000
+type /etc/umount /dev/fd1
+prompt 100000000
+mark moria900: floppy 2
+floppy m9b-fd.img
+type /etc/mount /dev/fd1 /f0
+prompt 100000000
+type cpdir /f0/m9b/srcb /work/m9/srcb
+prompt 600000000
+type /etc/umount /dev/fd1
+prompt 100000000
+mark moria900: floppy 3
+floppy m9c-fd.img
+type /etc/mount /dev/fd1 /f0
+prompt 100000000
+type cpdir /f0/m9c/srcc /work/m9/srcc
+prompt 600000000
+type cpdir /f0/m9c/segld /work/m9/segld
+prompt 100000000
+type cpdir /f0/m9c/lib /work/m9/lib
+prompt 100000000
+type cp /f0/m9c/mkmoria /work/m9/mkmoria
+prompt 100000000
+type /etc/umount /dev/fd1
+prompt 100000000
+type ls /work/m9 /work/m9/srcc
+prompt
+dump after-copy
+mark moria900: build
+type sh /work/m9/mkmoria
+look M9 DONE 60000000000
+dump after-build
+shot after-build
+mark moria900: play
+type cd /tmp
+prompt
+key /usr/games/moria -w
+run 400000000
+shot title
+keys ^
+run 100000000
+shot wizard
+keys  y
+run 100000000
+shot race
+keys a
+run 50000000
+keys m
+run 100000000
+shot stats
+keys ~
+run 50000000
+keys a
+run 100000000
+keys hero^
+run 300000000
+shot sheet
+keys ^
+run 300000000
+shot town
+keys 6
+run 50000000
+keys 6
+run 50000000
+keys 2
+run 50000000
+keys 2
+run 50000000
+shot walk
+keys 4444
+run 200000000
+shot walk2
+keys i
+run 100000000
+shot inventory
+keys ~
+run 50000000
+keys %d
+run 50000000
+keys 2^
+pcs 500000000
+shot dungeon
+keys 4444
+run 300000000
+shot dungeon2
+keys 8888
+run 300000000
+shot dungeon3
+keys 6666
+run 300000000
+shot dungeon4
+flush

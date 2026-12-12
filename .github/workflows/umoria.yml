@@ -1,0 +1,156 @@
+name: umoria
+
+# Umoria for the C900, built and played inside Coherent.
+# script=build (the default): ports/moria900/mkport.py in
+# Commodore_900_software prepares the sources, Coherent's own cc builds
+# them, and tools/umoria/build.script plays into the dungeon, saving
+# hi-res screenshots (printed below as base64 PNGs).
+# script=probe: the original memory-fit probe, as follows.
+# 1. tools/umoria/mkprobe.py builds two probe trees: synthetic size
+#    tests (types, big data, malloc ceiling, code modules linked in
+#    growing sets) and the Umoria 5.6 sources (GPL, fetched from
+#    dungeons-of-moria/umoria at a pinned tag, comments stripped).
+# 2. tools/cofs_pack.py packs each onto a blank Coherent floppy.
+# 3. tools/mkgames.pas builds the Coherent dev system (real `build`,
+#    Vol1 -> hd, then Vol2 + Vol3) and runs tools/umoria/probe.script,
+#    which compiles everything with Coherent's own cc and runs it.
+# 4. tools/games_report.py prints probe.log off the flushed hard disk.
+# Boot EPROMs are fetched at runtime with pinned MD5s and never published.
+# NOTE: step names must never contain an unquoted 'colon+space'.
+
+on:
+  workflow_dispatch:
+    inputs:
+      script:
+        description: 'tools/umoria/NAME.script'
+        default: 'build'
+      port_ref:
+        description: 'Commodore_900_software ref holding ports/moria900'
+        default: 'main'
+  push:
+    paths: ['tools/umoria/**', '.github/workflows/umoria.yml']
+
+permissions:
+  contents: read
+
+env:
+  LOG: ci-run.log
+  VOL3: assets/Coherent.0.7.3.Vol3.bin
+  VOL3_MD5: 27f66963b11a255d6e75d8947a71fc10
+  UMORIA_TAG: v5.6.0
+  C900P_FAST_XLATE: '1'
+  SCRIPT: ${{ inputs.script || 'build' }}
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out the Coherent sysroot headers (Commodore_900_software)
+        uses: actions/checkout@v4
+        with:
+          repository: telperion2025/Commodore_900_software
+          ref: main
+          path: sw
+      - name: Check out the moria900 port
+        uses: actions/checkout@v4
+        with:
+          repository: telperion2025/Commodore_900_software
+          ref: ${{ inputs.port_ref || 'main' }}
+          path: m9
+      - name: Fetch Umoria sources (GPL, pinned tag)
+        run: |
+          set -o pipefail
+          git clone -q --depth 1 --branch "$UMORIA_TAG" https://github.com/dungeons-of-moria/umoria.git umoria-up 2>&1 | tee -a "$LOG"
+          git -C umoria-up rev-parse HEAD | tee -a "$LOG"
+      - name: Install FPC >= 3.2.2
+        run: |
+          set -o pipefail
+          { sudo apt-get update; sudo apt-get install -y fp-compiler-3.2.2; fpc -iV; } 2>&1 | tail -n 3 | tee -a "$LOG"
+      - name: Fetch boot EPROMs (runtime only, pinned MD5, never published)
+        timeout-minutes: 10
+        run: |
+          set -o pipefail
+          bash tools/fetch_roms.sh 2>&1 | tee -a "$LOG"
+      - name: Fetch Coherent Vol3 (pinned MD5, fatal on mismatch)
+        timeout-minutes: 5
+        run: |
+          set -o pipefail
+          {
+            curl -fsSL -o "$VOL3" \
+              "https://bozimmerman.com/anonftp/pub/cbm/firmware/computers/c900/Coherent.0.7.3.Vol3.bin" \
+              || curl -fsSL -o "$VOL3" \
+              "http://ftp.zimmers.net/anonftp/pub/cbm/firmware/computers/c900/Coherent.0.7.3.Vol3.bin"
+            echo "$VOL3_MD5  $VOL3" | md5sum -c -
+          } 2>&1 | tee -a "$LOG"
+      - name: 'Toolchain diagnostics (headers and compiler strings, never fatal)'
+        continue-on-error: true
+        run: |
+          {
+            python3 tools/umoria/cohdump.py "$VOL3" /usr/include/l.out.h /usr/include/mtype.h /usr/include/mdata.h /usr/include/stdio.h
+            python3 tools/umoria/cohdump.py assets/Coherent.0.7.3.Vol2.bin --strings /bin/ccx /bin/ld /bin/nld /bin/size
+            python3 tools/umoria/cohdump.py "$VOL3" --strings /lib/cc0 /lib/cc2
+          } 2>&1 | tee -a "$LOG"
+      - name: Build the factories
+        run: |
+          set -o pipefail
+          mkdir -p bin lib
+          fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkcoherent.pas 2>&1 | tail -n 3 | tee -a "$LOG"
+          fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkgames.pas 2>&1 | tail -n 3 | tee -a "$LOG"
+      - name: Make a blank Coherent floppy filesystem
+        timeout-minutes: 30
+        run: |
+          set -o pipefail
+          ./bin/mkcoherent blank-fd.img --verify 2>&1 | grep -a -v '\[trace\]' | tee -a "$LOG"
+      - name: Build and pack the probe floppies
+        run: |
+          set -o pipefail
+          if [ "$SCRIPT" = build ]; then
+            python3 m9/ports/moria900/mkport.py umoria-up sw/ports/bsdgames-pool/coherent-kit/sysroot/include m9out
+            for t in m9a m9b m9c; do
+              python3 tools/cofs_pack.py blank-fd.img $t-fd.img m9out/$t $t
+            done 2>&1 | tee -a "$LOG"
+            exit 0
+          fi
+          {
+            python3 tools/umoria/mkprobe.py umoria-up/source sw/ports/bsdgames-pool/coherent-kit/sysroot/include probe m9/ports/moria900/segld/segld.c
+            for t in umsyn umsrc1 umsrc2 umsrc3; do
+              python3 tools/cofs_pack.py blank-fd.img $t-fd.img probe/$t $t
+            done
+          } 2>&1 | tee -a "$LOG"
+      - name: Run the probe inside Coherent
+        timeout-minutes: 270
+        run: |
+          set -o pipefail
+          C900_TRAPLOG=1 ./bin/mkgames "tools/umoria/$SCRIPT.script" umoria-hd.img --verbose 2>&1 \
+            | grep -a -v '\[trace\]' | tee -a "$LOG"
+      - name: Report the probe log
+        if: always()
+        run: |
+          python3 tools/games_report.py umoria-hd.img --annotate --screens screens.txt \
+            '*/um/*.log' '*/m9/*.log' 2>&1 | tee -a "$LOG"
+      - name: Dump probe objects as base64 (for offline study)
+        if: always()
+        run: |
+          python3 tools/umoria/dumpobj.py umoria-hd.img '*/um/*.o' '*/um/*.out' '*/um/libc.a' '*/moria/obj/generate.o' '*/moria/obj/misc1.o' '*/moria/obj/rnd.o' 2>&1 | tee -a "$LOG"
+      - name: Prepare outputs
+        if: always()
+        run: |
+          mkdir -p out
+          for f in umoria-hd.img; do
+            [ -f "$f" ] && gzip -9c "$f" > "out/$f.gz"
+          done
+          cp "$LOG" out/ 2>/dev/null || true
+          if ls shot-*.pbm >/dev/null 2>&1; then
+            python3 tools/umoria/pbm2png.py shot-*.pbm && cp shot-*.png out/
+            for f in shot-*.png; do echo "<<<SHOT $f"; base64 -w0 "$f"; echo; echo ">>>"; done
+          fi
+      - name: Upload outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: umoria-probe-${{ github.run_id }}
+          path: out/
+          retention-days: 14
+          if-no-files-found: warn

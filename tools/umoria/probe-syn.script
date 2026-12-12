@@ -1,0 +1,54 @@
+# Umoria memory-fit probe, synthetic stage only: copy the two probe floppies onto the hard
+# disk, run runprobe (cc, size, run) and leave /work/um/probe.log there.
+mark umoria probe: synthetic tests floppy
+floppy umsyn-fd.img
+type /etc/mount /dev/fd1 /f0
+prompt 100000000
+type mkdir /work
+prompt
+type cpdir /f0/umsyn /work/um
+prompt 600000000
+type /etc/umount /dev/fd1
+prompt 100000000
+mark umoria probe: umoria sources floppy 1
+floppy umsrc1-fd.img
+type /etc/mount /dev/fd1 /f0
+prompt 100000000
+type cpdir /f0/umsrc1/src /work/um/src1
+prompt 600000000
+type /etc/umount /dev/fd1
+prompt 100000000
+mark umoria probe: umoria sources floppy 2
+floppy umsrc2-fd.img
+type /etc/mount /dev/fd1 /f0
+prompt 100000000
+type cpdir /f0/umsrc2/src /work/um/src2
+prompt 600000000
+type /etc/umount /dev/fd1
+prompt 100000000
+type ls /work/um /work/um/src2
+prompt
+dump after-copy
+type cd /work/um
+prompt
+mark umoria probe: synthetic tests
+type sh runsyn
+look SYN DONE 30000000000
+dump after-syn
+type sed -n 1,28p syn.log
+prompt 50000000
+dump syn-1
+type sed -n 29,56p syn.log
+prompt 50000000
+dump syn-2
+type sed -n 57,84p syn.log
+prompt 50000000
+dump syn-3
+type sed -n 85,112p syn.log
+prompt 50000000
+dump syn-4
+type cd /
+prompt
+type sync
+prompt 100000000
+flush
