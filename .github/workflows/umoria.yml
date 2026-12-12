@@ -109,6 +109,10 @@ jobs:
         run: |
           python3 tools/games_report.py umoria-hd.img --annotate --screens screens.txt \
             '*/um/*.log' 2>&1 | tee -a "$LOG"
+      - name: Dump probe objects as base64 (for offline study)
+        if: always()
+        run: |
+          python3 tools/umoria/dumpobj.py umoria-hd.img '*/um/*.o' '*/um/*.out' '*/um/libc.a' 2>&1 | tee -a "$LOG"
       - name: Prepare outputs
         if: always()
         run: |

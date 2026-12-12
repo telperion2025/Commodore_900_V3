@@ -178,6 +178,47 @@ extern int f();
 int h(x) int x; { return x * 2; }
 main() { printf("tiny %d\n", f(5)); exit(0); }
 ''')
+    w(f'{d}/rel.c', r'''#include <stdio.h>
+extern int h();
+extern char ext[];
+int g;
+static int sg = 5;
+char buf[6];
+char *msg = "hello";
+char *tab[] = { "one", "two", buf };
+int (*fps[])() = { h, 0 };
+static int loc(x) int x; { return x + sg; }
+int sw(n) int n;
+{
+	switch (n) {
+	case 0: return 10;
+	case 1: return 11;
+	case 2: return 12;
+	case 3: return 13;
+	case 4: return 14;
+	case 5: return 15;
+	}
+	return 0;
+}
+int f(a) int a;
+{
+	static int calls;
+	int (*fp)();
+	calls++;
+	g = a;
+	buf[2] = a;
+	fp = loc;
+	ext[1] = 'x';
+	printf("%s %s %d\n", msg, tab[1], (*fp)(a));
+	return (*fps[0])(g) + sw(a & 7) + calls;
+}
+''')
+    w(f'{d}/relm.c', r'''#include <stdio.h>
+extern int f();
+char ext[4];
+int h(x) int x; { return x * 2; }
+main() { printf("rel %d\n", f(5)); exit(0); }
+''')
     w(f'{d}/runx', '\n'.join([
         ': heap execution and object format probe', 'L=/work/um/x.log', 'cd /work/um',
         'echo "== xheap" > $L', 'cc xheap.c >> $L 2>&1', './l.out >> $L 2>&1', 'echo "run $?" >> $L',
@@ -185,7 +226,11 @@ main() { printf("tiny %d\n", f(5)); exit(0); }
         'od -x tiny.o >> $L 2>&1', 'nm tiny.o >> $L 2>&1',
         'ld -r -o tinyr.o tiny.o >> $L 2>&1', 'echo "ldr $?" >> $L', 'od -x tinyr.o >> $L 2>&1',
         'cc tinym.o tiny.o >> $L 2>&1', './l.out >> $L 2>&1', 'od -x l.out | sed -n 1,12p >> $L 2>&1',
-        'nm l.out >> $L 2>&1', 'sync', 'echo X DONE']) + '\n')
+        'nm l.out >> $L 2>&1',
+        'cc -c rel.c >> $L 2>&1', 'cc -c relm.c >> $L 2>&1', 'nm rel.o >> $L 2>&1',
+        'cc relm.o rel.o >> $L 2>&1', 'mv l.out rel.out', './rel.out >> $L 2>&1',
+        'cp /lib/libc.a /work/um/libc.a', 'cp /lib/crts0.o /work/um/crts0.o',
+        'sync', 'echo X DONE']) + '\n')
 
 def runsyn():
     """Coherent sh: ':' comments only (a '#' line is a syntax error),
