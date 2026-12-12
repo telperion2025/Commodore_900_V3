@@ -147,3 +147,67 @@ The C900 boot EPROMs are treated as abandonware for development use. They are
 never committed (`assets/roms/` gitignored) and fetched at runtime from
 `bsdphk/PyReveng3` `examples/CBM900/` with pinned MD5s `3b012295...` (L) and
 `372820db...` (H), 16384 bytes each. Do not redistribute them.
+
+## 8. mkbigdisk: an 80 MB hard disk (2026-12-11)
+
+`tools/mkbigdisk.pas` (workflow `.github/workflows/bigdisk.yml`) installs
+Coherent 0.7.3 with its own `/bin/build` on a 1024 x 9 x 17 drive
+(156,672 blocks, 80.2 MB, the Seagate ST-4096 shape) and proves the whole
+drive is usable. No emulator change was needed: the PDMAC model is
+LBA-flat with a 21-bit LBA (1 GiB) and `.geom` is nominal metadata.
+
+What limits the stock system to 21 MB, and what the factory does about it:
+
+1. **The kernel's partition table.** The `wd` driver takes every partition
+   from `wdbtab_`, 16 (start, size) pairs of big-endian longs in the
+   kernel's initialised data, indexed by minor & 15. Stock: hd0-hd3 =
+   10,336 blocks each at 0 / 10,336 / 20,672 / 31,008, minor 15
+   (`rhdall0`) = 41,344 (the drive less 4 cylinders). `wdparam_`
+   (6 bytes, stock `0f 42 64 08 08 11`) is the payload of the
+   SetDriveParams (op 0C) command, confirmed in the PDMAC log; bytes 1-2
+   decode as heads << 4 | cyl >> 8, cyl & 255 and byte 5 as sectors per
+   track (612 x 4 x 17); bytes 0, 3, 4 are kept as they are.
+   `tools/bigdisk_kernel.py` finds both through the kernel's own l.out
+   symbol table and patches `/hdcoherent` (the kernel `build` installs as
+   the hard disk's `/coherent`) in a copy of Vol1: hd0 10,336 (unchanged,
+   `/kit/hdproto` expects it), **hd1 125,052 (64 MB, `/u`)**, hd2 and
+   hd3 10,336 each at the end, rhdall0 156,060. The same patch a 1985
+   owner would make with `db -w /coherent`. The floppy's boot kernel is
+   left stock, so `build` itself runs unpatched.
+2. **mkfs's inode table.** Coherent's mkfs keeps a table per inode in
+   one 64 KB data segment. Its default (about one inode per 7 blocks,
+   ~17,900 for hd1) dies with `Segmentation violation -- core dumped`;
+   `-i 16376` or more fails `memory allocation failed`; **`-i 16000`
+   works** (and 110,000-block filesystems work with the default).
+3. **icheck is 16-bit.** On a filesystem past 65,535 blocks `check`
+   reports exactly fsize - 65536 blocks `missing` and as many `dups in
+   free` on a sound filesystem. `tools/bigdisk_fsck.py` is the
+   independent 32-bit check (0 missing, 0 dups, free count = df's).
+
+Other things learned:
+
+- `/kit/hdproto` gives the hard-disk system no whole-drive node:
+  `/etc/mknod /dev/rhdall0 c 2 15` first, or dd quietly makes a plain file.
+- Coherent's dd does `seek=` with lseek but `skip=` by reading every
+  skipped record (~15k steps per raw block), and a raw read past the end
+  of a partition returns `dd: I/O error` (give `count=`).
+- Multi-block raw reads from dd (bs=52224) fail `dd: I/O error` with no
+  PDMAC command issued; single-block raw I/O is fine. Kernel side, not
+  investigated.
+- mkfs's free list hands out the LOW end of a partition first.
+- The hi-res Vol1 system boots single-user, so `/etc/rc` (which would
+  mount hd1 on `/u`) never runs; mount by hand.
+
+Proven by the factory (local run, Vol2 standing in for Vol3; CI runs
+the real Vol3): raw writes and read-backs at the last block of hd1
+(LBA 135,387) and of the drive (LBA 156,059, written through rhdall0,
+read back through rhd3); writes one block past either end refused with
+nothing reaching the PDMAC; mkfs + mount + df (`123049/123050`); two
+/bin copies and three 5,292,032-byte files with file writes up to LBA
+49,846; umount, check; reboot from the hard disk, mount, files and sizes
+intact. Run time about 3.5 minutes. Not known: whether the real C900
+hard-disk controller (8048 firmware, `MCU_WDC_U10.bin` in PyReveng3)
+accepts 9 heads / 1,024 cylinders; the emulator does not model it.
+
+`MKBIGDISK_PROBE='cmd1%cmd2'` runs those shell lines after the install,
+dumps the screen, flushes the image and stops (debugging aid).

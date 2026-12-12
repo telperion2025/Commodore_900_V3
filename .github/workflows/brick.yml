@@ -1,0 +1,189 @@
+name: brick
+
+# Brick Hammerstrom and the Velvet Nebula: an original comic sci-fi
+# graphic adventure for Coherent 0.7.3 on the C900. The game lives in
+# telperion2025/Commodore_900_software own/brick900 (checked out as
+# sw/); this repository keeps only the emulator-side harness.
+# Job "host": builds sw/own/brick900/brick.c with gcc (-DHOST), compiles
+#   the game data and plays the whole game from walkthrough.py; the
+#   run must reach the ending with 150 of 150 points.
+# Job "coherent":
+# 1. sw/own/brick900/mkdata.py compiles the script and art into the
+#    game's data files,
+# 2. tools/mkcoherent.pas builds a blank Coherent filesystem image and
+#    tools/inject_wump.py injects the sources and data into it,
+# 3. tools/mkbrick.pas runs the real Coherent `build` (hi-res dev
+#    system), compiles brick.c with Coherent's OWN cc, installs the
+#    game, plays it to the end with typed keys (dumping the hi-res
+#    screen along the way) and flushes the hard disk with the game on.
+# Boot EPROMs are fetched at runtime with pinned MD5s and never
+# published. NOTE: step names must never contain an unquoted
+# 'colon+space' or GitHub rejects the whole workflow.
+
+on:
+  workflow_dispatch:
+    inputs:
+      game_ref:
+        description: Commodore_900_software ref with own/brick900
+        default: own/brick
+  push:
+    branches: [main, 'claude/brick**']
+    paths: ['tools/mkbrick.pas', '.github/workflows/brick.yml']
+  pull_request:
+    paths: ['tools/mkbrick.pas', '.github/workflows/brick.yml']
+
+permissions:
+  contents: read
+
+env:
+  LOG: ci-run.log
+  VOL3: assets/Coherent.0.7.3.Vol3.bin
+  VOL3_MD5: 27f66963b11a255d6e75d8947a71fc10   # pinned from run 48598722314
+  GAME_REF: ${{ inputs.game_ref || 'own/brick' }}
+  GAME: sw/own/brick900
+
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out the game (Commodore_900_software)
+        uses: actions/checkout@v4
+        with:
+          repository: telperion2025/Commodore_900_software
+          ref: ${{ env.GAME_REF }}
+          path: sw
+      - name: Install Pillow and fonts
+        run: |
+          sudo apt-get install -y fonts-dejavu-core >/dev/null 2>&1 || true
+          pip install pillow >/dev/null
+      - name: Check the font header is current
+        run: |
+          cd "$GAME"
+          python3 mkfont.py /tmp/brickfont.h
+          diff -q /tmp/brickfont.h brickfont.h
+      - name: Build the host version
+        run: |
+          cd "$GAME"
+          gcc -O2 -DHOST -std=gnu89 -Wall -Werror -Wno-implicit-int -Wno-char-subscripts -Wno-unused-result -Wno-overflow -o /tmp/brick-host brick.c
+      - name: Compile the game data
+        run: |
+          python3 $GAME/mkdata.py gamedata --preview
+      - name: Play the whole game on the host
+        run: |
+          set -o pipefail
+          mkdir -p frames
+          python3 $GAME/walkthrough.py --dumps "$PWD/frames" > keys.txt
+          (cd gamedata && /tmp/brick-host < ../keys.txt) | tee host-play.txt
+          grep -q 'score 150, dead 0, won 1' host-play.txt
+      - name: Prepare outputs
+        if: always()
+        run: |
+          mkdir -p out
+          for f in frames/*.pbm; do
+            [ -f "$f" ] || continue
+            b=$(basename "$f" .pbm)
+            python3 -c "import sys;from PIL import Image,ImageOps;ImageOps.invert(Image.open(sys.argv[1]).convert('L')).save(sys.argv[2])" "$f" "out/host-$b.png"
+          done
+          cp gamedata/*.png out/ 2>/dev/null || true
+          cp host-play.txt out/ 2>/dev/null || true
+      - name: Upload outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: brick-host-${{ github.run_id }}
+          path: out/
+          retention-days: 14
+
+  coherent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out the game (Commodore_900_software)
+        uses: actions/checkout@v4
+        with:
+          repository: telperion2025/Commodore_900_software
+          ref: ${{ env.GAME_REF }}
+          path: sw
+      - name: Install FPC, Pillow and fonts
+        run: |
+          set -o pipefail
+          { sudo apt-get update; sudo apt-get install -y fp-compiler-3.2.2 fonts-dejavu-core; fpc -iV; pip install pillow; } 2>&1 | tee -a "$LOG"
+      - name: Fetch boot EPROMs (runtime only, pinned MD5, never published)
+        timeout-minutes: 10
+        run: |
+          set -o pipefail
+          bash tools/fetch_roms.sh 2>&1 | tee -a "$LOG"
+      - name: Fetch Coherent Vol3 (pinned MD5, fatal on mismatch)
+        timeout-minutes: 5
+        run: |
+          set -o pipefail
+          {
+            curl -fsSL -o "$VOL3" \
+              "https://bozimmerman.com/anonftp/pub/cbm/firmware/computers/c900/Coherent.0.7.3.Vol3.bin" \
+              || curl -fsSL -o "$VOL3" \
+              "http://ftp.zimmers.net/anonftp/pub/cbm/firmware/computers/c900/Coherent.0.7.3.Vol3.bin"
+            echo "$VOL3_MD5  $VOL3" | md5sum -c -
+          } 2>&1 | tee -a "$LOG"
+      - name: Build the tools
+        run: |
+          set -o pipefail
+          mkdir -p bin lib
+          fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkcoherent.pas 2>&1 | tee -a "$LOG"
+          fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkbrick.pas 2>&1 | tee -a "$LOG"
+      - name: Compile the game data and the play-test script
+        run: |
+          set -o pipefail
+          python3 $GAME/mkdata.py gamedata 2>&1 | tee -a "$LOG"
+          python3 $GAME/walkthrough.py --pascal > brick-play.txt
+      # 1600 blocks: the sources and data (~300 KB) are appended past
+      # the end of the filesystem and the C900 floppy driver cannot
+      # read past block 2399
+      - name: Build the base Coherent filesystem image
+        timeout-minutes: 30
+        run: |
+          set -o pipefail
+          ./bin/mkcoherent coherent-fd.img --blocks 1600 --verify --verbose 2>&1 | tee -a "$LOG"
+      - name: Inject the sources and data (offline fs surgery)
+        run: |
+          set -o pipefail
+          python3 tools/inject_wump.py coherent-fd.img brick-src.img \
+            $GAME/brick.c $GAME/brickfont.h \
+            gamedata/brick.dat gamedata/brick.msg gamedata/brick.spr \
+            gamedata/r01.pic gamedata/r02.pic gamedata/r03.pic gamedata/r04.pic \
+            gamedata/r05.pic gamedata/r06.pic gamedata/r07.pic 2>&1 | tee -a "$LOG"
+      - name: Real build, compile brick.c, install, play to the end
+        timeout-minutes: 110
+        run: |
+          set -o pipefail
+          ./bin/mkbrick brick-src.img brick-play.txt brick-hd.img --verbose 2>&1 | tee -a "$LOG"
+      - name: Prepare outputs
+        if: always()
+        run: |
+          mkdir -p out
+          for f in brick-*.pbm; do
+            [ -f "$f" ] || continue
+            python3 -c "import sys;from PIL import Image,ImageOps;ImageOps.invert(Image.open(sys.argv[1]).convert('L')).save(sys.argv[2])" "$f" "out/${f%.pbm}.png" || cp "$f" out/
+          done
+          # the frames also go into the log as base64 PNGs (marker
+          # lines FRAME-B64 name), for readers who cannot fetch artifacts
+          for f in out/brick-*.png; do
+            [ -f "$f" ] || continue
+            echo "FRAME-B64 $(basename "$f") $(base64 -w0 "$f")"
+          done
+          if [ -f brick-hd.img ]; then
+            md5sum brick-hd.img > out/brick-hd.img.md5
+            gzip -9c brick-hd.img > out/brick-hd.img.gz
+          fi
+          # memory dumps contain the boot-ROM window: never exported here
+          cp "$LOG" out/ 2>/dev/null || true
+      - name: Upload outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: brick-${{ github.run_id }}
+          path: out/
+          retention-days: 14
+          if-no-files-found: warn

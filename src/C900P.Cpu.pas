@@ -13,10 +13,54 @@ uses
   C900P.Cpu.K, C900P.Cpu.Ops;
 
 procedure Step(C: TCore);
+procedure DumpUserRing;
 procedure Run(C: TCore; N: LongWord);
 function IsPorted(M: TMnem): Boolean;
 
 implementation
+
+uses SysUtils;
+
+var
+  GTrapLog: Integer = -1;
+  GRingPc: array[0..63] of LongWord;
+  GRingOp: array[0..63] of Word;
+  GRingR: array[0..63, 0..15] of Word;
+  GRingN: LongWord = 0;
+
+procedure DumpUserRing;
+var
+  I, K, J: Integer;
+  S: string;
+begin
+  if GTrapLog <= 0 then Exit;
+  for I := 39 downto 0 do
+  begin
+    if GRingN < LongWord(I + 1) then Continue;
+    K := (GRingN - 1 - LongWord(I)) and 63;
+    S := Format('[ring] pc=%06x op=%04x', [GRingPc[K], GRingOp[K]]);
+    for J := 0 to 15 do
+      S := S + Format(' %04x', [GRingR[K, J]]);
+    WriteLn(StdErr, S);
+  end;
+end;
+
+procedure TrapLog(C: TCore; Start: LongWord; Op: Word; M: TMnem);
+begin
+  if GTrapLog < 0 then
+    if GetEnvironmentVariable('C900_TRAPLOG') <> '' then GTrapLog := StrToIntDef(GetEnvironmentVariable('C900_TRAPLOG'), 1) else GTrapLog := 0;
+  if GTrapLog = 0 then Exit;
+  if (C.TrapReq = TRAP_SEGMENT) and not C.SysMode then
+    WriteLn(StdErr, Format('[traplog] step=%d SEGTRAP pc=%06x op=%04x tag=%04x fcw=%04x',
+      [C.StepCount, Start, Op, C.TrapTag, C.Fcw]))
+  else if (C.TrapReq <> 0) and (C.TrapReq <> TRAP_SEGMENT) and
+     ((C.TrapReq <> TRAP_SYSCALL) or (GTrapLog > 1)) then
+    WriteLn(StdErr, Format('[traplog] step=%d trap=%d pc=%06x op=%04x fcw=%04x r15=%04x',
+      [C.StepCount, C.TrapReq, Start, Op, C.Fcw, C.Rw(15)]))
+  else if (GTrapLog > 2) and (M = mnIret) and not C.SysMode then
+    WriteLn(StdErr, Format('[traplog] step=%d iret-to-user pc=%06x fcw=%04x',
+      [C.StepCount, C.Pc, C.Fcw]));
+end;
 
 procedure Step(C: TCore);
 var
@@ -38,6 +82,14 @@ begin
     C.DeliverTrap;
   Inc(C.StepCount);
   Start := C.Pc;
+  if (GTrapLog > 0) and not C.SysMode then
+  begin
+    GRingPc[GRingN and 63] := Start;
+    for Op := 0 to 15 do
+      GRingR[GRingN and 63, Op] := C.Rw(Op);
+    GRingOp[GRingN and 63] := C.RdW(Start);
+    Inc(GRingN);
+  end;
   Op := C.FetchW;
   M := TMnem(OpMnem[Op]);
   if M = mnReserved then
@@ -45,6 +97,7 @@ begin
     C.Pc := Start;
     C.TrapReq := TRAP_RESERVED;
     C.TrapOpWord := Op;
+    if GTrapLog <> 0 then TrapLog(C, Start, Op, M);
     Exit;
   end;
   case M of
@@ -220,6 +273,7 @@ begin
   end;
   if C.TrapReq = TRAP_PRIVILEGED then
     C.Pc := Start;
+  if GTrapLog <> 0 then TrapLog(C, Start, Op, M);
   if (C.TrapReq <> 0) and (C.TrapReq <> TRAP_SEGMENT) then
     C.TrapOpWord := Op;
 end;

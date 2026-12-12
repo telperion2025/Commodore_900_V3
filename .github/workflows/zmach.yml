@@ -1,0 +1,119 @@
+name: zmach
+
+# zm900, the Z-machine interpreter (Commodore_900_software own/zmach900),
+# built by Coherent itself:
+# 1. tools/mkcoherent.pas makes a blank Coherent floppy filesystem,
+# 2. tools/zmach/pack.sh packs the zm900 sources and the free test
+#    stories (pinned commit + MD5s, never committed) onto it,
+# 3. tools/mkgames.pas runs the real Coherent `build` (Vol1 -> hd, then
+#    Vol2 + Vol3) and tools/zmach/zmach.script: make with Coherent's own
+#    cc, the in-Coherent test stories, install to /usr/games/zm with the
+#    zplay launcher, and a few scripted turns of Adventure (v3 and v5),
+# 4. the check log is read back off the hard disk and gates the run.
+# The finished hard disk (zm-hd.img.gz) is the playable disk:
+#   ./bin/c900p --interactive --config hires --hd zm-hd.img   then: zplay
+# Boot EPROMs are fetched at runtime with pinned MD5s and never published.
+# NOTE: step names must never contain an unquoted 'colon+space'.
+
+on:
+  workflow_dispatch:
+    inputs:
+      software_ref:
+        description: 'Commodore_900_software ref with own/zmach900'
+        default: 'main'
+  push:
+    paths: ['tools/zmach/**', 'tools/mkgames.pas', 'tools/cofs_pack.py',
+            '.github/workflows/zmach.yml']
+
+permissions:
+  contents: read
+
+env:
+  LOG: ci-run.log
+  VOL3: assets/Coherent.0.7.3.Vol3.bin
+  VOL3_MD5: 27f66963b11a255d6e75d8947a71fc10
+  SOFTWARE_REF: ${{ inputs.software_ref || 'claude/zmach900' }}
+
+jobs:
+  zmach:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out zm900 (Commodore_900_software)
+        uses: actions/checkout@v4
+        with:
+          repository: telperion2025/Commodore_900_software
+          ref: ${{ env.SOFTWARE_REF }}
+          path: sw
+      - name: Install FPC >= 3.2.2
+        run: |
+          set -o pipefail
+          { sudo apt-get update; sudo apt-get install -y fp-compiler-3.2.2; fpc -iV; } 2>&1 | tee -a "$LOG"
+      - name: Fetch boot EPROMs (runtime only, pinned MD5, never published)
+        timeout-minutes: 10
+        run: |
+          set -o pipefail
+          bash tools/fetch_roms.sh 2>&1 | tee -a "$LOG"
+      - name: Fetch Coherent Vol3 (pinned MD5, fatal on mismatch)
+        timeout-minutes: 5
+        run: |
+          set -o pipefail
+          {
+            curl -fsSL -o "$VOL3" \
+              "https://bozimmerman.com/anonftp/pub/cbm/firmware/computers/c900/Coherent.0.7.3.Vol3.bin" \
+              || curl -fsSL -o "$VOL3" \
+              "http://ftp.zimmers.net/anonftp/pub/cbm/firmware/computers/c900/Coherent.0.7.3.Vol3.bin"
+            echo "$VOL3_MD5  $VOL3" | md5sum -c -
+          } 2>&1 | tee -a "$LOG"
+      - name: Host tests (gcc, sanitizers, paging forced on)
+        timeout-minutes: 10
+        run: |
+          set -o pipefail
+          sh sw/own/zmach900/tests/run_host.sh 2>&1 | tee -a "$LOG"
+      - name: Build the factories
+        run: |
+          set -o pipefail
+          mkdir -p bin lib
+          fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkcoherent.pas 2>&1 | tee -a "$LOG"
+          fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkgames.pas 2>&1 | tee -a "$LOG"
+      - name: Make a blank Coherent floppy filesystem
+        timeout-minutes: 30
+        run: |
+          set -o pipefail
+          ./bin/mkcoherent blank-fd.img --verify 2>&1 | tee -a "$LOG"
+      - name: Pack the zm900 floppy
+        run: |
+          set -o pipefail
+          bash tools/zmach/pack.sh sw 2>&1 | tee -a "$LOG"
+      - name: Build, test and play zm900 inside Coherent
+        timeout-minutes: 60
+        run: |
+          set -o pipefail
+          ./bin/mkgames tools/zmach/zmach.script zm-hd.img --verbose 2>&1 \
+            | grep -v '\[trace\]' | tee -a "$LOG"
+      - name: Gate on the in-Coherent check log
+        run: |
+          set -o pipefail
+          python3 tools/coherentfs.py zm-hd.img --cat /usr/games/zm/zmcheck.log > zmcheck.txt 2>&1 || true
+          cat zmcheck.txt | tee -a "$LOG"
+          for t in 'ok czech v3' 'ok czech v5' 'ok praxix'; do
+            grep -q "$t" zmcheck.txt || { echo "::error::missing: $t"; exit 1; }
+          done
+          ! grep -q 'FAIL' zmcheck.txt
+          grep -q 'You pick up the brass lantern' screens.txt
+          grep -q 'small bottle: Taken' screens.txt
+      - name: Prepare outputs
+        if: always()
+        run: |
+          mkdir -p out
+          [ -f zm-hd.img ] && gzip -9c zm-hd.img > out/zm-hd.img.gz
+          cp "$LOG" screens.txt zmcheck.txt out/ 2>/dev/null || true
+      - name: Upload outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zmach-${{ github.run_id }}
+          path: out/
+          retention-days: 14
+          if-no-files-found: warn
