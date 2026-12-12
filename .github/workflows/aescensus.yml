@@ -70,7 +70,7 @@ jobs:
       - name: Pack the AES sources and inject them (offline fs surgery)
         run: |
           set -o pipefail
-          python3 tools/mkshar.py aes 60000 sw/ports/gem900/aes/*.c sw/ports/gem900/aes/*.h 2>&1 | tee -a "$LOG"
+          python3 tools/mkshar.py aes 60000 sw/ports/gem900/aes/*.c sw/ports/gem900/aes/*.h sw/ports/gem900/coherent/sjprobe.c 2>&1 | tee -a "$LOG"
           python3 tools/inject_wump.py coherent-fd.img aes-src.img \
             sw/ports/gem900/aes/census.sh aes*.sh 2>&1 | tee -a "$LOG"
       - name: Real build, then cc -c every AES file

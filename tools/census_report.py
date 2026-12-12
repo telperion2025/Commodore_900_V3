@@ -53,6 +53,10 @@ def main():
             if txt:
                 print('==== %s (rc %s)' % (c, rc))
                 print('\n'.join(txt.splitlines()[:40]))
+    for n in sorted(ents):
+        if n.endswith('.txt'):
+            print('==== %s' % n)
+            print(fs.read_file(ents[n]).decode('latin-1').rstrip())
 
 
 main()
