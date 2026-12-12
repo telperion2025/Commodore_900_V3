@@ -1,0 +1,117 @@
+name: gemaes
+
+# GEM port: build the FreeGEM AES for the C900 with Coherent's own cc
+# inside the emulator, link the segld loader (Umoria port), run the AES
+# with its demo application, and drive it with the keyboard and the
+# serial mouse (tools/mkgemaes.pas). The logs and screen dumps are
+# printed by tools/gemaes_report.py (pictures as text and base64 PNG).
+# Boot EPROMs are fetched at runtime with pinned MD5s and never published.
+# NOTE: step names must never contain an unquoted 'colon+space'.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'gem/**']
+    paths: ['tools/mkgemaes.pas', 'tools/gemaes_report.py',
+            '.github/workflows/gemaes.yml']
+
+permissions:
+  contents: read
+
+env:
+  LOG: ci-run.log
+  # the Coherent-side source lives in Commodore_900_software (ports/gem900);
+  # move this to main once that repo's gem/serial-mouse branch merges
+  SW_REF: gem/serial-mouse
+  # segld lives on the Umoria thread's branch until it merges
+  SEGLD_REF: claude/moria900
+  VOL3: assets/Coherent.0.7.3.Vol3.bin
+  VOL3_MD5: 27f66963b11a255d6e75d8947a71fc10   # pinned from run 48598722314
+
+jobs:
+  gemaes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out the Coherent-side sources (Commodore_900_software)
+        uses: actions/checkout@v4
+        with:
+          repository: telperion2025/Commodore_900_software
+          ref: ${{ env.SW_REF }}
+          path: sw
+      - name: Check out the segld loader (Commodore_900_software, Umoria port)
+        uses: actions/checkout@v4
+        with:
+          repository: telperion2025/Commodore_900_software
+          ref: ${{ env.SEGLD_REF }}
+          path: m9
+      - name: Install FPC >= 3.2.2
+        run: |
+          set -o pipefail
+          { sudo apt-get update; sudo apt-get install -y fp-compiler-3.2.2; fpc -iV; } 2>&1 | tee -a "$LOG"
+      - name: Fetch boot EPROMs (runtime only, pinned MD5, never published)
+        timeout-minutes: 10
+        run: |
+          set -o pipefail
+          bash tools/fetch_roms.sh 2>&1 | tee -a "$LOG"
+      - name: Fetch Coherent Vol3 (pinned MD5, fatal on mismatch)
+        timeout-minutes: 5
+        run: |
+          set -o pipefail
+          {
+            curl -fsSL -o "$VOL3" \
+              "https://bozimmerman.com/anonftp/pub/cbm/firmware/computers/c900/Coherent.0.7.3.Vol3.bin" \
+              || curl -fsSL -o "$VOL3" \
+              "http://ftp.zimmers.net/anonftp/pub/cbm/firmware/computers/c900/Coherent.0.7.3.Vol3.bin"
+            echo "$VOL3_MD5  $VOL3" | md5sum -c -
+          } 2>&1 | tee -a "$LOG"
+      - name: Build the tools
+        run: |
+          set -o pipefail
+          mkdir -p bin lib
+          fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkcoherent.pas 2>&1 | tee -a "$LOG"
+          fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkgemaes.pas 2>&1 | tee -a "$LOG"
+      - name: Build the base Coherent filesystem image
+        timeout-minutes: 30
+        run: |
+          set -o pipefail
+          ./bin/mkcoherent coherent-fd.img --blocks 200 --verify --verbose 2>&1 | tee -a "$LOG"
+      - name: Pack the AES, segld and GEM.RSC and inject them (offline fs surgery)
+        run: |
+          set -o pipefail
+          python3 sw/ports/gem900/tools/rsc2be.py sw/ports/gem900/aes/gem.rsc gem.rsc 2>&1 | tee -a "$LOG"
+          python3 tools/mkshar.py aes 60000 sw/ports/gem900/aes/*.c sw/ports/gem900/aes/*.h \
+            sw/ports/gem900/coherent/vdisrv.c sw/ports/gem900/coherent/vdi.c sw/ports/gem900/coherent/vfont.h \
+            m9/ports/moria900/segld/segld.c sw/ports/gem900/build/libref.c 2>&1 | tee -a "$LOG"
+          python3 tools/inject_wump.py coherent-fd.img gemaes-src.img \
+            sw/ports/gem900/build/gemaes.sh sw/ports/gem900/build/run.sh gem.rsc aes*.sh 2>&1 | tee -a "$LOG"
+      - name: Real build, then build and run the AES
+        timeout-minutes: 120
+        run: |
+          set -o pipefail
+          ./bin/mkgemaes gemaes-src.img --verbose 2>&1 | grep -a -v '\[trace\]' | tee -a "$LOG"
+      - name: Install Pillow
+        if: always()
+        run: pip install pillow 2>&1 | tail -n 1
+      - name: Report (logs, and the screens as text and base64 PNG)
+        if: always()
+        run: |
+          set -o pipefail
+          img=gemaes-hd.img; [ -f "$img" ] || img=gemaes-built.img
+          python3 tools/gemaes_report.py "$img" gemaes-*.pbm 2>&1 | tee report.txt
+      - name: Prepare outputs
+        if: always()
+        run: |
+          mkdir -p out
+          cp report.txt out/ 2>/dev/null || true
+          # memory dumps contain the boot-ROM window: never exported here
+          cp "$LOG" out/ 2>/dev/null || true
+      - name: Upload outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gemaes-${{ github.run_id }}
+          path: out/
+          retention-days: 14
+          if-no-files-found: warn
