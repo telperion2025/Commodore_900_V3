@@ -19,7 +19,7 @@ on:
         description: 'session name (tools/bsdgames/NAME.script)'
         default: 'probe'
       software_ref:
-        description: 'Commodore_900_software ref with the ports (empty: claude/bsdgames-coherent)'
+        description: 'Commodore_900_software ref with the ports (empty: main)'
         default: ''
   push:
     paths: ['tools/mkgames.pas', 'tools/cofs_pack.py', 'tools/games_report.py',
@@ -32,7 +32,7 @@ env:
   LOG: ci-run.log
   VOL3: assets/Coherent.0.7.3.Vol3.bin
   VOL3_MD5: 27f66963b11a255d6e75d8947a71fc10
-  SOFTWARE_REF: ${{ inputs.software_ref || 'claude/bsdgames-coherent' }}
+  SOFTWARE_REF: ${{ inputs.software_ref || 'main' }}
 
 jobs:
   games:
