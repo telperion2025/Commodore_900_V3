@@ -31,6 +31,14 @@ prompt
 dump after-copy
 type cd /work/um
 prompt
+mark umoria probe: umoria sources floppy 3
+floppy umsrc3-fd.img
+type /etc/mount /dev/fd1 /f0
+prompt 100000000
+type cpdir /f0/umsrc3/src /work/um/src3
+prompt 600000000
+type /etc/umount /dev/fd1
+prompt 100000000
 mark umoria: segld loader test
 type sh runld
 look LD DONE 3000000000

@@ -98,9 +98,16 @@ jobs:
       - name: Build and pack the probe floppies
         run: |
           set -o pipefail
+          if [ "$SCRIPT" = build ]; then
+            python3 m9/ports/moria900/mkport.py umoria-up sw/ports/bsdgames-pool/coherent-kit/sysroot/include m9out
+            for t in m9a m9b m9c; do
+              python3 tools/cofs_pack.py blank-fd.img $t-fd.img m9out/$t $t
+            done 2>&1 | tee -a "$LOG"
+            exit 0
+          fi
           {
             python3 tools/umoria/mkprobe.py umoria-up/source sw/ports/bsdgames-pool/coherent-kit/sysroot/include probe m9/ports/moria900/segld/segld.c
-            for t in umsyn umsrc1 umsrc2; do
+            for t in umsyn umsrc1 umsrc2 umsrc3; do
               python3 tools/cofs_pack.py blank-fd.img $t-fd.img probe/$t $t
             done
           } 2>&1 | tee -a "$LOG"
@@ -114,7 +121,7 @@ jobs:
         if: always()
         run: |
           python3 tools/games_report.py umoria-hd.img --annotate --screens screens.txt \
-            '*/um/*.log' 2>&1 | tee -a "$LOG"
+            '*/um/*.log' '*/m9/*.log' 2>&1 | tee -a "$LOG"
       - name: Dump probe objects as base64 (for offline study)
         if: always()
         run: |

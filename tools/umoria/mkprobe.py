@@ -289,18 +289,16 @@ def runsyn():
     o.extend(['sync', 'echo SYN DONE'])
     return '\n'.join(o) + '\n'
 
-def runum(names1, names2):
-    o = [': Umoria probe part 2, per-file compile', 'L=/work/um/um.log', 'echo "== umoria" > $L']
-    for d, names in (('src1', names1), ('src2', names2)):
-        o.append(f'cd /work/um/{d}')
-        for n in names:
+def runum(parts, label):
+    o = [': Umoria probe part 2, compile the failing files', 'L=/work/um/um.log', 'echo "== umoria" > $L']
+    for p in (1, 2, 3):
+        o.append(f'cd /work/um/src{p}')
+        for n in parts[p]:
             b = n[:-2]
-            o.extend([f'/bin/ccx -VSPVAL -VSUREG -VSUVAR -c {n} > /work/um/err.txt 2>&1', f'echo "-- {b} cc $?" >> $L',
-                      'sed -n 1,3p /work/um/err.txt >> $L', f'size {b}.o >> $L 2>&1', 'sync'])
-    o.extend(['echo "== link" >> $L', 'cd /work/um',
-              '/bin/ccx -VSPVAL -VSUREG -VSUVAR ' + ' '.join(f'src1/{n[:-2]}.o' for n in names1) + ' ' +
-              ' '.join(f'src2/{n[:-2]}.o' for n in names2) + ' > err.txt 2>&1',
-              'echo "cc $?" >> $L', 'sed -n 1,12p err.txt >> $L', 'sync', 'echo UM DONE'])
+            o.extend([f'/bin/ccx -VSPVAL -VSUREG -VSUVAR -c {n} > /work/um/err.txt 2>&1',
+                      f'echo "-- {label[n]} cc $?" >> $L',
+                      'sed -n 1,12p /work/um/err.txt >> $L', f'rm {b}.o', 'sync'])
+    o.extend(['sync', 'echo UM DONE'])
     return '\n'.join(o) + '\n'
 
 
@@ -345,12 +343,68 @@ COMPAT = """#define O_CREAT 0x100
 #define SIGFPE 12
 #define SIGILL 13
 #define SIGIOT 14
+#define SIGBUS 15
+#define LOCK_SH 1
+#define LOCK_EX 2
+#define LOCK_NB 4
+#define LOCK_UN 8
+#define L_INCR 1
+#define L_XTND 2
 """
 
 def stripvoid(text):
     """Coherent's code generator dies on (void) applied to a call that
     returns a pointer or long ("No match / Cast S8"): drop the casts."""
     return re.sub(r'\(void\)\s*(?=[A-Za-z_(*])', '', text)
+
+def bodies(text):
+    """Top-level function bodies of preprocessed C as (header start,
+    body start, body end) - a body is a top-level brace that follows ')'
+    or (K&R parameter declarations) ';'."""
+    out = []
+    i, n, depth = 0, len(text), 0
+    while i < n:
+        c = text[i]
+        if c in '"\'':
+            q = c; i += 1
+            while i < n and text[i] != q:
+                i += 2 if text[i] == '\\' else 1
+        elif c == '{':
+            if depth == 0:
+                prev = text[:i].rstrip()[-1:]
+                isfunc = prev in (')', ';')
+                bstart = i
+            depth += 1
+        elif c == '}':
+            depth -= 1
+            if depth == 0 and isfunc:
+                # the declarator line: the last line before the body that
+                # starts in column 0 with a name and ends with ')'
+                h = bstart
+                for m in re.finditer(r'^[A-Za-z_][^;{}\n]*\)[ \t]*$', text[:bstart], re.M):
+                    h = m.start()
+                out.append((h, bstart, i + 1))
+        i += 1
+    return out
+
+def bisect(name, text, d):
+    """One file per function: that function whole, every other body
+    emptied, to find which function trips cc's 'address error'."""
+    bs = bodies(text)
+    names = []
+    for k, (h, b0, b1) in enumerate(bs):
+        out, pos = [], 0
+        for j, (hh, c0, c1) in enumerate(bs):
+            if j == k:
+                continue
+            out.append(text[pos:c0] + '{}')
+            pos = c1
+        out.append(text[pos:])
+        fn = re.findall(r'(\w+)\s*\(', text[h:b0])
+        u = f'{name[:3]}{name[-3]}{k}.c'
+        w(f'{d}/{u}', ''.join(out) + '\n')
+        names.append((u, fn[0] if fn else '?'))
+    return names
 
 def sources(src, d, sysroot):
     """Preprocess each Umoria .c on the host against Coherent's own
@@ -376,7 +430,7 @@ def sources(src, d, sysroot):
             continue
         shutil.copy(os.path.join(src, name), tmp)
         r = subprocess.run(['gcc', '-E', '-P', '-traditional-cpp', '-nostdinc',
-                            '-undef', '-DZ8001', '-DCOHERENT', '-DNO_STDINT', '-Dunix',
+                            '-undef', '-DZ8001', '-DCOHERENT', '-DNO_STDINT', '-Dunix', '-Dentry=c9entry',
                             '-I', tmp, '-I', stubs, '-I', sysroot,
                             '-include', os.path.join(stubs, 'c900compat.h'),
                             os.path.join(tmp, name)],
@@ -390,28 +444,41 @@ def sources(src, d, sysroot):
     shutil.rmtree(d)
     if bad:
         raise SystemExit(f'host cpp failed on {bad}')
-    # two floppies' worth: the expanded headers make ~1.2 MB in all
-    parts = {1: [], 2: []}
-    half = sum(len(t) for _, t in outs) / 2
-    acc = 0
+    # the files that still fail: whole, or one unit per function for the
+    # ones that crash cc ("address error"), over three floppies
+    BISECT = ('dungeon.c', 'misc1.c', 'moria1.c', 'moria2.c', 'recall.c')
+    WHOLE = ('death.c', 'signals.c', 'player.c')
+    tmpd = d + '_units'
+    todo, label = [], {}
     for name, text in outs:
-        part = 1 if acc < half else 2
+        if name in WHOLE:
+            todo.append((name, text)); label[name] = name[:-2]
+        elif name in BISECT:
+            for u, fn in bisect(name, text, tmpd):
+                todo.append((u, re.sub(r'^[ \t]+', '', open(f'{tmpd}/{u}').read(), flags=re.M)))
+                label[u] = f'{name[:-2]}:{fn}'
+    shutil.rmtree(tmpd, ignore_errors=True)
+    parts = {1: [], 2: [], 3: []}
+    third = sum(len(t) for _, t in todo) / 3
+    acc = 0
+    for name, text in todo:
+        part = min(int(acc / third) + 1, 3)
         acc += len(text)
         w(f'{d}{part}/src/{name}', text)
         parts[part].append(name)
-    w(os.path.join(os.path.dirname(d), 'umsyn', 'runum'), runum(parts[1], parts[2]))
+    w(os.path.join(os.path.dirname(d), 'umsyn', 'runum'), runum(parts, label))
 
 def main():
     if len(sys.argv) not in (4, 5):
         raise SystemExit(__doc__)
     src, sysroot, out = sys.argv[1], sys.argv[2], sys.argv[3]
-    for sub in ('umsyn', 'umsrc', 'umsrc1', 'umsrc2'):
+    for sub in ('umsyn', 'umsrc', 'umsrc1', 'umsrc2', 'umsrc3'):
         shutil.rmtree(os.path.join(out, sub), ignore_errors=True)
     synthetic(os.path.join(out, 'umsyn'))
     if len(sys.argv) == 5:
         segldtest(os.path.join(out, 'umsyn'), sys.argv[4])
     sources(src, os.path.join(out, 'umsrc'), sysroot)
-    for sub in ('umsyn', 'umsrc1', 'umsrc2'):
+    for sub in ('umsyn', 'umsrc1', 'umsrc2', 'umsrc3'):
         tot = 0
         for root, _, files in os.walk(os.path.join(out, sub)):
             tot += sum(os.path.getsize(os.path.join(root, f)) for f in files)
