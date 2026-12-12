@@ -50,7 +50,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Check out the chess source from Commodore_900_software
         env:
-          WANT: ${{ inputs.software_ref }}
+          WANT: ${{ inputs.software_ref || 'chess/game' }}   # ROM matrix test: chess source branch
           BRANCH: ${{ github.head_ref || github.ref_name }}
         run: |
           set -o pipefail
