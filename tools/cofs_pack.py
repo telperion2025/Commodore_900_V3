@@ -272,7 +272,7 @@ def verify(path, host, name):
         for x in ents[1:]:
             if x in used: raise SystemExit(f'VERIFY: free block {x} is in use')
             seen += 1
-        link = ents[0]
+        link = ents[0] if ents else 0
         if not link: break
         if link in used: raise SystemExit(f'VERIFY: link block {link} in use')
         seen += 1
