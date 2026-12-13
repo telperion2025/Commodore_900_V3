@@ -1,0 +1,131 @@
+name: chess
+
+# C900 Chess: an original chess game for Coherent 0.7.3 on the C900.
+# The source lives in telperion2025/Commodore_900_software (own/chess900),
+# which also runs the host-side gates. This shared harness checks it out
+# (the branch of the same name if it exists there, else main; or the
+# software_ref input) and:
+# 1. tools/mkcoherent.pas builds a blank Coherent filesystem image,
+# 2. tools/inject_wump.py injects chess.c and its two headers into it,
+# 3. tools/mkchess.pas runs the real Coherent `build` (hi-res dev
+#    system), compiles chess.c with Coherent's OWN cc, runs the engine
+#    gates (self-test, perft, a 2000-node search that must match the
+#    host build exactly), play-tests the game with typed keys and
+#    dumps the hi-res screen after each step, then measures search
+#    speed on the emulated C900.
+# Boot EPROMs are fetched at runtime with pinned MD5s and never
+# published. NOTE: step names must never contain an unquoted
+# 'colon+space' or GitHub rejects the whole workflow.
+
+on:
+  workflow_dispatch:
+    inputs:
+      software_ref:
+        description: Branch or commit of Commodore_900_software to build
+        required: false
+        default: ''
+  push:
+    branches: [main, 'chess/**']
+    paths: ['tools/mkchess.pas', '.github/workflows/chess.yml']
+  pull_request:
+    paths: ['tools/mkchess.pas', '.github/workflows/chess.yml']
+
+permissions:
+  contents: read
+
+env:
+  LOG: ci-run.log
+  VOL3: assets/Coherent.0.7.3.Vol3.bin
+  VOL3_MD5: 27f66963b11a255d6e75d8947a71fc10   # pinned from run 48598722314
+
+jobs:
+  coherent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out the chess source from Commodore_900_software
+        env:
+          WANT: ${{ inputs.software_ref }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          set -o pipefail
+          url=https://github.com/telperion2025/Commodore_900_software
+          ref="$WANT"
+          if [ -z "$ref" ]; then
+            if git ls-remote --exit-code --heads "$url" "$BRANCH" >/dev/null; then ref="$BRANCH"; else ref=main; fi
+          fi
+          git init -q sw && cd sw
+          git fetch -q --depth 1 "$url" "$ref"
+          git checkout -q FETCH_HEAD
+          echo "chess source: Commodore_900_software $ref $(git rev-parse --short HEAD)" | tee -a "../$LOG"
+          test -f own/chess900/chess.c
+      - name: Install FPC >= 3.2.2
+        run: |
+          set -o pipefail
+          { sudo apt-get update; sudo apt-get install -y fp-compiler-3.2.2; fpc -iV; } 2>&1 | tee -a "$LOG"
+      - name: Fetch boot EPROMs (runtime only, pinned MD5, never published)
+        timeout-minutes: 10
+        run: |
+          set -o pipefail
+          bash tools/fetch_roms.sh 2>&1 | tee -a "$LOG"
+      - name: Fetch Coherent Vol3 (pinned MD5, fatal on mismatch)
+        timeout-minutes: 5
+        run: |
+          set -o pipefail
+          {
+            curl -fsSL -o "$VOL3" \
+              "https://bozimmerman.com/anonftp/pub/cbm/firmware/computers/c900/Coherent.0.7.3.Vol3.bin" \
+              || curl -fsSL -o "$VOL3" \
+              "http://ftp.zimmers.net/anonftp/pub/cbm/firmware/computers/c900/Coherent.0.7.3.Vol3.bin"
+            echo "$VOL3_MD5  $VOL3" | md5sum -c -
+          } 2>&1 | tee -a "$LOG"
+      - name: Build the tools
+        run: |
+          set -o pipefail
+          mkdir -p bin lib
+          fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkcoherent.pas 2>&1 | tee -a "$LOG"
+          fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkchess.pas 2>&1 | tee -a "$LOG"
+          gcc -O2 -DHOST -std=gnu89 -w -o bin/chess-host sw/own/chess900/chess.c
+      - name: Host reference search (2000 nodes)
+        run: |
+          set -o pipefail
+          ./bin/chess-host -b 2000 | tee bench-host.txt | tee -a "$LOG"
+      # 1800 blocks, not 2300: the sources are appended past the end of
+      # the filesystem and the C900 floppy driver cannot read past block
+      # 2399, so a 2300-block base leaves room for only ~100 blocks
+      - name: Build the base Coherent filesystem image
+        timeout-minutes: 30
+        run: |
+          set -o pipefail
+          ./bin/mkcoherent coherent-fd.img --blocks 1800 --verify --verbose 2>&1 | tee -a "$LOG"
+      - name: Inject chess.c and its headers (offline fs surgery)
+        run: |
+          set -o pipefail
+          python3 tools/inject_wump.py coherent-fd.img chess-src.img \
+            sw/own/chess900/chess.c sw/own/chess900/chessart.h \
+            sw/own/chess900/chessbook.h 2>&1 | tee -a "$LOG"
+      - name: Real build, compile chess.c, run the gates, play-test
+        timeout-minutes: 90
+        run: |
+          set -o pipefail
+          ./bin/mkchess chess-src.img --verbose --bench "$(cat bench-host.txt)" 2>&1 | tee -a "$LOG"
+      - name: Prepare outputs
+        if: always()
+        run: |
+          mkdir -p out
+          pip install pillow >/dev/null 2>&1 || true
+          for f in chess-*.pbm; do
+            [ -f "$f" ] || continue
+            python3 -c "import sys;from PIL import Image,ImageOps;ImageOps.invert(Image.open(sys.argv[1]).convert('L')).save(sys.argv[2])" "$f" "out/${f%.pbm}.png" || cp "$f" out/
+          done
+          # memory dumps contain the boot-ROM window: never exported here
+          cp "$LOG" out/ 2>/dev/null || true
+      - name: Upload outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chess-${{ github.run_id }}
+          path: out/
+          retention-days: 14
+          if-no-files-found: warn
