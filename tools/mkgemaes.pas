@@ -879,6 +879,19 @@ begin
   Drain(S, Mouse, 'double click on ' + What);
 end;
 
+{ press, move with the button held, release: a Desktop drag }
+procedure Drag(DX, DY: LongInt; const What: string);
+begin
+  Mouse.SetButtons(MOUSE_BTN_LEFT);
+  QuickDrain(200000);
+  Mouse.Move(DX div 2, DY div 2);
+  QuickDrain(200000);
+  Mouse.Move(DX - DX div 2, DY - DY div 2);
+  Drain(S, Mouse, 'drag ' + What);
+  Mouse.SetButtons(0);
+  Drain(S, Mouse, 'drop ' + What);
+end;
+
 begin
   RomLo := 'assets/roms/EPROM_C_900_boot-L_V_1.0.bin';
   RomHi := 'assets/roms/EPROM_C_900_boot-H_V_1.0.bin';
@@ -1039,12 +1052,37 @@ begin
   Click('the demo Quit');
   Shot('gemaes-16-back.pbm', 1500000000);
 
-  WriteLn('[12] File, Quit');
-  { File at (40,8), Quit the last item at about (40,186) }
+  WriteLn('[12] New Folder, copy a file to D:, delete it');
+  { File at (40,8), New Folder... the fifth item at about (40,90);
+    the name is typed into the dialog and Enter makes the folder }
   MoveTo(0, -18, 'the File title');
+  MoveTo(0, 82, 'New Folder');
+  Click('New Folder');
+  Shot('gemaes-17-newfolder.pbm', 800000000);
+  S.TypeLine('work');
+  Shot('gemaes-18-folder.pbm', 800000000);
+  { drag DEMO.APP (272,378) into the D: window at (300,180) }
+  MoveTo(232, 288, 'DEMO.APP');
+  Drag(28, -198, 'DEMO.APP to the D: window');
+  Shot('gemaes-19-copy.pbm', 800000000);
+  S.TypeLine('');
+  Shot('gemaes-20-copied.pbm', 1500000000);
+  { top D: by its info line (300,59), then drag its first icon
+    (64,100) to the wastebasket at about (840,455) }
+  MoveTo(0, -121, 'the D: info line');
+  Click('the D: window');
+  MoveTo(-236, 41, 'the first D: icon');
+  Drag(776, 355, 'the first D: icon to the wastebasket');
+  Shot('gemaes-21-delete.pbm', 800000000);
+  S.TypeLine('');
+  Shot('gemaes-22-deleted.pbm', 1500000000);
+
+  WriteLn('[13] File, Quit');
+  { File at (40,8), Quit the last item at about (40,186) }
+  MoveTo(-800, -447, 'the File title');
   MoveTo(0, 178, 'Quit');
   Click('Quit');
-  Shot('gemaes-17-quit.pbm', 600000000);
+  Shot('gemaes-23-quit.pbm', 600000000);
 
   S.Run(200000000);
   S.TypeLine('sync');
