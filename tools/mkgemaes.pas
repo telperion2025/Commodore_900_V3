@@ -972,20 +972,48 @@ begin
   MoveTo(-39, -50, 'the close box');
   Click('the close box');
   Shot('gemaes-10-back.pbm', 600000000);
-  { the right scroll arrow at (517,437), twice }
+  { the right scroll arrow at (517,437), twice, then back with the
+    left arrow at (25,437) }
   MoveTo(492, 109, 'the right scroll arrow');
   Click('the right arrow');
   Click('the right arrow again');
   Shot('gemaes-11-scroll.pbm', 400000000);
+  MoveTo(-492, 0, 'the left scroll arrow');
+  Click('the left arrow');
+  Click('the left arrow again');
   { D: is at about (958,90) }
-  MoveTo(441, -347, 'the D: icon');
+  MoveTo(933, -347, 'the D: icon');
   DoubleClick('D:');
   Shot('gemaes-12-d.pbm', 1000000000);
-  { File, Quit: File at (40,8), Quit the last item at about (40,186) }
+
+  WriteLn('[10] Info/Rename on D:, the free space');
+  { File at (40,8), Info/Rename the third item at about (40,58) }
   MoveTo(-918, -82, 'the File title');
+  MoveTo(0, 50, 'Info/Rename');
+  Click('Info/Rename');
+  Shot('gemaes-13-info.pbm', 800000000);
+  S.TypeLine('');
+  RunWithMouse(S, Mouse, 300000000);
+
+  WriteLn('[11] run DEMO.APP from the C: window, then back');
+  { DEMO.APP is at about (272,378) in the C: window }
+  MoveTo(232, 320, 'DEMO.APP');
+  DoubleClick('DEMO.APP');
+  Shot('gemaes-14-demo.pbm', 1500000000);
+  S.TypeLine('');
+  Shot('gemaes-14b-demo.pbm', 300000000);
+  { the demo's File at (40,8), Quit at (40,26) }
+  MoveTo(-232, -370, 'the demo File title');
+  MoveTo(0, 18, 'the demo Quit');
+  Click('the demo Quit');
+  Shot('gemaes-15-back.pbm', 1500000000);
+
+  WriteLn('[12] File, Quit');
+  { File at (40,8), Quit the last item at about (40,186) }
+  MoveTo(0, -18, 'the File title');
   MoveTo(0, 178, 'Quit');
   Click('Quit');
-  Shot('gemaes-13-quit.pbm', 600000000);
+  Shot('gemaes-16-quit.pbm', 600000000);
 
   S.Run(200000000);
   S.TypeLine('sync');
