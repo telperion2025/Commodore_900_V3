@@ -818,6 +818,50 @@ begin
   WriteLn(THiResConsole(S.Board.Video).KernelText);
 end;
 
+{ deliver what is queued, then settle Settle steps (Drain settles 2M,
+  too long for the two clicks of a double click) }
+procedure QuickDrain(Settle: Int64);
+var
+  N: Int64;
+begin
+  N := 0;
+  while (Mouse.Pending > 0) and (N < 50000000) do
+  begin
+    S.TapStep;
+    Mouse.Pump(1);
+    Inc(N);
+  end;
+  if Mouse.Pending > 0 then
+    Die('the mouse port stopped taking bytes');
+  RunWithMouse(S, Mouse, Settle);
+end;
+
+procedure MoveTo(DX, DY: LongInt; const What: string);
+begin
+  Mouse.Move(DX, DY);
+  Drain(S, Mouse, 'move to ' + What);
+end;
+
+procedure Click(const What: string);
+begin
+  Mouse.SetButtons(MOUSE_BTN_LEFT);
+  Drain(S, Mouse, 'button down on ' + What);
+  Mouse.SetButtons(0);
+  Drain(S, Mouse, 'button up on ' + What);
+end;
+
+procedure DoubleClick(const What: string);
+begin
+  Mouse.SetButtons(MOUSE_BTN_LEFT);
+  QuickDrain(60000);
+  Mouse.SetButtons(0);
+  QuickDrain(60000);
+  Mouse.SetButtons(MOUSE_BTN_LEFT);
+  QuickDrain(60000);
+  Mouse.SetButtons(0);
+  Drain(S, Mouse, 'double click on ' + What);
+end;
+
 begin
   RomLo := 'assets/roms/EPROM_C_900_boot-L_V_1.0.bin';
   RomHi := 'assets/roms/EPROM_C_900_boot-H_V_1.0.bin';
@@ -917,6 +961,31 @@ begin
   Mouse.SetButtons(0);
   Drain(S, Mouse, 'left button up');
   Shot('gemaes-8-window.pbm', 1000000000);
+
+  WriteLn('[9] browse: into GEMAPPS, back out, scroll, D:, then Quit');
+  { the mouse is on Open, about (40,26); the window is x 16..543,
+    y 320..447, its first icon GEMAPPS at about (64,378) }
+  MoveTo(24, 352, 'the GEMAPPS folder');
+  DoubleClick('GEMAPPS');
+  Shot('gemaes-9-folder.pbm', 600000000);
+  { the close box at (25,328) goes back up to C:\ }
+  MoveTo(-39, -50, 'the close box');
+  Click('the close box');
+  Shot('gemaes-10-back.pbm', 600000000);
+  { the right scroll arrow at (517,437), twice }
+  MoveTo(492, 109, 'the right scroll arrow');
+  Click('the right arrow');
+  Click('the right arrow again');
+  Shot('gemaes-11-scroll.pbm', 400000000);
+  { D: is at about (958,90) }
+  MoveTo(441, -347, 'the D: icon');
+  DoubleClick('D:');
+  Shot('gemaes-12-d.pbm', 1000000000);
+  { File, Quit: File at (40,8), Quit the last item at about (40,186) }
+  MoveTo(-918, -82, 'the File title');
+  MoveTo(0, 178, 'Quit');
+  Click('Quit');
+  Shot('gemaes-13-quit.pbm', 600000000);
 
   S.Run(200000000);
   S.TypeLine('sync');
