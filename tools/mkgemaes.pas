@@ -786,10 +786,15 @@ begin
 end;
 
 { deliver everything queued, then settle }
+var
+  MouseDead: Boolean = False;	{ GEM has gone: skip the rest, still flush }
+
 procedure Drain(S: TSession; M: TSerialMouse; const What: string);
 var
   N: Int64;
 begin
+  if MouseDead then
+    Exit;
   N := 0;
   while (M.Pending > 0) and (N < 50000000) do
   begin
@@ -798,8 +803,14 @@ begin
     Inc(N);
   end;
   if M.Pending > 0 then
-    Die('the mouse port never took ' + What + ' (' + IntToStr(M.Pending) +
-      ' bytes still queued) - is gemmouse reading /dev/tty52?');
+  begin
+    { GEM is not reading the mouse any more (it exited or crashed):
+      say so, stop clicking, and go on to flush the disk for the logs }
+    WriteLn('mkgemaes: the mouse port never took ' + What + ' (' +
+      IntToStr(M.Pending) + ' bytes still queued); skipping the rest');
+    MouseDead := True;
+    Exit;
+  end;
   RunWithMouse(S, M, 2000000);
   WriteLn('  mouse: ', What, ' delivered in ', N, ' steps');
 end;
@@ -824,6 +835,8 @@ procedure QuickDrain(Settle: Int64);
 var
   N: Int64;
 begin
+  if MouseDead then
+    Exit;
   N := 0;
   while (Mouse.Pending > 0) and (N < 50000000) do
   begin
@@ -832,7 +845,11 @@ begin
     Inc(N);
   end;
   if Mouse.Pending > 0 then
-    Die('the mouse port stopped taking bytes');
+  begin
+    WriteLn('mkgemaes: the mouse port stopped taking bytes');
+    MouseDead := True;
+    Exit;
+  end;
   RunWithMouse(S, Mouse, Settle);
 end;
 
