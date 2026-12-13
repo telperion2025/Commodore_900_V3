@@ -987,7 +987,9 @@ begin
   Shot('gemaes-12-d.pbm', 1000000000);
 
   WriteLn('[10] Info/Rename on D:, the free space');
-  { File at (40,8), Info/Rename the third item at about (40,58) }
+  { select D: (still under the mouse), then File at (40,8) and
+    Info/Rename, the third item, at about (40,58) }
+  Click('the D: icon');
   MoveTo(-918, -82, 'the File title');
   MoveTo(0, 50, 'Info/Rename');
   Click('Info/Rename');
@@ -995,25 +997,37 @@ begin
   S.TypeLine('');
   RunWithMouse(S, Mouse, 300000000);
 
-  WriteLn('[11] run DEMO.APP from the C: window, then back');
-  { DEMO.APP is at about (272,378) in the C: window }
+  WriteLn('[11] Info on DEMO.APP, then run it and come back');
+  { top the C: window by its info line at (300,340): a click in a
+    window that is not on top only tops it }
+  MoveTo(260, 282, 'the C: window info line');
+  Click('the C: window');
+  { DEMO.APP at about (272,378): select it, File, Info/Rename }
+  MoveTo(-28, 38, 'DEMO.APP');
+  Click('DEMO.APP');
+  MoveTo(-232, -370, 'the File title');
+  MoveTo(0, 50, 'Info/Rename');
+  Click('Info/Rename');
+  Shot('gemaes-14-finfo.pbm', 800000000);
+  S.TypeLine('');
+  RunWithMouse(S, Mouse, 300000000);
   MoveTo(232, 320, 'DEMO.APP');
   DoubleClick('DEMO.APP');
-  Shot('gemaes-14-demo.pbm', 1500000000);
+  Shot('gemaes-15-demo.pbm', 1500000000);
   S.TypeLine('');
-  Shot('gemaes-14b-demo.pbm', 300000000);
+  Shot('gemaes-15b-demo.pbm', 300000000);
   { the demo's File at (40,8), Quit at (40,26) }
   MoveTo(-232, -370, 'the demo File title');
   MoveTo(0, 18, 'the demo Quit');
   Click('the demo Quit');
-  Shot('gemaes-15-back.pbm', 1500000000);
+  Shot('gemaes-16-back.pbm', 1500000000);
 
   WriteLn('[12] File, Quit');
   { File at (40,8), Quit the last item at about (40,186) }
   MoveTo(0, -18, 'the File title');
   MoveTo(0, 178, 'Quit');
   Click('Quit');
-  Shot('gemaes-16-quit.pbm', 600000000);
+  Shot('gemaes-17-quit.pbm', 600000000);
 
   S.Run(200000000);
   S.TypeLine('sync');
