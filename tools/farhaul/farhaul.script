@@ -1,0 +1,45 @@
+# Farhaul: copy the sources off the floppy, build them with Coherent's
+# own as and cc (src/mk), check the binary, then run the three benchmark
+# scenes and save screenshots.
+# After each benchmark, "expr 9000 - N" prints 8999, 8998 or 8997, which
+# the typed command line itself never shows (no shifted keys to type).
+mark farhaul: mount the source floppy
+floppy farhaul-fd.img
+type /etc/mount /dev/fd1 /f0
+prompt 100000000
+type mkdir /work
+prompt
+type cpdir /f0/farhaul /work/farhaul
+prompt 400000000
+type cd /work/farhaul
+prompt
+mark farhaul: build with as and cc
+type sh mk
+prompt 20000000000
+type cat mk.log
+prompt
+dump after-build
+type ls -l farhaul
+prompt
+screen rwx 20000000
+mark farhaul: benchmark scene 0
+type farhaul -b 30 0; expr 9000 - 1
+run 150000000
+pbm farhaul-bench0.pbm
+screen 8999 6000000000
+mark farhaul: benchmark scene 1
+type farhaul -b 30 1; expr 9000 - 2
+run 150000000
+pbm farhaul-bench1.pbm
+screen 8998 6000000000
+mark farhaul: benchmark scene 2
+type farhaul -b 30 2; expr 9000 - 3
+run 150000000
+pbm farhaul-bench2.pbm
+screen 8997 6000000000
+dump after-bench
+type cd /
+prompt
+type sync
+prompt 100000000
+flush
