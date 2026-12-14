@@ -879,14 +879,42 @@ begin
   Drain(S, Mouse, 'double click on ' + What);
 end;
 
+{ type keys into GEM without the closing Enter (TypeLine adds one) }
+procedure TypeKeys(const T: string);
+var
+  I, Code, N: LongInt;
+begin
+  for I := 1 to Length(T) do
+  begin
+    Code := ScanCode(T[I]);
+    if Code < 0 then
+      Die('cannot type character ' + IntToStr(Ord(T[I])));
+    S.Kbd.Press(Char(Code));
+    N := 0;
+    repeat
+      S.TapStep;
+      Inc(N);
+    until (not S.Kbd.KeyPending) or (N >= CONSUME_STEPS);
+    RunWithMouse(S, Mouse, SETTLE_STEPS);
+  end;
+end;
+
 { press, move with the button held, release: a Desktop drag }
+{ GEM takes the press where the pointer is when it gets round to the
+  button event, so the press settles well before the pointer moves
+  (run 49181691269: a 200000-step settle pressed at the midpoint) }
 procedure Drag(DX, DY: LongInt; const What: string);
+var
+  I: LongInt;
 begin
   Mouse.SetButtons(MOUSE_BTN_LEFT);
-  QuickDrain(200000);
-  Mouse.Move(DX div 2, DY div 2);
-  QuickDrain(200000);
-  Mouse.Move(DX - DX div 2, DY - DY div 2);
+  QuickDrain(4000000);
+  for I := 1 to 4 do
+  begin
+    Mouse.Move(DX * I div 4 - DX * (I - 1) div 4,
+      DY * I div 4 - DY * (I - 1) div 4);
+    QuickDrain(400000);
+  end;
   Drain(S, Mouse, 'drag ' + What);
   Mouse.SetButtons(0);
   Drain(S, Mouse, 'drop ' + What);
@@ -1059,7 +1087,9 @@ begin
   MoveTo(0, 82, 'New Folder');
   Click('New Folder');
   Shot('gemaes-17-newfolder.pbm', 800000000);
-  S.TypeLine('work');
+  TypeKeys('work');
+  Shot('gemaes-17b-typed.pbm', 200000000);
+  S.TypeLine('');
   Shot('gemaes-18-folder.pbm', 800000000);
   { drag DEMO.APP (272,378) into the D: window at (300,180) }
   MoveTo(232, 288, 'DEMO.APP');
@@ -1085,6 +1115,8 @@ begin
   Shot('gemaes-23-quit.pbm', 600000000);
 
   S.Run(200000000);
+  S.TypeLine('ls -l /gem /');
+  Shot('gemaes-24-ls.pbm', 300000000);
   S.TypeLine('sync');
   S.Run(200000000);
   FlushHd(S, 'gemaes-hd.img');
