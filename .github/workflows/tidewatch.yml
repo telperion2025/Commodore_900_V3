@@ -17,8 +17,7 @@ name: tidewatch
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'claude/tidewatch']
-    paths: ['tools/mktidewatch.pas', '.github/workflows/tidewatch.yml']
+    branches: ['rommatrix2/**']   # ROM matrix test branch
 
 permissions:
   contents: read
@@ -35,7 +34,13 @@ env:
 jobs:
   tidewatch:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        rom: [real, synthetic]
     timeout-minutes: 120
+    env:
+      C900_ROM: ${{ matrix.rom }}   # tools/fetch_roms.sh: real or synthetic boot ROM
     steps:
       - uses: actions/checkout@v4
       - name: Check out the game source (Commodore_900_software)
@@ -125,7 +130,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: tidewatch-${{ github.run_id }}
+          name: tidewatch-${{ matrix.rom }}-${{ github.run_id }}
           path: out/
           retention-days: 14
           if-no-files-found: warn
