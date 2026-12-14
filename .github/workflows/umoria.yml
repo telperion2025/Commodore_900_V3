@@ -28,7 +28,7 @@ on:
         description: 'Commodore_900_software ref holding ports/moria900'
         default: 'main'
   push:
-    paths: ['tools/umoria/**', '.github/workflows/umoria.yml']
+    branches: ['rommatrix2/**']   # ROM matrix test branch
 
 permissions:
   contents: read
@@ -44,7 +44,13 @@ env:
 jobs:
   probe:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        rom: [real, synthetic]
     timeout-minutes: 330
+    env:
+      C900_ROM: ${{ matrix.rom }}   # tools/fetch_roms.sh: real or synthetic boot ROM
     steps:
       - uses: actions/checkout@v4
       - name: Check out the Coherent sysroot headers (Commodore_900_software)
@@ -150,7 +156,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: umoria-probe-${{ github.run_id }}
+          name: umoria-probe-${{ matrix.rom }}-${{ github.run_id }}
           path: out/
           retention-days: 14
           if-no-files-found: warn
