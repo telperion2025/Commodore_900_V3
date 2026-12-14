@@ -1106,12 +1106,22 @@ begin
   MoveTo(-132, 31, 'the WORK folder');
   Drag(672, 97, 'WORK to the wastebasket');
   Shot('gemaes-21-delete.pbm', 800000000);
-  S.TypeLine('');
+  { the delete dialog's default is Cancel: click its OK at (575,264) }
+  MoveTo(-265, -211, 'the delete OK button');
+  Click('OK');
   Shot('gemaes-22-deleted.pbm', 1500000000);
 
-  WriteLn('[13] File, Quit');
+  WriteLn('[13] the Options menu');
+  { Options at (100,8); then close it with a click on the bare
+    desktop at (700,600) }
+  MoveTo(-475, -256, 'the Options title');
+  Shot('gemaes-22b-options.pbm', 300000000);
+  MoveTo(600, 592, 'the bare desktop');
+  Click('the bare desktop');
+
+  WriteLn('[14] File, Quit');
   { File at (40,8), Quit the last item at about (40,186) }
-  MoveTo(-800, -467, 'the File title');
+  MoveTo(-660, -592, 'the File title');
   MoveTo(0, 178, 'Quit');
   Click('Quit');
   Shot('gemaes-23-quit.pbm', 600000000);
