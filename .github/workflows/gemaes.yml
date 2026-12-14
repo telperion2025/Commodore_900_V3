@@ -21,10 +21,8 @@ permissions:
 env:
   LOG: ci-run.log
   # the Coherent-side source lives in Commodore_900_software (ports/gem900);
-  # move this to main once that repo's gem/serial-mouse branch merges
-  SW_REF: gem/serial-mouse
-  # segld lives on the Umoria thread's branch until it merges
-  SEGLD_REF: claude/moria900
+  SW_REF: main
+  SEGLD_REF: main
   VOL3: assets/Coherent.0.7.3.Vol3.bin
   VOL3_MD5: 27f66963b11a255d6e75d8947a71fc10   # pinned from run 48598722314
 
