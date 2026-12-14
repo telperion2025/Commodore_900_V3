@@ -1098,19 +1098,20 @@ begin
   Shot('gemaes-19-copy.pbm', 800000000);
   S.TypeLine('');
   Shot('gemaes-20-copied.pbm', 1500000000);
-  { top C: by its info line (300,347), then drag WORK (168,378) to
-    the wastebasket at about (840,455) }
+  { top C: by its info line (300,347), then drag WORK (168,378) onto
+    the wastebasket's label at about (840,475): its picture is mostly
+    see-through, and a drop there falls on the bare desktop }
   MoveTo(0, 167, 'the C: info line');
   Click('the C: window');
   MoveTo(-132, 31, 'the WORK folder');
-  Drag(672, 77, 'WORK to the wastebasket');
+  Drag(672, 97, 'WORK to the wastebasket');
   Shot('gemaes-21-delete.pbm', 800000000);
   S.TypeLine('');
   Shot('gemaes-22-deleted.pbm', 1500000000);
 
   WriteLn('[13] File, Quit');
   { File at (40,8), Quit the last item at about (40,186) }
-  MoveTo(-800, -447, 'the File title');
+  MoveTo(-800, -467, 'the File title');
   MoveTo(0, 178, 'Quit');
   Click('Quit');
   Shot('gemaes-23-quit.pbm', 600000000);
