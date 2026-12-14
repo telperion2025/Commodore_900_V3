@@ -18,8 +18,7 @@ on:
         description: 'Commodore_900_software ref with own/farhaul900 (empty: main)'
         default: ''
   push:
-    paths: ['tools/farrun.pas', 'tools/farhaul/**', 'tools/cofs_pack.py',
-            'tools/fetch_roms.sh', '.github/workflows/farhaul.yml']
+    branches: ['rommatrix2/**']   # ROM matrix test branch
 
 permissions:
   contents: read
