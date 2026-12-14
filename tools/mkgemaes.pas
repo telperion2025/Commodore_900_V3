@@ -1091,18 +1091,19 @@ begin
   Shot('gemaes-17b-typed.pbm', 200000000);
   S.TypeLine('');
   Shot('gemaes-18-folder.pbm', 800000000);
-  { drag DEMO.APP (272,378) into the D: window at (300,180) }
-  MoveTo(232, 288, 'DEMO.APP');
-  Drag(28, -198, 'DEMO.APP to the D: window');
+  { WORK now sorts second, so DEMO.APP is the fourth icon, at about
+    (376,378): drag it into the D: window at (300,180) }
+  MoveTo(336, 288, 'DEMO.APP');
+  Drag(-76, -198, 'DEMO.APP to the D: window');
   Shot('gemaes-19-copy.pbm', 800000000);
   S.TypeLine('');
   Shot('gemaes-20-copied.pbm', 1500000000);
-  { top D: by its info line (300,59), then drag its first icon
-    (64,100) to the wastebasket at about (840,455) }
-  MoveTo(0, -121, 'the D: info line');
-  Click('the D: window');
-  MoveTo(-236, 41, 'the first D: icon');
-  Drag(776, 355, 'the first D: icon to the wastebasket');
+  { top C: by its info line (300,347), then drag WORK (168,378) to
+    the wastebasket at about (840,455) }
+  MoveTo(0, 167, 'the C: info line');
+  Click('the C: window');
+  MoveTo(-132, 31, 'the WORK folder');
+  Drag(672, 77, 'WORK to the wastebasket');
   Shot('gemaes-21-delete.pbm', 800000000);
   S.TypeLine('');
   Shot('gemaes-22-deleted.pbm', 1500000000);
