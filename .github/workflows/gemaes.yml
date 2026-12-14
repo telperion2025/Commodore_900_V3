@@ -10,6 +10,10 @@ name: gemaes
 
 on:
   workflow_dispatch:
+    inputs:
+      sw_ref:
+        description: Commodore_900_software ref (GEM and segld)
+        default: main
   push:
     branches: [main, 'gem/**']
     paths: ['tools/mkgemaes.pas', 'tools/gemaes_report.py',
@@ -21,8 +25,8 @@ permissions:
 env:
   LOG: ci-run.log
   # the Coherent-side source lives in Commodore_900_software (ports/gem900);
-  SW_REF: main
-  SEGLD_REF: main
+  SW_REF: ${{ inputs.sw_ref || 'main' }}
+  SEGLD_REF: ${{ inputs.sw_ref || 'main' }}
   VOL3: assets/Coherent.0.7.3.Vol3.bin
   VOL3_MD5: 27f66963b11a255d6e75d8947a71fc10   # pinned from run 48598722314
 
@@ -83,8 +87,7 @@ jobs:
           python3 $G/tools/rsc2be.py $G/desktop/desktop.rsc desktop.rsc 2>&1 | tee -a "$LOG"
           python3 $G/tools/icn2be.py $G/desktop/deskhi.icn deskhi.icn 2>&1 | tee -a "$LOG"
           cp $G/build/desktop.inf desktop.inf
-          # AES (39 modules) and Desktop (25) together pass segld's 64
-          sed -i 's/^#define MAXMOD\t64$/#define MAXMOD\t96/' m9/ports/moria900/segld/segld.c
+          # AES (39 modules) and Desktop (25): segld must take 96
           grep -n '^#define MAXMOD' m9/ports/moria900/segld/segld.c 2>&1 | tee -a "$LOG"
           python3 tools/mkshar.py aes 60000 $G/aes/*.c $G/aes/*.h \
             $G/coherent/vdisrv.c $G/coherent/vdi.c $G/coherent/vfont.h \
