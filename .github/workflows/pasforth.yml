@@ -22,8 +22,7 @@ on:
         description: 'Commodore_900_software ref with own/forth900 and own/pas900'
         default: 'main'
   push:
-    paths: ['tools/pasforth/**', 'tools/mkgames.pas', 'tools/cofs_pack.py',
-            '.github/workflows/pasforth.yml']
+    branches: ['rommatrix2/**']   # ROM matrix test branch
 
 permissions:
   contents: read
@@ -37,7 +36,13 @@ env:
 jobs:
   pasforth:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        rom: [real, synthetic]
     timeout-minutes: 90
+    env:
+      C900_ROM: ${{ matrix.rom }}   # tools/fetch_roms.sh: real or synthetic boot ROM
     steps:
       - uses: actions/checkout@v4
       - name: Check out forth900 and pas900 (Commodore_900_software)
@@ -115,7 +120,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: pasforth-${{ github.run_id }}
+          name: pasforth-${{ matrix.rom }}-${{ github.run_id }}
           path: out/
           retention-days: 14
           if-no-files-found: warn
