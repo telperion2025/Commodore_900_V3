@@ -1,0 +1,65 @@
+# zm900, the Z-machine interpreter: build it with Coherent's own cc and
+# make, run the test stories inside Coherent, install it with its
+# stories in /usr/games/zm (zplay in /usr/bin), and play a few turns
+# of Adventure (v3, with the status line) and its v5 PunyInform port.
+mark zmach: copy the sources and stories
+floppy zm-fd.img
+type /etc/mount /dev/fd1 /f0
+prompt 100000000
+type mkdir /usr/games
+prompt
+type cpdir /f0/zm /usr/games/zm
+prompt 4000000000
+type /etc/umount /dev/fd1
+prompt 100000000
+type cd /usr/games/zm
+prompt
+type ranlib /lib/libc.a
+prompt 400000000
+mark zmach: make
+type make
+prompt 40000000000
+dump built
+mark zmach: test stories
+type sh check
+prompt 40000000000
+type cat zmcheck.log
+prompt 100000000
+dump check
+type cp zplay /usr/bin/zplay
+prompt
+type chmod 755 /usr/bin/zplay
+prompt
+mark zmach: play adventure v3
+type zplay adventz.z3
+screen instructions 4000000000
+key n
+screen End Of Road 400000000
+key enter building
+screen Inside Building 400000000
+key take lamp
+screen You pick up 400000000
+run 20000000
+dump adventure-v3
+key quit
+screen you sure 400000000
+key y
+prompt 400000000
+mark zmach: play adventure v5
+type zplay advent.z5
+screen Crowther 4000000000
+key enter building
+screen Inside Building 400000000
+key take all
+screen Taken 400000000
+run 20000000
+dump adventure-v5
+key quit
+screen you sure 400000000
+key y
+prompt 400000000
+type cd /
+prompt
+type sync
+prompt 100000000
+flush

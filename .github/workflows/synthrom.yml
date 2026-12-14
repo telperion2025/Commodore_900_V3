@@ -2,9 +2,11 @@ name: synthrom
 
 # Runs the emulator suites and the floppy-image factory on the clean-room
 # synthetic boot ROM (telperion2025/Commodore_900_synthrom) instead of the
-# Commodore EPROMs. Nothing copyrighted is fetched: the ROM is assembled
-# here from source, split into the lo/hi EPROM pair and dropped in at the
-# real dumps' paths, so every ROM-gated test and tool picks it up unchanged.
+# Commodore EPROMs. Nothing copyrighted is fetched: tools/fetch_roms.sh
+# with C900_ROM=synthetic assembles the ROM here from source, splits it into
+# the lo/hi EPROM pair and drops it in at the real dumps' paths, so every
+# ROM-gated test and tool picks it up unchanged. The game and disk
+# factories run on both ROMs through the same switch (rom matrix).
 
 on:
   push:
@@ -21,28 +23,12 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          repository: telperion2025/Commodore_900_synthrom
-          path: _deps/Commodore_900_synthrom
-      - uses: actions/checkout@v4
-        with:
-          repository: telperion2025/Commodore_900
-          path: _deps/Commodore_900
       - name: Install FPC >= 3.2.2
         run: |
           sudo apt-get update
           sudo apt-get install -y fp-compiler-3.2.2
       - name: Assemble the synthetic ROM into the EPROM slots
-        run: |
-          set -o pipefail
-          mkdir -p assets/roms
-          ( cd _deps/Commodore_900_synthrom
-            Z8ASM_ORACLE="$GITHUB_WORKSPACE/_deps/Commodore_900" \
-              python3 tools/assemble.py src/rom/boot.asm -o /tmp/synth.img --split /tmp/synth )
-          cp /tmp/synth-L.bin assets/roms/EPROM_C_900_boot-L_V_1.0.bin
-          cp /tmp/synth-H.bin assets/roms/EPROM_C_900_boot-H_V_1.0.bin
-          md5sum assets/roms/*.bin
+        run: C900_ROM=synthetic bash tools/fetch_roms.sh
       - name: Build
         run: ./build.sh release
       # Gate: every suite must pass on the synthetic ROM. Checks that pin

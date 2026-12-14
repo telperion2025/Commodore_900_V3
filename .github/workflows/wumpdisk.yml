@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['tools/mkwumpdisk.pas', 'tools/mksysdisk.pas', 'tools/inject_wump.py',
+    paths: ['tools/fetch_roms.sh', 'tools/mkwumpdisk.pas', 'tools/mksysdisk.pas', 'tools/inject_wump.py',
             'tools/coherentfs.py', 'tools/wumpdisk-src/**',
             '.github/workflows/wumpdisk.yml']
 
@@ -31,7 +31,13 @@ env:
 jobs:
   gamesdisk:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        rom: [real, synthetic]
     timeout-minutes: 120
+    env:
+      C900_ROM: ${{ matrix.rom }}   # tools/fetch_roms.sh: real or synthetic boot ROM
     steps:
       - uses: actions/checkout@v4
       - name: Install FPC >= 3.2.2
@@ -110,7 +116,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: wumpdisk-${{ github.run_id }}
+          name: wumpdisk-${{ matrix.rom }}-${{ github.run_id }}
           path: out/
           retention-days: 14
           if-no-files-found: warn

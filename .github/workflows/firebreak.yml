@@ -1,0 +1,109 @@
+name: firebreak
+
+# FIREBREAK (games campaign): an original vertically scrolling
+# run-and-gun for the C900 hi-res screen, written in K&R C. The game's
+# source lives in Commodore_900_software own/firebreak (with its host
+# gate); this workflow is the in-emulator build.
+# 1. tools/mkcoherent.pas builds a blank Coherent filesystem image,
+# 2. tools/inject_wump.py injects the game's sources into it offline,
+# 3. tools/mkfirebreak.pas runs the real Coherent `build` (hi-res dev
+#    system), compiles the game with Coherent's OWN cc (cc -i), runs the
+#    scripted benchmark, plays it from the shell with keys, quits, and
+#    flushes the finished bootable hard disk.
+# Boot EPROMs are fetched at runtime with pinned MD5s and never
+# published. NOTE: step names must never contain an unquoted
+# 'colon+space' or GitHub rejects the whole workflow.
+
+on:
+  workflow_dispatch:
+    inputs:
+      game_ref:
+        description: Commodore_900_software ref with own/firebreak
+        default: own/firebreak
+  push:
+    branches: [main, 'claude/firebreak']
+    paths: ['tools/mkfirebreak.pas', '.github/workflows/firebreak.yml']
+
+permissions:
+  contents: read
+
+env:
+  LOG: ci-run.log
+  VOL3: assets/Coherent.0.7.3.Vol3.bin
+  VOL3_MD5: 27f66963b11a255d6e75d8947a71fc10   # pinned from run 48598722314
+  GAME_REF: ${{ github.event.inputs.game_ref || 'own/firebreak' }}
+
+jobs:
+  firebreak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out the game sources
+        uses: actions/checkout@v4
+        with:
+          repository: telperion2025/Commodore_900_software
+          ref: ${{ env.GAME_REF }}
+          path: sw
+      - name: Install FPC >= 3.2.2
+        run: |
+          set -o pipefail
+          { sudo apt-get update; sudo apt-get install -y fp-compiler-3.2.2; fpc -iV; } 2>&1 | tee -a "$LOG"
+      - name: Fetch boot EPROMs (runtime only, pinned MD5, never published)
+        timeout-minutes: 10
+        run: |
+          set -o pipefail
+          bash tools/fetch_roms.sh 2>&1 | tee -a "$LOG"
+      - name: Fetch Coherent Vol3 (pinned MD5, fatal on mismatch)
+        timeout-minutes: 5
+        run: |
+          set -o pipefail
+          {
+            curl -fsSL -o "$VOL3" \
+              "https://bozimmerman.com/anonftp/pub/cbm/firmware/computers/c900/Coherent.0.7.3.Vol3.bin" \
+              || curl -fsSL -o "$VOL3" \
+              "http://ftp.zimmers.net/anonftp/pub/cbm/firmware/computers/c900/Coherent.0.7.3.Vol3.bin"
+            echo "$VOL3_MD5  $VOL3" | md5sum -c -
+          } 2>&1 | tee -a "$LOG"
+      - name: Build the tools
+        run: |
+          set -o pipefail
+          mkdir -p bin lib
+          fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkcoherent.pas 2>&1 | tee -a "$LOG"
+          fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkfirebreak.pas 2>&1 | tee -a "$LOG"
+      - name: Build the base Coherent filesystem image
+        timeout-minutes: 30
+        run: |
+          set -o pipefail
+          ./bin/mkcoherent coherent-fd.img --blocks 1200 --verify --verbose 2>&1 | tee -a "$LOG"
+      - name: Inject the game sources (offline fs surgery)
+        run: |
+          set -o pipefail
+          python3 tools/inject_wump.py coherent-fd.img firebreak-src.img \
+            sw/own/firebreak/firebreak.c sw/own/firebreak/art.h sw/own/firebreak/fbasm.s 2>&1 | tee -a "$LOG"
+      - name: Real build, compile with Coherent cc, benchmark and play
+        timeout-minutes: 90
+        run: |
+          set -o pipefail
+          ./bin/mkfirebreak firebreak-src.img firebreak-hd.img --verbose 2>&1 | tee -a "$LOG"
+      - name: Prepare outputs
+        if: always()
+        run: |
+          mkdir -p out
+          for f in firebreak-*.pbm; do
+            [ -f "$f" ] && python3 -c "import sys;from PIL import Image;Image.open(sys.argv[1]).save(sys.argv[2])" "$f" "out/${f%.pbm}.png" || true
+          done
+          if [ -f firebreak-hd.img ]; then
+            md5sum firebreak-hd.img > out/firebreak-hd.img.md5
+            gzip -9c firebreak-hd.img > out/firebreak-hd.img.gz
+          fi
+          # memory dumps contain the boot-ROM window: never exported here
+          cp "$LOG" out/ 2>/dev/null || true
+      - name: Upload outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: firebreak-${{ github.run_id }}
+          path: out/
+          retention-days: 14
+          if-no-files-found: warn

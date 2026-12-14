@@ -31,3 +31,12 @@ House tooling for the port. Emulator binary stays RTL-only (spec 01
   The workflow uploads the disk (md5 + gz) and the run log as the run
   artifact `wumpdisk-<run>`; `mksysdisk.pas` fails the run if Coherent's
   `wc` does not report the injected wump.c's exact byte count.
+- `mkbigdisk.pas` + `bigdisk_kernel.py` + `bigdisk_fsck.py` (workflow
+  `.github/workflows/bigdisk.yml`) - **2026-12-11**: 80 MB hard-disk
+  factory. `bigdisk_kernel.py` re-sizes the wd driver's partition table
+  in the hard-disk kernel of a Vol1 copy (1024x9x17: hd1 becomes 64 MB);
+  `mkbigdisk.pas` runs the real `build` onto the 80 MB drive, tests raw
+  I/O at the far end, makes, fills and checks a 64 MB filesystem, and
+  reboots from the hard disk; `bigdisk_fsck.py` is a 32-bit block
+  accounting check (Coherent's icheck wraps at 65,536 blocks). See
+  HANDOVER section 8.

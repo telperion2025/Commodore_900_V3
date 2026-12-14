@@ -12,3 +12,4 @@ assets/roms/
 
 # local disk images built by the factories / exported by hand
 export/
+__pycache__/

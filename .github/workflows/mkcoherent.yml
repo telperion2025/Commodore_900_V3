@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['tools/mkcoherent.pas', '.github/workflows/mkcoherent.yml']
+    paths: ['tools/fetch_roms.sh', 'tools/mkcoherent.pas', '.github/workflows/mkcoherent.yml']
 
 permissions:
   contents: read
@@ -26,7 +26,13 @@ env:
 jobs:
   image:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        rom: [real, synthetic]
     timeout-minutes: 60
+    env:
+      C900_ROM: ${{ matrix.rom }}   # tools/fetch_roms.sh: real or synthetic boot ROM
     steps:
       - uses: actions/checkout@v4
       - name: Install FPC >= 3.2.2
@@ -75,7 +81,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: mkcoherent-${{ github.run_id }}
+          name: mkcoherent-${{ matrix.rom }}-${{ github.run_id }}
           path: out/
           retention-days: 14
           if-no-files-found: warn

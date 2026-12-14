@@ -1,0 +1,24 @@
+# Coherent cc dialect probe: copy the probe sources off the floppy,
+# run them through cc/ar/make, leave /work/probe/probe.log on the disk.
+mark probe: mount the probe floppy
+floppy probe-fd.img
+type /etc/mount /dev/fd1 /f0
+prompt 100000000
+type mkdir /work
+prompt
+type cpdir /f0/kit /work/kit
+prompt 400000000
+type ls /work/kit /work/kit/lib
+prompt
+dump after-cpdir
+type cd /work/kit/probe
+prompt
+mark probe: runprobe
+type sh runprobe
+prompt 20000000000
+dump after-runprobe
+type cd /
+prompt
+type sync
+prompt 100000000
+flush

@@ -199,6 +199,11 @@ begin
       begin
         Ack := Mmu.Mode and $FF;
         Cpu.RequestSegmentTrap(Ack);
+        if (GetEnvironmentVariable('C900_TRAPLOG') <> '') and not Cpu.SysMode then
+          WriteLn(StdErr, Format('[traplog] step=%d SEGTRAP %s pc=%06x ack=%02x fcw=%04x vtr=%02x vseg=%02x voffhi=%02x iseg=%02x ioffhi=%02x',
+            [Cpu.StepCount, Mmus[I].Name, Cpu.Pc, Ack, Cpu.Fcw, Mmu.Vtr, Mmu.VSeg, Mmu.VOffHi, Mmu.InstrSeg, Mmu.InstrOffHi]));
+        if (GetEnvironmentVariable('C900_TRAPLOG') <> '') and not Cpu.SysMode and ((Mmu.Vtr and $20) = 0) then
+          DumpUserRing;
         Mmu.SegmentTrap := False;
         SetLength(SegTrapLog, Length(SegTrapLog) + 1);
         SegTrapLog[High(SegTrapLog)].Name := Mmus[I].Name;
