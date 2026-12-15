@@ -142,7 +142,8 @@ is_system() {
 }
 # libraries named by a binary's load commands (not its own id)
 deps_of() {
-  otool -L "$1" | tail -n +2 | awk '{print $1}' | grep -v "^@" || true
+  otool -L "$1" | tail -n +2 | awk '{print $1}' \
+    | grep -v "^@executable_path\|^@loader_path" || true
 }
 fix_binary() {   # fix_binary FILE: copy and rewrite its non-system deps
   local bin="$1" dep base real
@@ -151,6 +152,13 @@ fix_binary() {   # fix_binary FILE: copy and rewrite its non-system deps
     base="$(basename "$dep")"
     if [ ! -f "$FW/$base" ]; then
       real="$dep"
+      case "$dep" in
+        @rpath/*)   # look in the SDL install's lib directory
+          real=""
+          for d in "$(sdl2-config --prefix 2>/dev/null)/lib" /opt/homebrew/lib /usr/local/lib /opt/local/lib; do
+            [ -e "$d/$base" ] && { real="$d/$base"; break; }
+          done ;;
+      esac
       [ -e "$real" ] || { echo "make_app: missing $dep (needed by $bin)" >&2; exit 1; }
       cp -L "$real" "$FW/$base"
       chmod 644 "$FW/$base"

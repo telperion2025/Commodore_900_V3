@@ -29,10 +29,31 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - name: Install FPC and SDL2
+      - name: Install FPC and SDL2 (Apple silicon, Homebrew bottles)
+        if: runner.arch == 'ARM64'
         run: |
           brew install fpc sdl2
           fpc -iV
+      # Homebrew has no Intel bottles for fpc or sdl2 any more (it builds
+      # them from source for most of an hour), so on Intel use the official
+      # FPC installer and build SDL2 itself
+      - name: Install FPC and SDL2 (Intel, FPC installer and SDL2 source)
+        if: runner.arch != 'ARM64'
+        run: |
+          curl -fsSL -o /tmp/fpc.dmg \
+            "https://sourceforge.net/projects/freepascal/files/Mac%20OS%20X/3.2.2/fpc-3.2.2.intelarm64-macosx.dmg/download"
+          hdiutil attach -quiet -nobrowse -mountpoint /tmp/fpcdmg /tmp/fpc.dmg
+          sudo installer -pkg "$(ls -d /tmp/fpcdmg/*.pkg | head -1)" -target /
+          hdiutil detach -quiet /tmp/fpcdmg
+          fpc -iV
+          git clone -q --depth 1 --branch release-2.32.10 \
+            https://github.com/libsdl-org/SDL /tmp/SDL
+          cmake -S /tmp/SDL -B /tmp/SDL/build -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX="$HOME/sdl2" \
+            -DCMAKE_INSTALL_NAME_DIR="$HOME/sdl2/lib" -DSDL_TEST=OFF
+          cmake --build /tmp/SDL/build -j4
+          cmake --install /tmp/SDL/build
+          echo "$HOME/sdl2/bin" >> "$GITHUB_PATH"
       - name: Fetch the playable hard disks (newest main-branch artifacts)
         env:
           GH_TOKEN: ${{ github.token }}
