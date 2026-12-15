@@ -191,7 +191,7 @@ codesign --verify --deep --strict "$APP"
 FD="$C/Resources/coherent/Coherent.0.7.3.Vol1.Hi.Res.bin"
 SMOKE="$(cd "$WORK" && "$C/MacOS/c900p" --config hires --rom "$C/Resources/rom/synth.img" \
   --hd "$FD" --fd "$FD" --steps 40000000 --screen)"
-echo "$SMOKE" | tail -n 1
+echo "$SMOKE" | grep "final PC"
 echo "$SMOKE" | grep -q 'final PC \$300FC2' || {
   echo "make_app: smoke test failed (hi-res boot did not reach the idle park)" >&2
   echo "$SMOKE" | tail -n 20 >&2

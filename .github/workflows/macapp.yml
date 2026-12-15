@@ -42,7 +42,7 @@ jobs:
         run: bash tools/macapp/make_app.sh --disks disks --out dist
       - name: Boot every bundled disk to the idle park
         run: |
-          APP="dist/Commodore 900.app/Contents"
+          APP="$PWD/dist/Commodore 900.app/Contents"
           fail=0
           while IFS='|' read -r file label; do
             [ -n "$file" ] || continue
