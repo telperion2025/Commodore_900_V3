@@ -28,7 +28,7 @@ permissions:
 env:
   LOG: ci-run.log
   # the Coherent-side source lives in Commodore_900_software (ports/gem900);
-  SW_REF: 51b797a
+  SW_REF: 51b797ac42b02e3ed372438d20bfa4074cb5be99
   VOL3: assets/Coherent.0.7.3.Vol3.bin
   VOL3_MD5: 27f66963b11a255d6e75d8947a71fc10   # pinned from run 48598722314
 
