@@ -957,12 +957,8 @@ begin
   if HasTrail(F, trAddr) then
   begin
     Addr := C.FetchAddr;
-    { X mode: the index register is always nibble 2 of the first word
-      (5Cx1 load, 5Cx9 store); nibble 2 = 0 is the DA form. The form
-      table marks the store's register-list field (word 2) as an index,
-      so it must not be consulted here. }
-    if NibOf(Words, 2) <> 0 then
-      Addr := TCore.AddrAdd(Addr, C.Rw(NibOf(Words, 2)));
+    if F.SIsN then
+      Addr := TCore.AddrAdd(Addr, C.Rw(NibOf(Words, F.SPos)));
   end
   else
     Addr := C.AddrFromReg(NibOf(Words, 2) and $E);
