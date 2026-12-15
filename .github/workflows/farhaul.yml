@@ -1,0 +1,102 @@
+name: farhaul
+
+# Farhaul (Commodore_900_software own/farhaul900), built and run by
+# Coherent itself on both boot ROMs:
+# 1. tools/mkcoherent.pas makes a blank Coherent floppy filesystem,
+# 2. tools/cofs_pack.py packs own/farhaul900/src onto it,
+# 3. tools/farrun.pas runs the real Coherent `build` (Vol1 -> hd, then
+#    Vol2 + Vol3) and tools/farhaul/farhaul.script: copy the sources to
+#    the hard disk, build them with Coherent's as and cc (src/mk), then
+#    run the three benchmark scenes (farhaul -b 30 N) and save screenshots.
+# Runs when the emulator (src/), farrun, the script or this workflow
+# changes, and on demand (software_ref) for Farhaul source changes.
+# Boot EPROMs are fetched at runtime with pinned MD5s and never published.
+# NOTE: step names must never contain an unquoted 'colon+space'.
+
+on:
+  workflow_dispatch:
+    inputs:
+      software_ref:
+        description: 'Commodore_900_software ref with own/farhaul900 (empty: main)'
+        default: ''
+  push:
+    paths: ['src/**', 'tools/farrun.pas', 'tools/farhaul/**', 'tools/cofs_pack.py',
+            'tools/mkcoherent.pas', 'tools/fetch_roms.sh', '.github/actions/c900-setup/**',
+            '.github/workflows/farhaul.yml']
+  pull_request:
+    paths: ['src/**', 'tools/farrun.pas', 'tools/farhaul/**', 'tools/cofs_pack.py',
+            'tools/mkcoherent.pas', 'tools/fetch_roms.sh', '.github/actions/c900-setup/**',
+            '.github/workflows/farhaul.yml']
+
+permissions:
+  contents: read
+
+env:
+  LOG: ci-run.log
+  SOFTWARE_REF: ${{ inputs.software_ref || 'main' }}
+
+jobs:
+  farhaul:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        rom: [real, synthetic]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out Farhaul (Commodore_900_software)
+        uses: actions/checkout@v4
+        with:
+          repository: telperion2025/Commodore_900_software
+          ref: ${{ env.SOFTWARE_REF }}
+          path: sw
+      - name: Harness setup (FPC, boot ROM per matrix, Vol3)
+        uses: ./.github/actions/c900-setup
+        with:
+          rom: ${{ matrix.rom }}
+          vol3: true
+          log: ${{ env.LOG }}
+      - name: Build the tools
+        run: |
+          set -o pipefail
+          mkdir -p bin lib
+          fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/mkcoherent.pas 2>&1 | tee -a "$LOG"
+          fpc -O3 -Xs -FEbin -FUlib -Fusrc tools/farrun.pas 2>&1 | tee -a "$LOG"
+      - name: Make the Farhaul source floppy
+        timeout-minutes: 30
+        run: |
+          set -o pipefail
+          ./bin/mkcoherent blank-fd.img --verify 2>&1 | tee -a "$LOG"
+          echo "farhaul source: Commodore_900_software $SOFTWARE_REF $(git -C sw rev-parse --short HEAD)" | tee -a "$LOG"
+          python3 tools/cofs_pack.py blank-fd.img farhaul-fd.img sw/own/farhaul900/src farhaul 2>&1 | tee -a "$LOG"
+      - name: Build Farhaul in Coherent and run the benchmarks
+        timeout-minutes: 140
+        run: |
+          set -o pipefail
+          set +e
+          ./bin/farrun tools/farhaul/farhaul.script farhaul-hd.img --verbose 2>&1 \
+            | grep -a --line-buffered -v '\[trace\]' | tee -a "$LOG"
+          rc=${PIPESTATUS[0]}
+          echo "farrun exit status $rc" | tee -a "$LOG"
+          exit $rc
+      - name: Prepare outputs
+        if: always()
+        run: |
+          mkdir -p out
+          for f in farhaul-*.pbm; do
+            [ -f "$f" ] || continue
+            cp "$f" out/
+            python3 -c "import sys;from PIL import Image;Image.open(sys.argv[1]).save(sys.argv[2])" "$f" "out/${f%.pbm}.png" 2>/dev/null || true
+          done
+          [ -f farhaul-hd.img ] && gzip -9c farhaul-hd.img > out/farhaul-hd.img.gz
+          # memory dumps contain the boot-ROM window: never exported here
+          cp "$LOG" out/ 2>/dev/null || true
+      - name: Upload outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: farhaul-${{ matrix.rom }}-${{ github.run_id }}
+          path: out/
+          retention-days: 14
+          if-no-files-found: warn
