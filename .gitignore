@@ -13,3 +13,7 @@ assets/roms/
 # local disk images built by the factories / exported by hand
 export/
 __pycache__/
+
+# c900p --persist working copies of hard-disk images
+*.work
+*.work.tmp

@@ -52,6 +52,15 @@ boot EPROMs once (`bash tools/fetch_roms.sh`, untracked, MD5-pinned), then:
   Ctrl-F cycles the floppy medium through them (for Coherent `build`'s
   "Insert volume N" prompts on a built hard-disk system).  Ctrl-] quits
   (Ctrl-D goes to Coherent).
+  Hard disk changes and the restore copy: by default the guest's writes
+  to the `--hd` image live only until you quit.  With `--persist` they
+  are kept between runs in a working copy, `HD.work` beside the image
+  (loaded in its place when it exists, saved on exit).  The `--hd` image
+  itself is never written, so it is always the clean restore copy:
+  `--restore` deletes `HD.work` before booting, and in interactive mode
+  pressing F2 twice (terminal or SDL window) puts the disk back to the
+  image and reboots.  This is the safety net for GEM's D:, which is the
+  whole Coherent disk and writable as root.
   On lores/hires the terminal shows the decoded console.  Built with
   `USE_SDL=1 ./build.sh release` (needs SDL2: `brew install sdl2` or
   MacPorts `libsdl2`), hires also opens a 1024x800 monochrome window of

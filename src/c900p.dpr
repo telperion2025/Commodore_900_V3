@@ -18,6 +18,15 @@ program c900p;
     c900p --interactive [--config ...] [--rom ...] [--hd ...] [--fd ...]
           [--ram-kb N] [--chunk N] [--cpu-clock MHZ]
 
+  Hard disk persistence and restore (both modes):
+    --persist   keep hard-disk writes between runs.  They go to a working
+                copy, HD.work beside the --hd image, which is loaded in
+                place of the image when it exists and saved on exit.  The
+                --hd image itself is never written: it is the restore copy.
+    --restore   throw away HD.work first, so the disk starts clean.
+    F2 twice (terminal or SDL window, interactive mode): restore the hard
+                disk to the --hd image (dropping HD.work) and reboot.
+
   Defaults when the files exist: --hd assets/Coherent.0.7.3.Vol1.Hi.Res.bin,
   --rom-lo/--rom-hi assets/roms/EPROM_C_900_boot-{L,H}_V_1.0.bin.
   The ROM pair is interleaved into the 32 KB read-only window (even bytes
@@ -53,6 +62,7 @@ var
   Steps, Chunk, Speed: LongWord;
   CpuClockMhz: Double;
   DoConsole, DoTrace, DoInteractive, DoScreen: Boolean;
+  Persist, DoRestore, RestartReq: Boolean;
   InputMode: string;
   Swaps: array of string;
   SwapIdx: Integer;
@@ -81,6 +91,10 @@ begin
   WriteLn('                 cycles the floppy medium through them');
   WriteLn('  --interactive  live input (Ctrl-] quits), console streams');
   WriteLn('  --input        auto = scc on server config, kbd on lores/hires');
+  WriteLn('  --persist      keep hard-disk writes in HD.work (beside --hd) between');
+  WriteLn('                 runs; the --hd image is never written');
+  WriteLn('  --restore      delete HD.work first: start from the clean --hd image');
+  WriteLn('  F2 twice       (interactive) restore the hard disk and reboot');
   WriteLn('  --speed N      hold the machine to N steps per wall-clock second');
   WriteLn('                 (about 1500000 is real time on hires); default flat out');
   Halt(2);
@@ -350,6 +364,116 @@ begin
 end;
 {$ENDIF}
 
+{ ------------------------------------------- hard disk work copy }
+
+function WorkPath: string;
+begin
+  Result := Hd + '.work';
+end;
+
+procedure Note(const Msg: string);
+begin
+  if DoInteractive and (B <> nil) and (B.Video <> nil) then
+    Write(#27'[', IntToStr(TermRows), ';1H', 'c900p: ', Msg, #27'[K')
+  else
+  begin
+    WriteLn;
+    WriteLn('c900p: ', Msg);
+  end;
+  Flush(Output);
+end;
+
+{ --persist: save the hard disk to HD.work if the guest wrote to it. }
+procedure SaveHardDisk;
+var
+  Hdc: THardDiskController;
+begin
+  if not Persist or (Hd = '') or (B = nil) or (B.Hdc = nil) then
+    Exit;
+  Hdc := THardDiskController(B.Hdc);
+  if not Hdc.Hd.Present or not Hdc.Hd.Dirty then
+    Exit;
+  try
+    Hdc.Hd.SaveContents(WorkPath);
+    WriteLn('c900p: hard disk saved to ', WorkPath);
+  except
+    on E: Exception do
+      WriteLn('c900p: could not save hard disk to ', WorkPath, ': ',
+        E.Message);
+  end;
+end;
+
+{ Build the machine; with --persist, swap in HD.work when it exists. }
+procedure BootMachine;
+var
+  Img: array of Byte;
+  Fs: TFileStream;
+  N: Int64;
+  Hdc: THardDiskController;
+begin
+  MakeMachine(Config, C, B, Hd, Fd, RomLo, RomHi, RamKb);
+  B.CpuClockHz := Round(CpuClockMhz * 1000000);
+  C.Trace := DoTrace;
+  if RomPath <> '' then
+  begin
+    try
+      Fs := TFileStream.Create(RomPath, fmOpenRead);
+    except
+      on E: Exception do
+      begin
+        WriteLn('c900p: cannot open --rom ''', RomPath, ''': ', E.Message);
+        Halt(2);
+      end;
+    end;
+    try
+      N := Fs.Size;
+      SetLength(Img, N);
+      if N > 0 then
+        Fs.ReadBuffer(Img[0], N);
+    finally
+      Fs.Free;
+    end;
+    if Length(Img) <> ROM_WINDOW then
+    begin
+      WriteLn('error: --rom must be the interleaved $',
+        IntToHex(ROM_WINDOW, 4),
+        '-byte boot image (boot-H even / boot-L odd), got ', Length(Img),
+        ' bytes');
+      Halt(2);
+    end;
+    B.Reset(Img, RamKb);
+  end;
+  if Persist and (Hd <> '') and FileExists(WorkPath) then
+  begin
+    Hdc := THardDiskController(B.Hdc);
+    if Hdc.Hd.LoadContents(WorkPath) then
+      WriteLn('c900p: hard disk from ', WorkPath,
+        ' (--restore or F2 twice goes back to ', Hd, ')')
+    else
+      WriteLn('c900p: ignoring ', WorkPath,
+        ': not the same size as ', Hd);
+  end;
+end;
+
+{ Drop HD.work and the old machine's disk bytes; the caller reboots. }
+procedure DiscardHardDisk;
+var
+  Hdc: THardDiskController;
+begin
+  if (Hd <> '') and FileExists(WorkPath) then
+    DeleteFile(WorkPath);
+  if (B <> nil) and (B.Hdc <> nil) then
+  begin
+    Hdc := THardDiskController(B.Hdc);
+    SetLength(Hdc.Hd.Image, 0);
+  end;
+end;
+
+{$IFDEF HAS_SDL}
+var
+  SdlWin: TSdlWindow;
+{$ENDIF}
+
 procedure RunInteractive;
 var
   SpeedT0, SpeedSteps, SpeedDue: QWord;
@@ -368,8 +492,8 @@ var
   T: string;
   LastLen: LongInt;
   Quit: Boolean;
+  RestoreArmedUntil: QWord;
   {$IFDEF HAS_SDL}
-  SdlWin: TSdlWindow;
   SdlKeys: string;
   SdlSwaps, K: Integer;
   SdlQuit: Boolean;
@@ -395,6 +519,28 @@ var
       Flush(Output);
     end;
     SwapIdx := (SwapIdx + 1) mod Length(Swaps);
+  end;
+
+  { F2: the first press arms, a second within 3 s restores the hard disk
+    to the --hd image and reboots (the loop ends with RestartReq set). }
+  procedure RestoreKey;
+  begin
+    if Hd = '' then
+    begin
+      Note('no hard disk to restore');
+      Exit;
+    end;
+    if GetTickCount64 <= RestoreArmedUntil then
+    begin
+      RestartReq := True;
+      Quit := True;
+    end
+    else
+    begin
+      RestoreArmedUntil := GetTickCount64 + 3000;
+      Note('press F2 again to restore the hard disk to ' + Hd +
+        ' and reboot (all changes are lost)');
+    end;
   end;
 
   { One host character to the guest: serial byte or key events. }
@@ -444,8 +590,10 @@ begin
     with a clean-room font (text only).  Window keys go to the
     same input path as the terminal's.  The terminal keeps the decoded
     text view and the Ctrl-] quit key. }
-  SdlWin := nil;
-  if (Vid <> nil) and (Vid is THiResConsole) then
+  { the window outlives a restore-and-reboot, so make it only once }
+  if SdlWin <> nil then
+    { keep it }
+  else if (Vid <> nil) and (Vid is THiResConsole) then
     SdlWin := TSdlWindow.Create(1024, 800, 'Commodore 900 - hi-res monitor')
   else if (Vid <> nil) and (Vid is TLoresConsole) then
     SdlWin := TSdlWindow.Create(LR_W, LR_H, 'Commodore 900 - lo-res monitor',
@@ -461,6 +609,8 @@ begin
   end;
   LastLen := 0;
   Quit := False;
+  RestartReq := False;
+  RestoreArmedUntil := 0;
   SpeedT0 := GetTickCount64;
   SpeedSteps := 0;
   while not Quit do
@@ -473,7 +623,12 @@ begin
       else if Ch = #6 then
         SwapFloppy
       else if Ch = #0 then
-        ReadKey   { Crt extended key (arrows, F-keys): not mapped [TBD] }
+      begin
+        { Crt extended key: F2 (#60) is restore; the rest (arrows,
+          other F-keys) are not mapped [TBD] }
+        if ReadKey = #60 then
+          RestoreKey;
+      end
       else
         InjectChar(Ch);
     end;
@@ -485,6 +640,8 @@ begin
         Quit := True;
       for K := 1 to SdlSwaps do
         SwapFloppy;
+      for K := 1 to SdlWin.RestorePresses do
+        RestoreKey;
       for K := 1 to Length(SdlKeys) do
         InjectChar(SdlKeys[K]);
     end;
@@ -576,7 +733,8 @@ begin
     end;
   end;
   {$IFDEF HAS_SDL}
-  FreeAndNil(SdlWin);
+  if not RestartReq then
+    FreeAndNil(SdlWin);
   {$ENDIF}
   FreeAndNil(Feeder);
   SccIn := nil;
@@ -587,12 +745,13 @@ begin
   RawOut('final PC $' + IntToHex(C.Pc, 6) + #13#10);
 end;
 
-var
-  Img: array of Byte;
-  Fs: TFileStream;
-  N: Int64;
 begin
   Feeder := nil;
+  C := nil;
+  B := nil;
+  {$IFDEF HAS_SDL}
+  SdlWin := nil;
+  {$ENDIF}
   Config := 'server';
   RomPath := '';
   RomLo := '';
@@ -637,6 +796,8 @@ begin
     DoTrace := HasFlag('--trace');
     DoInteractive := HasFlag('--interactive');
     DoScreen := HasFlag('--screen');
+    Persist := HasFlag('--persist');
+    DoRestore := HasFlag('--restore');
     { default to the real terminal size (Crt reads it at start-up) }
     if ScreenWidth > 0 then
       TermCols := ScreenWidth;
@@ -682,43 +843,32 @@ begin
     RomLo := DefaultRomLo;
     RomHi := DefaultRomHi;
   end;
-  MakeMachine(Config, C, B, Hd, Fd, RomLo, RomHi, RamKb);
-  B.CpuClockHz := Round(CpuClockMhz * 1000000);
-  C.Trace := DoTrace;
-  if RomPath <> '' then
+  if DoRestore and (Hd <> '') and FileExists(WorkPath) then
   begin
-    try
-      Fs := TFileStream.Create(RomPath, fmOpenRead);
-    except
-      on E: Exception do
-      begin
-        WriteLn('c900p: cannot open --rom ''', RomPath, ''': ', E.Message);
-        Halt(2);
-      end;
-    end;
-    try
-      N := Fs.Size;
-      SetLength(Img, N);
-      if N > 0 then
-        Fs.ReadBuffer(Img[0], N);
-    finally
-      Fs.Free;
-    end;
-    if Length(Img) <> ROM_WINDOW then
-    begin
-      WriteLn('error: --rom must be the interleaved $',
-        IntToHex(ROM_WINDOW, 4),
-        '-byte boot image (boot-H even / boot-L odd), got ', Length(Img),
-        ' bytes');
-      Halt(2);
-    end;
-    B.Reset(Img, RamKb);
+    DeleteFile(WorkPath);
+    WriteLn('c900p: --restore: deleted ', WorkPath, '; starting from ', Hd);
   end;
+  BootMachine;
   if DoInteractive then
-    RunInteractive
+  begin
+    repeat
+      RunInteractive;
+      if RestartReq then
+      begin
+        DiscardHardDisk;
+        WriteLn('c900p: hard disk restored to ', Hd, '; rebooting');
+        Flush(Output);
+        B.Free;   { the board's destructor uses the core, so it goes first }
+        C.Free;
+        BootMachine;
+      end;
+    until not RestartReq;
+    SaveHardDisk;
+  end
   else
   begin
     RunSteps(Steps);
+    SaveHardDisk;
     if DoConsole and (B.SccConsole <> nil) then
       Write(TSccConsole(B.SccConsole).Text);
     if DoScreen and (B.Video <> nil) then
