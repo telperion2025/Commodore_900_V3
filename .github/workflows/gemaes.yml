@@ -117,6 +117,10 @@ jobs:
         run: |
           mkdir -p out
           cp report.txt out/ 2>/dev/null || true
+          # the hard disk with GEM built on it (before GEM first ran): the
+          # Mac app's GEM disk (tools/macapp/disks.catalog).  A disk image
+          # holds no ROM bytes, unlike the memory dumps below.
+          [ -f gemaes-built.img ] && gzip -9c gemaes-built.img > out/gemaes-hd.img.gz || true
           # memory dumps contain the boot-ROM window: never exported here
           cp "$LOG" out/ 2>/dev/null || true
       - name: Upload outputs

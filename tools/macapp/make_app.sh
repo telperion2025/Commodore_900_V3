@@ -4,9 +4,9 @@
 # Build "Commodore 900.app" (and a .dmg) on macOS: a double-clickable
 # emulator that needs nothing installed on the Mac it runs on.
 #
-#   --disks DIR  bundle the hard disks in DIR (DIR/disks.txt lists
-#                FILE|MENU LABEL|START COMMAND; tools/macapp/fetch_disks.sh
-#                makes it).
+#   --disks DIR  bundle the disks in DIR (DIR/disks.txt lists
+#                HD|FD|MENU LABEL|START COMMAND, files gzipped, "-" for
+#                none; tools/macapp/fetch_disks.sh makes it).
 #                Without it the app has only the Coherent floppies, and
 #                users add disks from its menu.
 #   --out DIR    where the .app and .dmg go (default: dist/)
@@ -86,19 +86,28 @@ cp "$WORK/synth.img" "$C/Resources/rom/synth.img"
 cp "$ROOT"/assets/Coherent.0.7.3.*.bin "$C/Resources/coherent/"
 if [ -n "$DISKS" ] && [ -f "$DISKS/disks.txt" ]; then
   : > "$C/Resources/disks/disks.txt"
-  while IFS='|' read -r file label start; do
-    [ -n "$file" ] || continue
-    case "$file" in \#*) continue ;; esac
-    if [ ! -f "$DISKS/$file" ]; then
-      echo "make_app: $DISKS/$file is listed in disks.txt but missing, skipping" >&2
-      continue
+  while IFS='|' read -r hd fd label start; do
+    [ -n "$hd" ] || continue
+    case "$hd" in \#*) continue ;; esac
+    ok=1
+    for f in "$hd" "$fd"; do
+      [ "$f" = "-" ] && continue
+      if [ ! -f "$DISKS/$f" ]; then
+        echo "make_app: $DISKS/$f is listed in disks.txt but missing" >&2
+        ok=0
+        continue
+      fi
+      case "$f" in
+        *.gz) cp "$DISKS/$f" "$C/Resources/disks/$f" ;;
+        *)    echo "make_app: $f must be gzipped (.gz)" >&2; ok=0 ;;
+      esac
+    done
+    if [ $ok = 1 ]; then
+      printf '%s|%s|%s|%s\n' "$hd" "$fd" "$label" "$start" >> "$C/Resources/disks/disks.txt"
+      echo "   menu: $label"
+    else
+      echo "make_app: skipping '$label'" >&2
     fi
-    case "$file" in
-      *.gz) cp "$DISKS/$file" "$C/Resources/disks/$file"; f="$file" ;;
-      *)    gzip -9c "$DISKS/$file" > "$C/Resources/disks/$file.gz"; f="$file.gz" ;;
-    esac
-    printf '%s|%s|%s\n' "$f" "$label" "$start" >> "$C/Resources/disks/disks.txt"
-    echo "   disk: $label"
   done < "$DISKS/disks.txt"
 fi
 cat > "$C/Info.plist" <<PLIST

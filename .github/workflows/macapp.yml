@@ -63,18 +63,27 @@ jobs:
         run: bash tools/macapp/fetch_disks.sh disks
       - name: Build the app and the dmg
         run: bash tools/macapp/make_app.sh --disks disks --out dist
-      - name: Boot every bundled disk to the idle park
+      - name: Boot every bundled machine
         run: |
+          # hard-disk systems must reach the kernel idle loop; floppy
+          # entries (a boot floppy, or a game floppy beside a system disk)
+          # must run without an emulator error
           APP="$PWD/dist/Commodore 900.app/Contents"
           fail=0
-          while IFS='|' read -r file label; do
-            [ -n "$file" ] || continue
-            gunzip -c "$APP/Resources/disks/$file" > /tmp/hd.img
+          while IFS='|' read -r hd fd label start; do
+            [ -n "$hd" ] || continue
+            args=()
+            if [ "$hd" != "-" ]; then gunzip -c "$APP/Resources/disks/$hd" > /tmp/hd.img; args+=(--hd /tmp/hd.img); fi
+            if [ "$fd" != "-" ]; then gunzip -c "$APP/Resources/disks/$fd" > /tmp/fd.img; args+=(--fd /tmp/fd.img); fi
             out="$(cd /tmp && "$APP/MacOS/c900p" --config hires \
-              --rom "$APP/Resources/rom/synth.img" --hd /tmp/hd.img \
+              --rom "$APP/Resources/rom/synth.img" "${args[@]}" \
               --steps 80000000 | tail -n 1)"
             echo "$label -> $out"
-            case "$out" in *'$300FC2'*) ;; *) fail=1 ;; esac
+            case "$out" in
+              *'$300FC2'*) ;;
+              *'final PC'*) [ "$fd" != "-" ] || fail=1 ;;
+              *) fail=1 ;;
+            esac
           done < "$APP/Resources/disks/disks.txt"
           exit $fail
       - uses: actions/upload-artifact@v4

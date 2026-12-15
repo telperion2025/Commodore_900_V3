@@ -9,9 +9,10 @@
 #   Contents/Frameworks/*.dylib       SDL2 (and SDL3 under sdl2-compat)
 #   Contents/Resources/rom/synth.img  clean-room boot ROM (32 KB, interleaved)
 #   Contents/Resources/coherent/      the Coherent 0.7.3 floppies
-#   Contents/Resources/disks/         bundled hard disks (*.img.gz) and
-#                                     disks.txt (file|menu label|start
-#                                     command, typed once it has booted)
+#   Contents/Resources/disks/         bundled disks (*.img.gz) and
+#                                     disks.txt (HD|FD|menu label|start
+#                                     command, typed once it has booted;
+#                                     "-" = no such disk)
 #
 # Hard disks live in ~/Library/Application Support/Commodore 900/Disks:
 # a bundled disk is unpacked there the first time it is picked, and
@@ -52,13 +53,12 @@ TARGETS=("hires" "lores")
 STARTS=("" "")
 SEEN=(Coherent-hires-hd.img Coherent-lores-hd.img)
 if [ -f "$RES/disks/disks.txt" ]; then
-  while IFS='|' read -r file label start; do
-    [ -n "$file" ] && [ -f "$RES/disks/$file" ] || continue
-    base="${file%.gz}"
+  while IFS='|' read -r hd fd label start; do
+    [ -n "$hd" ] || continue
     LABELS+=("$label")
-    TARGETS+=("bundled:$file")
+    TARGETS+=("bundled:$hd|$fd")
     STARTS+=("$start")
-    SEEN+=("$base")
+    [ "$hd" != "-" ] && SEEN+=("${hd%.gz}")
   done < "$RES/disks/disks.txt"
 fi
 shopt -s nullglob
@@ -141,19 +141,25 @@ case "$TARGET" in
           --swap "$COH/Coherent.0.7.3.Vol1.Low.Res.bin")
     ;;
   bundled:*)
-    file="${TARGET#bundled:}"
-    name="${file%.gz}"
-    if [ ! -f "$DISKS/$name" ]; then
-      case "$file" in
-        *.gz) gunzip -c "$RES/disks/$file" > "$DISKS/$name.tmp" ;;
-        *)    cp "$RES/disks/$file" "$DISKS/$name.tmp" ;;
-      esac && mv "$DISKS/$name.tmp" "$DISKS/$name" || {
-        rm -f "$DISKS/$name.tmp"
-        alert "Could not unpack the disk" "Unpacking $file into $DISKS failed (is the disk full?)."
-        exit 1
-      }
-    fi
-    ARGS=(--config hires --hd "$DISKS/$name")
+    pair="${TARGET#bundled:}"
+    ARGS=(--config hires)
+    for f in "${pair%%|*}" "${pair#*|}"; do
+      [ "$f" = "-" ] && continue
+      name="${f%.gz}"
+      if [ ! -f "$DISKS/$name" ]; then
+        gunzip -c "$RES/disks/$f" > "$DISKS/$name.tmp" &&
+          mv "$DISKS/$name.tmp" "$DISKS/$name" || {
+          rm -f "$DISKS/$name.tmp"
+          alert "Could not unpack the disk" "Unpacking $f into $DISKS failed (is the disk full?)."
+          exit 1
+        }
+      fi
+      if [ "$f" = "${pair%%|*}" ]; then
+        ARGS+=(--hd "$DISKS/$name")
+      else
+        ARGS+=(--fd "$DISKS/$name")
+      fi
+    done
     ;;
   user:*)
     ARGS=(--config hires --hd "$DISKS/${TARGET#user:}")
