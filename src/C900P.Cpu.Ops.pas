@@ -2093,6 +2093,8 @@ begin
   { LDCTLB moves the FLAGS byte only and is NOT privileged (Z8000 CPU
     manual, LDCTLB: "not privileged"); Coherent's libc uses it in
     user mode (signal return path, setjmp/longjmp). }
+  if C.Priv then
+    Exit;
   Reg := (Op shr 4) and 15;
   if (Op and $0008) <> 0 then
     C.Fcw := (C.Fcw and $FF00) or (C.Rb(Reg) and $FC)
