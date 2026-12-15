@@ -32,6 +32,8 @@ type
     FKeys: string;          { host chars collected by Poll }
     FTitle: string;         { the window's own title }
     FNoteUntil: QWord;      { tick when a ShowNote title reverts; 0 = none }
+    FPrev: PByte;           { the last framebuffer presented (skip repeats) }
+    FPrevLen: Integer;
   public
     { F2 presses seen by the last Poll (restore the hard disk, reboot) }
     RestorePresses: Integer;
@@ -157,6 +159,8 @@ destructor TSdlWindow.Destroy;
 begin
   if FBuf <> nil then
     FreeMem(FBuf);
+  if FPrev <> nil then
+    FreeMem(FPrev);
   if FTex <> nil then
     SDL_DestroyTexture(FTex);
   if FRen <> nil then
@@ -167,29 +171,58 @@ begin
   inherited Destroy;
 end;
 
+var
+  { one framebuffer byte -> its 8 pixels as RGB24 (white = set bit) }
+  Expand: array[Byte, 0..23] of Byte;
+
+procedure InitExpand;
+var
+  B, P: Integer;
+  V: Byte;
+begin
+  for B := 0 to 255 do
+    for P := 0 to 7 do
+    begin
+      if ((B shr (7 - P)) and 1) <> 0 then
+        V := 255
+      else
+        V := 0;
+      Expand[B, P * 3] := V;
+      Expand[B, P * 3 + 1] := V;
+      Expand[B, P * 3 + 2] := V;
+    end;
+end;
+
 procedure TSdlWindow.Present1bpp(Vram: PByte; PitchBytes: Integer);
 var
-  X, Y: Integer;
+  X, Y, Len, RowBytes: Integer;
   Row: PByte;
   Dst: PByte;
-  V: Byte;
 begin
   if Vram = nil then
     Exit;
+  { an unchanged screen (most frames of a text game) costs one compare }
+  Len := FH * PitchBytes;
+  if (FPrev <> nil) and (FPrevLen = Len) then   { nested: $B+ }
+    if CompareMem(FPrev, Vram, Len) then
+      Exit;
+  if FPrevLen <> Len then
+  begin
+    if FPrev <> nil then
+      FreeMem(FPrev);
+    GetMem(FPrev, Len);
+    FPrevLen := Len;
+  end;
+  Move(Vram^, FPrev^, Len);
+  RowBytes := FW div 8;
   Dst := FBuf;
   for Y := 0 to FH - 1 do
   begin
     Row := Vram + Y * PitchBytes;
-    for X := 0 to FW - 1 do
+    for X := 0 to RowBytes - 1 do
     begin
-      if ((Row[X shr 3] shr (7 - (X and 7))) and 1) <> 0 then
-        V := 255
-      else
-        V := 0;
-      Dst[0] := V;
-      Dst[1] := V;
-      Dst[2] := V;
-      Inc(Dst, 3);
+      Move(Expand[Row[X], 0], Dst^, 24);
+      Inc(Dst, 24);
     end;
   end;
   SDL_UpdateTexture(FTex, nil, FBuf, FW * 3);
@@ -271,4 +304,6 @@ begin
   FNoteUntil := GetTickCount64 + 4000;
 end;
 
+initialization
+  InitExpand;
 end.

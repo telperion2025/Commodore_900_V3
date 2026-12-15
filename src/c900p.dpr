@@ -493,6 +493,8 @@ begin
 end;
 
 procedure RunInteractive;
+const
+  FRAME_MS = 20;   { display refresh: 50 per second at most }
 var
   SpeedT0, SpeedSteps, SpeedDue: QWord;
   Kbd: TZ8036CIO;
@@ -513,6 +515,7 @@ var
   RestoreArmedUntil: QWord;
   AutoTyped: Boolean;
   AutoIdle: Integer;
+  NextFrame: QWord;
   Prompt: string;
   PrevT: string;
   {$IFDEF HAS_SDL}
@@ -635,6 +638,7 @@ begin
   AutoTyped := AutoType = '';
   AutoIdle := 0;
   PrevT := '';
+  NextFrame := 0;
   Quit := False;
   RestartReq := False;
   RestoreArmedUntil := 0;
@@ -692,13 +696,20 @@ begin
         SpeedSteps := 0;
       end;
     end;
-    if Vid <> nil then
+    { The display refreshes at most every FRAME_MS of wall time, not after
+      every chunk: decoding the screen text and converting the 1024x800
+      bitmap took ~40% of the run when done per chunk.  --app skips the
+      text decode once there is nothing left to --autotype. }
+    if (Vid <> nil) and (GetTickCount64 >= NextFrame) then
     begin
+      NextFrame := GetTickCount64 + FRAME_MS;
       { monitor display: full-screen repaint of the video console }
       T := '';
       CurRow := -1;
       CurCol := -1;
-      if Vid is THiResConsole then
+      if AppMode and AutoTyped then
+        { window only: no text wanted }
+      else if Vid is THiResConsole then
       begin
         { The kernel font only appears once the kernel is in RAM, and an
           early hit can be a wrong base, so keep checking.  Re-checking a
@@ -786,7 +797,7 @@ begin
       end;
       {$ENDIF}
     end
-    else if B.SccConsole <> nil then
+    else if (Vid = nil) and (B.SccConsole <> nil) then
     begin
       { no video card (server config): stream the serial console }
       T := TSccConsole(B.SccConsole).Text;
