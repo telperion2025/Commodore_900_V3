@@ -21,6 +21,7 @@ umoria-probe|umoria-hd.img.gz|-|Umoria|/usr/games/moria -w
 lifts-synthetic,lifts,lifts-real|lifts-hd.img.gz|-|Lifts and Robots|/work/lifts/lifts
 repo|zm-hd.img.gz|lantern-disk.img.gz|Lantern Line (game on floppy)|/etc/mount /dev/fd1 /f0; cd /f0/lantern; ./lantern
 repo|-|undertow-boot.img.gz|Undertow (boot floppy)|
+coldrelay-synthetic,coldrelay-real|coldrelay-hd.img.gz|-|Cold Relay|coldrelay
 chess,chess-synthetic|chess-hd.img.gz|-|C900 Chess|chess
 gemaes|gemaes-hd.img.gz|-|GEM desktop (use the mouse)|SEGLD=/gem/segld; export SEGLD; /gem/segld /gem/aes.lst
 pasforth|pf-hd.img.gz|-|Forth and Pascal (starts forth; pc is the Pascal compiler)|forth
