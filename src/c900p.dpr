@@ -33,7 +33,7 @@ program c900p;
   from boot-H, odd from boot-L; see C900P.Loader). }
 
 uses
-  SysUtils, Classes, Crt, BaseUnix,
+  SysUtils, Classes, Crt, BaseUnix, Unix,
   C900P.Cpu.K in 'C900P.Cpu.K.pas',
   C900P.Cpu in 'C900P.Cpu.pas',
   C900P.Bus in 'C900P.Bus.pas',
@@ -44,7 +44,8 @@ uses
   C900P.Scc in 'C900P.Scc.pas',
   C900P.Hdc in 'C900P.Hdc.pas',
   C900P.Video.Hires in 'C900P.Video.Hires.pas',
-  C900P.Video.Lores in 'C900P.Video.Lores.pas'
+  C900P.Video.Lores in 'C900P.Video.Lores.pas',
+  C900P.Mouse in 'C900P.Mouse.pas'
   {$IFDEF HAS_SDL}
   , C900P.Sdl in 'C900P.Sdl.pas'
   , C900P.LoresFont in 'C900P.LoresFont.pas'
@@ -69,6 +70,13 @@ var
   { --autotype: a command line typed (plus Return) once the booted
     system sits at its shell prompt; the Mac app starts games with it }
   AutoType: string;
+  { the in-window menu (SDL builds): reboot keeping the hard disk's
+    changes (and maybe onto another image), the diagnostics overlay, and
+    the serial mouse fed from the host mouse on hires }
+  RebootKeep: Boolean;
+  NewHd: string;
+  DiagOn: Boolean;
+  Mouse: TSerialMouse;
   InputMode: string;
   Swaps: array of string;
   SwapIdx: Integer;
@@ -252,6 +260,8 @@ begin
   begin
     if Feeder <> nil then
       Feeder.Service;
+    if Mouse <> nil then
+      Mouse.Pump(1);
     { nested ifs, not 'and': B+ would dereference a nil SccIn }
     if SccIn <> nil then
       if SccPos <= Length(SccQueue) then
@@ -492,6 +502,55 @@ begin
   end;
 end;
 
+{ A host file dialog for the in-window menu: the macOS chooser via
+  osascript, zenity elsewhere.  '' when cancelled or unavailable.  The
+  emulator waits while it is open. }
+function ChooseFile(const Prompt, StartDir: string): string;
+var
+  Tmp, Cmd, Dir: string;
+  L: TStringList;
+begin
+  Result := '';
+  Tmp := GetTempDir + 'c900p-choose-' + IntToStr(fpGetPid) + '.txt';
+  Dir := StringReplace(StartDir, '"', '', [rfReplaceAll]);
+  Dir := StringReplace(Dir, '''', '', [rfReplaceAll]);
+  {$IFDEF DARWIN}
+  Cmd := 'osascript -e ''tell me to activate'' -e ''POSIX path of (choose file with prompt "' +
+    Prompt + '"';
+  if (Dir <> '') and DirectoryExists(Dir) then
+    Cmd := Cmd + ' default location (POSIX file "' + Dir + '")';
+  Cmd := Cmd + ')'' > "' + Tmp + '" 2>/dev/null';
+  {$ELSE}
+  Cmd := 'zenity --file-selection --title="' + Prompt + '"';
+  if (Dir <> '') and DirectoryExists(Dir) then
+    Cmd := Cmd + ' --filename="' + IncludeTrailingPathDelimiter(Dir) + '"';
+  Cmd := Cmd + ' > "' + Tmp + '" 2>/dev/null';
+  {$ENDIF}
+  fpSystem(Cmd);
+  if FileExists(Tmp) then
+  begin
+    L := TStringList.Create;
+    try
+      L.LoadFromFile(Tmp);
+      if L.Count > 0 then
+        Result := Trim(L[0]);
+    finally
+      L.Free;
+    end;
+    DeleteFile(Tmp);
+  end;
+  if (Result <> '') and not FileExists(Result) then
+    Result := '';
+end;
+
+function FmtRate(R: Double): string;
+begin
+  if R >= 1e6 then
+    Result := FormatFloat('0.0', R / 1e6) + 'M'
+  else
+    Result := FormatFloat('0', R / 1e3) + 'k';
+end;
+
 procedure RunInteractive;
 const
   FRAME_MS = 20;   { display refresh: 50 per second at most }
@@ -515,6 +574,13 @@ var
   RestoreArmedUntil: QWord;
   AutoTyped: Boolean;
   AutoIdle: Integer;
+  MenuOpen: Boolean;
+  DiagT0, DiagSteps, DiagFrames, BootTick, TotalSteps: QWord;
+  DiagRate, DiagFps: Double;
+  DiagText, MenuText, Pick: string;
+  {$IFDEF HAS_SDL}
+  LastMouseButtons, Mb: Integer;
+  {$ENDIF}
   NextFrame: QWord;
   Prompt: string;
   PrevT: string;
@@ -577,6 +643,131 @@ var
       Feeder.Add(Ev);
   end;
 
+  { The in-window menu (F10 or Cmd-E): one key per entry.  The machine
+    is paused while it is open. }
+  function MenuLines: string;
+  const
+    OnOff: array[Boolean] of string = ('off', 'on');
+  begin
+    Result := 'Commodore 900 emulator menu' + #10 +
+      '' + #10 +
+      ' D   Diagnostics (now ' + OnOff[DiagOn] + ')' + #10 +
+      ' F   Change floppy...' + #10 +
+      ' E   Eject floppy' + #10 +
+      ' H   Change hard disk... (reboots)' + #10 +
+      ' B   Reboot (keeps hard-disk changes)' + #10 +
+      ' R   Restore hard disk to its clean copy and reboot' + #10 +
+      ' Q   Quit' + #10 +
+      '' + #10 +
+      ' Esc Back to the machine';
+  end;
+
+  procedure MenuKey(KCh: Char);
+  var
+    P: string;
+  begin
+    case UpCase(KCh) of
+      'D':
+        DiagOn := not DiagOn;
+      'F':
+        begin
+          P := ChooseFile('Choose a floppy image for the Commodore 900',
+            ExtractFileDir(Hdc.Floppy.ImagePath));
+          if P <> '' then
+          begin
+            Hdc.Floppy.Load(P);
+            Fd := P;
+            Note('floppy <- ' + ExtractFileName(P));
+          end;
+        end;
+      'E':
+        begin
+          Hdc.Floppy.Load('');
+          Fd := '';
+          Note('floppy ejected');
+        end;
+      'H':
+        begin
+          P := ChooseFile('Choose a hard-disk image (the machine reboots onto it)',
+            ExtractFileDir(Hd));
+          if LowerCase(ExtractFileExt(P)) = '.gz' then
+            Note('unpack ' + ExtractFileName(P) + ' first (it is gzipped)')
+          else if P <> '' then
+          begin
+            NewHd := P;
+            RebootKeep := True;
+            RestartReq := True;
+            Quit := True;
+          end;
+        end;
+      'B':
+        begin
+          RebootKeep := True;
+          RestartReq := True;
+          Quit := True;
+        end;
+      'R':
+        if Hd <> '' then
+        begin
+          RebootKeep := False;
+          RestartReq := True;
+          Quit := True;
+        end;
+      'Q':
+        Quit := True;
+    else
+      Exit;   { Esc and other keys only close the menu }
+    end;
+  end;
+
+  function DiagLines: string;
+  var
+    Up: QWord;
+    St, HdState, FdName: string;
+  begin
+    Up := (GetTickCount64 - BootTick) div 1000;
+    if C.Pc = $300FC2 then
+      St := 'idle (kernel wait loop)'
+    else
+      St := 'running';
+    if Hd = '' then
+      HdState := 'none'
+    else
+    begin
+      HdState := ExtractFileName(Hd);
+      if Hdc.Hd.Dirty then
+        HdState := HdState + ', changed'
+      else
+        HdState := HdState + ', unchanged';
+      if Persist then
+        HdState := HdState + ' (kept)';
+    end;
+    if Hdc.Floppy.Present then
+      FdName := ExtractFileName(Hdc.Floppy.ImagePath)
+    else
+      FdName := 'none';
+    Result := 'Diagnostics   (F10 or Cmd-E: menu)' + #10 +
+      'Speed     ' + FmtRate(DiagRate) + ' steps/s, ' +
+        FormatFloat('0.0', DiagRate / 1e6) + 'x a real C900' + #10 +
+      'Display   ' + FormatFloat('0', DiagFps) + ' frames/s' + #10 +
+      'CPU       PC $' + IntToHex(C.Pc, 6) + ', ' + St + #10 +
+      'Run       ' + Config + ', ' + IntToStr(RamKb) + ' KB, up ' +
+        Format('%d:%.2d:%.2d', [Up div 3600, (Up div 60) mod 60, Up mod 60]) +
+        ', ' + FmtRate(TotalSteps) + ' steps' + #10 +
+      'Hard disk ' + HdState + #10 +
+      'Floppy    ' + FdName;
+    {$IFDEF HAS_SDL}
+    if Mouse <> nil then
+    begin
+      if (SdlWin <> nil) and SdlWin.MouseSeen then
+        Result := Result + #10 + 'Mouse     serial port 2, ' +
+          IntToStr(Mouse.Pending) + ' bytes queued'
+      else
+        Result := Result + #10 + 'Mouse     serial port 2, not moved yet';
+    end;
+    {$ENDIF}
+  end;
+
 begin
   { Input routing: on the server config there is no video console, so the
     Coherent getty listens on the serial line (main SCC chB, tty50) - feed
@@ -637,6 +828,23 @@ begin
   LastLen := 0;
   AutoTyped := AutoType = '';
   AutoIdle := 0;
+  MenuOpen := False;
+  BootTick := GetTickCount64;
+  DiagT0 := BootTick;
+  DiagSteps := 0;
+  DiagFrames := 0;
+  TotalSteps := 0;
+  DiagRate := 0;
+  DiagFps := 0;
+  DiagText := '';
+  MenuText := '';
+  {$IFDEF HAS_SDL}
+  LastMouseButtons := 0;
+  { hires: a serial mouse on the first aux SCC (the GEM port's mouse
+    port), fed from the host mouse over the window }
+  if (Mouse = nil) and (Config = 'hires') and (Length(B.AuxSccs) > 0) then
+    Mouse := TSerialMouse.Create(TSccConsole(B.AuxSccs[0]));
+  {$ENDIF}
   PrevT := '';
   NextFrame := 0;
   Quit := False;
@@ -671,17 +879,64 @@ begin
       SdlWin.Poll(SdlKeys, SdlSwaps, SdlQuit);
       if SdlQuit then
         Quit := True;
-      for K := 1 to SdlSwaps do
-        SwapFloppy;
-      for K := 1 to SdlWin.RestorePresses do
-        RestoreKey;
-      for K := 1 to Length(SdlKeys) do
-        InjectChar(SdlKeys[K]);
+      if Odd(SdlWin.MenuPresses) then
+        MenuOpen := not MenuOpen;
+      if MenuOpen then
+      begin
+        for K := 1 to Length(SdlKeys) do
+          if MenuOpen and not Quit then
+          begin
+            MenuKey(SdlKeys[K]);
+            MenuOpen := False;
+          end;
+      end
+      else
+      begin
+        for K := 1 to SdlSwaps do
+          SwapFloppy;
+        for K := 1 to SdlWin.RestorePresses do
+          RestoreKey;
+        for K := 1 to Length(SdlKeys) do
+          InjectChar(SdlKeys[K]);
+        { host mouse -> serial mouse packets; while nothing reads the port
+          the queue is capped, not grown }
+        if (Mouse <> nil) and SdlWin.MouseSeen and (Mouse.Pending < 40) then
+          if (SdlWin.MouseDX <> 0) or (SdlWin.MouseDY <> 0) or
+             (SdlWin.MouseButtons <> LastMouseButtons) then
+          begin
+            Mb := 0;
+            if (SdlWin.MouseButtons and 1) <> 0 then
+              Mb := Mb or MOUSE_BTN_LEFT;
+            if (SdlWin.MouseButtons and 2) <> 0 then
+              Mb := Mb or MOUSE_BTN_MIDDLE;
+            if (SdlWin.MouseButtons and 4) <> 0 then
+              Mb := Mb or MOUSE_BTN_RIGHT;
+            Mouse.Report(SdlWin.MouseDX, SdlWin.MouseDY, Mb);
+            LastMouseButtons := SdlWin.MouseButtons;
+          end;
+      end;
     end;
     {$ENDIF}
     if Quit then
       Break;
-    RunSteps(Chunk);
+    if MenuOpen then
+      Sleep(10)   { paused: the display and the menu still refresh }
+    else
+    begin
+      RunSteps(Chunk);
+      Inc(DiagSteps, Chunk);
+      Inc(TotalSteps, Chunk);
+    end;
+    if GetTickCount64 >= DiagT0 + 1000 then
+    begin
+      DiagRate := DiagSteps * 1000.0 / (GetTickCount64 - DiagT0);
+      DiagFps := DiagFrames * 1000.0 / (GetTickCount64 - DiagT0);
+      DiagT0 := GetTickCount64;
+      DiagSteps := 0;
+      DiagFrames := 0;
+      if DiagOn then
+        DiagText := DiagLines;
+    end;
     if Speed > 0 then
     begin
       { --speed: sleep off whatever the chunk ran ahead of the wall clock }
@@ -784,9 +1039,21 @@ begin
           InjectChar(#13);
         end;
       end;
+      Inc(DiagFrames);
       {$IFDEF HAS_SDL}
       if SdlWin <> nil then
       begin
+        if MenuOpen then
+          MenuText := MenuLines
+        else
+          MenuText := '';
+        { DiagText is rebuilt once a second (below), so the overlay does
+          not force a full redraw every frame }
+        if not DiagOn then
+          DiagText := ''
+        else if DiagText = '' then
+          DiagText := DiagLines;
+        SdlWin.SetOverlays(MenuText, DiagText);
         if Vid is THiResConsole then
           SdlWin.Present1bpp(PByte(THiResConsole(Vid).Vram), SCANLINE)
         else
@@ -829,6 +1096,10 @@ end;
 
 begin
   Feeder := nil;
+  Mouse := nil;
+  RebootKeep := False;
+  NewHd := '';
+  DiagOn := False;
   C := nil;
   B := nil;
   {$IFDEF HAS_SDL}
@@ -955,9 +1226,24 @@ begin
       RunInteractive;
       if RestartReq then
       begin
-        DiscardHardDisk;
-        WriteLn('c900p: hard disk restored to ', Hd, '; rebooting');
+        if RebootKeep then
+        begin
+          SaveHardDisk;
+          if NewHd <> '' then
+          begin
+            Hd := NewHd;
+            NewHd := '';
+          end;
+          WriteLn('c900p: rebooting (hard disk ', Hd, ')');
+        end
+        else
+        begin
+          DiscardHardDisk;
+          WriteLn('c900p: hard disk restored to ', Hd, '; rebooting');
+        end;
+        RebootKeep := False;
         Flush(Output);
+        FreeAndNil(Mouse);   { it holds the old board's SCC }
         B.Free;   { the board's destructor uses the core, so it goes first }
         C.Free;
         BootMachine;

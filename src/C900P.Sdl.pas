@@ -21,7 +21,7 @@ unit C900P.Sdl;
 interface
 
 uses
-  SysUtils, Math;
+  SysUtils, Math, C900P.LoresFont;
 
 type
   TSdlWindow = class
@@ -34,9 +34,23 @@ type
     FNoteUntil: QWord;      { tick when a ShowNote title reverts; 0 = none }
     FPrev: PByte;           { the last framebuffer presented (skip repeats) }
     FPrevLen: Integer;
+    FMenuText, FDiagText: string;
+    FOverlayChanged: Boolean;
+    FDropText: Boolean;     { a Cmd+key was seen: drop its TEXTINPUT }
+    procedure DrawBox(const Text: string; Center: Boolean);
   public
     { F2 presses seen by the last Poll (restore the hard disk, reboot) }
     RestorePresses: Integer;
+    { F10 or Cmd-E presses seen by the last Poll (the emulator menu) }
+    MenuPresses: Integer;
+    { mouse motion (pixels, +X right, +Y down) since the last Poll, and
+      the buttons now held (bit 0 left, 1 middle, 2 right) }
+    MouseDX, MouseDY: Integer;
+    MouseButtons: Integer;
+    MouseSeen: Boolean;     { any mouse event since the window opened }
+    { Text boxes drawn over the screen (lines split by #10; '' = none):
+      the menu in the middle, the diagnostics at the top right. }
+    procedure SetOverlays(const MenuText, DiagText: string);
     { AW x AH is the framebuffer (texture) size; the window is Scale
       times that, scaled by the renderer. }
     constructor Create(AW, AH: Integer; const Title: string;
@@ -71,6 +85,11 @@ const
   SDL_QUIT_EV = $100;
   SDL_KEYDOWN = $300;
   SDL_TEXTINPUT = $303;
+  SDL_MOUSEMOTION = $400;
+  SDL_MOUSEBUTTONDOWN = $401;
+  SDL_MOUSEBUTTONUP = $402;
+  SDLK_F10 = $40000043;
+  KMOD_GUI = $0C00;
 
   SDLK_RETURN = $0D;
   SDLK_BACKSPACE = $08;
@@ -203,9 +222,10 @@ begin
     Exit;
   { an unchanged screen (most frames of a text game) costs one compare }
   Len := FH * PitchBytes;
-  if (FPrev <> nil) and (FPrevLen = Len) then   { nested: $B+ }
-    if CompareMem(FPrev, Vram, Len) then
+  if (FPrev <> nil) and (FPrevLen = Len) and not FOverlayChanged then
+    if CompareMem(FPrev, Vram, Len) then   { nested: $B+ }
       Exit;
+  FOverlayChanged := False;
   if FPrevLen <> Len then
   begin
     if FPrev <> nil then
@@ -225,6 +245,10 @@ begin
       Inc(Dst, 24);
     end;
   end;
+  if FDiagText <> '' then
+    DrawBox(FDiagText, False);
+  if FMenuText <> '' then
+    DrawBox(FMenuText, True);
   SDL_UpdateTexture(FTex, nil, FBuf, FW * 3);
   SDL_RenderClear(FRen);
   SDL_RenderCopy(FRen, FTex, nil, nil);
@@ -247,6 +271,10 @@ begin
   FKeys := '';
   DoSwap := 0;
   RestorePresses := 0;
+  MenuPresses := 0;
+  MouseDX := 0;
+  MouseDY := 0;
+  FDropText := False;
   DoQuit := False;
   FillChar(Ev, SizeOf(Ev), 0);
   while SDL_PollEvent(@Ev[0]) <> 0 do
@@ -254,7 +282,29 @@ begin
     case U32(Ev, 0) of
       SDL_QUIT_EV:
         DoQuit := True;
+      SDL_MOUSEMOTION:
+        begin
+          Inc(MouseDX, LongInt(U32(Ev, 28)));
+          Inc(MouseDY, LongInt(U32(Ev, 32)));
+          MouseSeen := True;
+        end;
+      SDL_MOUSEBUTTONDOWN, SDL_MOUSEBUTTONUP:
+        begin
+          { SDL buttons: 1 left, 2 middle, 3 right }
+          I := Ev[16];
+          if (I >= 1) and (I <= 3) then
+          begin
+            if U32(Ev, 0) = SDL_MOUSEBUTTONDOWN then
+              MouseButtons := MouseButtons or (1 shl (I - 1))
+            else
+              MouseButtons := MouseButtons and not (1 shl (I - 1));
+          end;
+          MouseSeen := True;
+        end;
       SDL_TEXTINPUT:
+        if FDropText then
+          FDropText := False
+        else
         begin
           { ASCII only; multi-byte UTF-8 has no C900 key }
           I := 12;
@@ -271,7 +321,15 @@ begin
         begin
           Sym := LongInt(U32(Ev, 20));
           Md := U16(Ev, 24);
-          if Sym = SDLK_F1 then
+          if (Sym = SDLK_F10) or
+             (((Md and KMOD_GUI) <> 0) and (Sym = Ord('e'))) then
+          begin
+            Inc(MenuPresses);
+            FDropText := (Md and KMOD_GUI) <> 0;
+          end
+          else if (Md and KMOD_GUI) <> 0 then
+            FDropText := True   { other Cmd keys are the host's, not typing }
+          else if Sym = SDLK_F1 then
             Inc(DoSwap)
           else if Sym = SDLK_F2 then
             Inc(RestorePresses)
@@ -296,6 +354,92 @@ begin
     FillChar(Ev, SizeOf(Ev), 0);
   end;
   Keys := FKeys;
+end;
+
+procedure TSdlWindow.SetOverlays(const MenuText, DiagText: string);
+begin
+  if (MenuText <> FMenuText) or (DiagText <> FDiagText) then
+  begin
+    FMenuText := MenuText;
+    FDiagText := DiagText;
+    FOverlayChanged := True;
+  end;
+end;
+
+{ A box of 8x16 text (white on black, white border) drawn into the RGB
+  staging buffer: centred, or at the top right. }
+procedure TSdlWindow.DrawBox(const Text: string; Center: Boolean);
+var
+  Lines: array of string;
+  I, L, Cols, BW, BH, X0, Y0, X, Y, Gx, Gy, C: Integer;
+  Bits: Byte;
+  P: PByte;
+  S: string;
+
+  procedure Px(AX, AY: Integer; V: Byte);
+  begin
+    if (AX < 0) or (AY < 0) or (AX >= FW) or (AY >= FH) then
+      Exit;
+    P := FBuf + (AY * FW + AX) * 3;
+    P[0] := V;
+    P[1] := V;
+    P[2] := V;
+  end;
+
+begin
+  SetLength(Lines, 0);
+  S := Text;
+  repeat
+    I := Pos(#10, S);
+    SetLength(Lines, Length(Lines) + 1);
+    if I > 0 then
+    begin
+      Lines[High(Lines)] := Copy(S, 1, I - 1);
+      Delete(S, 1, I);
+    end
+    else
+    begin
+      Lines[High(Lines)] := S;
+      S := '';
+    end;
+  until S = '';
+  Cols := 0;
+  for L := 0 to High(Lines) do
+    Cols := Max(Cols, Length(Lines[L]));
+  BW := Cols * LORES_FONT_W + 16;
+  BH := Length(Lines) * LORES_FONT_H + 12;
+  if Center then
+  begin
+    X0 := Max(0, (FW - BW) div 2);
+    Y0 := Max(0, (FH - BH) div 2);
+  end
+  else
+  begin
+    X0 := Max(0, FW - BW - 8);
+    Y0 := 8;
+  end;
+  for Y := Y0 to Y0 + BH - 1 do
+    for X := X0 to X0 + BW - 1 do
+      if (X = X0) or (Y = Y0) or (X = X0 + BW - 1) or (Y = Y0 + BH - 1) or
+         (X = X0 + 2) or (Y = Y0 + 2) or (X = X0 + BW - 3) or
+         (Y = Y0 + BH - 3) then
+        Px(X, Y, 255)
+      else
+        Px(X, Y, 0);
+  for L := 0 to High(Lines) do
+    for C := 1 to Length(Lines[L]) do
+    begin
+      I := Ord(Lines[L][C]);
+      if (I < $20) or (I > $7E) then
+        I := Ord('?');
+      for Gy := 0 to LORES_FONT_H - 1 do
+      begin
+        Bits := LoresFont[I, Gy];
+        for Gx := 0 to 7 do
+          if ((Bits shr (7 - Gx)) and 1) <> 0 then
+            Px(X0 + 8 + (C - 1) * 8 + Gx, Y0 + 6 + L * LORES_FONT_H + Gy, 255);
+      end;
+    end;
 end;
 
 procedure TSdlWindow.ShowNote(const Msg: string);
