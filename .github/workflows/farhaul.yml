@@ -8,6 +8,8 @@ name: farhaul
 #    Vol2 + Vol3) and tools/farhaul/farhaul.script: copy the sources to
 #    the hard disk, build them with Coherent's as and cc (src/mk), then
 #    run the three benchmark scenes (farhaul -b 30 N) and save screenshots.
+# Runs when the emulator (src/), farrun, the script or this workflow
+# changes, and on demand (software_ref) for Farhaul source changes.
 # Boot EPROMs are fetched at runtime with pinned MD5s and never published.
 # NOTE: step names must never contain an unquoted 'colon+space'.
 
@@ -18,8 +20,13 @@ on:
         description: 'Commodore_900_software ref with own/farhaul900 (empty: main)'
         default: ''
   push:
-    paths: ['tools/farrun.pas', 'tools/farhaul/**', 'tools/cofs_pack.py',
-            'tools/fetch_roms.sh', '.github/workflows/farhaul.yml']
+    paths: ['src/**', 'tools/farrun.pas', 'tools/farhaul/**', 'tools/cofs_pack.py',
+            'tools/mkcoherent.pas', 'tools/fetch_roms.sh', '.github/actions/c900-setup/**',
+            '.github/workflows/farhaul.yml']
+  pull_request:
+    paths: ['src/**', 'tools/farrun.pas', 'tools/farhaul/**', 'tools/cofs_pack.py',
+            'tools/mkcoherent.pas', 'tools/fetch_roms.sh', '.github/actions/c900-setup/**',
+            '.github/workflows/farhaul.yml']
 
 permissions:
   contents: read
