@@ -924,6 +924,11 @@ begin
   S.TypeLine('size /bin/chess');
   S.WaitFor('# ', 'size', 200000000);
   DumpScreen(S, 'C-size');
+  { the playable disk (the Mac app's chess entry): the built system with
+    /bin/chess, saved before the gates and play-test touch it }
+  S.TypeLine('sync');
+  S.WaitFor('# ', 'sync', 200000000);
+  FlushHd(S, 'chess-hd.img');
 
   WriteLn('[4] engine gates inside Coherent');
   Probe(S, 'chess -v', 'pipe check');

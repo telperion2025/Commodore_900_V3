@@ -121,6 +121,8 @@ jobs:
           done
           # memory dumps contain the boot-ROM window: never exported here
           cp "$LOG" out/ 2>/dev/null || true
+          # the playable hard disk (filesystem only, no ROM bytes)
+          [ -f chess-hd.img ] && gzip -9c chess-hd.img > out/chess-hd.img.gz || true
       - name: Upload outputs
         if: always()
         uses: actions/upload-artifact@v4
