@@ -43,7 +43,9 @@ jobs:
           curl -fsSL -o /tmp/fpc.dmg \
             "https://sourceforge.net/projects/freepascal/files/Mac%20OS%20X/3.2.2/fpc-3.2.2.intelarm64-macosx.dmg/download"
           hdiutil attach -quiet -nobrowse -mountpoint /tmp/fpcdmg /tmp/fpc.dmg
-          sudo installer -pkg "$(ls -d /tmp/fpcdmg/*.pkg | head -1)" -target /
+          ls -la /tmp/fpcdmg
+          PKG="$(find /tmp/fpcdmg -maxdepth 2 \( -name '*.pkg' -o -name '*.mpkg' \) | head -1)"
+          sudo installer -pkg "$PKG" -target /
           hdiutil detach -quiet /tmp/fpcdmg
           fpc -iV
           git clone -q --depth 1 --branch release-2.32.10 \
