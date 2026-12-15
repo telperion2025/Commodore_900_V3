@@ -30,6 +30,8 @@ type
     FW, FH: Integer;
     FBuf: PByte;            { RGB24 staging buffer, W*H*3 }
     FKeys: string;          { host chars collected by Poll }
+    FTitle: string;         { the window's own title }
+    FNoteUntil: QWord;      { tick when a ShowNote title reverts; 0 = none }
   public
     { F2 presses seen by the last Poll (restore the hard disk, reboot) }
     RestorePresses: Integer;
@@ -46,6 +48,9 @@ type
       when the window was closed. }
     procedure Poll(out Keys: string; out DoSwap: Integer;
       out DoQuit: Boolean);
+    { Show a short message in the title bar for a few seconds (c900p
+      --app has no terminal for its notes). }
+    procedure ShowNote(const Msg: string);
   end;
 
 implementation
@@ -99,6 +104,8 @@ function SDL_RenderCopy(R, T: Pointer; Src, Dst: Pointer): LongInt; cdecl;
 procedure SDL_RenderPresent(R: Pointer); cdecl; external 'SDL2';
 function SDL_PollEvent(Ev: Pointer): LongInt; cdecl; external 'SDL2';
 procedure SDL_StartTextInput; cdecl; external 'SDL2';
+procedure SDL_SetWindowTitle(W: Pointer; Title: PAnsiChar); cdecl;
+  external 'SDL2';
 
 function U32(const B: TEvBuf; Off: Integer): LongWord;
 begin
@@ -121,6 +128,8 @@ begin
   inherited Create;
   FW := AW;
   FH := AH;
+  FTitle := Title;
+  FNoteUntil := 0;
   { FPC unmasks FPU exceptions; SDL's video and GL drivers expect the C
     default (all masked) and trap otherwise (seen: EInvalidOp inside
     SDL_CreateRenderer under Mesa). }
@@ -197,6 +206,11 @@ var
   Md: Word;
   I: Integer;
 begin
+  if (FNoteUntil <> 0) and (GetTickCount64 >= FNoteUntil) then
+  begin
+    FNoteUntil := 0;
+    SDL_SetWindowTitle(FWin, PAnsiChar(AnsiString(FTitle)));
+  end;
   FKeys := '';
   DoSwap := 0;
   RestorePresses := 0;
@@ -249,6 +263,12 @@ begin
     FillChar(Ev, SizeOf(Ev), 0);
   end;
   Keys := FKeys;
+end;
+
+procedure TSdlWindow.ShowNote(const Msg: string);
+begin
+  SDL_SetWindowTitle(FWin, PAnsiChar(AnsiString(FTitle + '  -  ' + Msg)));
+  FNoteUntil := GetTickCount64 + 4000;
 end;
 
 end.

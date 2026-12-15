@@ -73,6 +73,30 @@ boot EPROMs once (`bash tools/fetch_roms.sh`, untracked, MD5-pinned), then:
   `./bin/c900p --interactive --rom <synth.img> --config server --fd assets/Coherent.0.7.3.Vol1.Low.Res.bin`
   (build the image in `Commodore_900_synthrom`: `python3 tools/assemble.py src/rom/boot.asm -o synth.img`).
 
+## Mac app
+
+`Commodore 900.app` is the emulator as a double-clickable macOS app that
+needs nothing installed: SDL is inside the bundle, it boots the
+clean-room synthetic ROM (the EPROM dumps are never bundled), and it
+carries the Coherent floppies plus the playable hard disks from the game
+workflows.  Opening it shows a menu of machines (hi-res or lo-res
+Coherent, each bundled game disk, "Add a hard-disk image...").  The
+window is the whole interface: F1 changes floppy, F2 twice restores the
+hard disk, closing the window quits.  Hard disks are kept, with their
+changes, in `~/Library/Application Support/Commodore 900/Disks`; the run
+log is in `~/Library/Logs/Commodore 900/`.
+
+- Download: the `macapp` workflow's artifact (one .dmg for Apple
+  silicon, one for Intel).  It is ad-hoc signed, so the first time
+  right-click the app and choose Open.
+- Build it yourself on a Mac (`brew install fpc sdl2`):
+  `bash tools/macapp/fetch_disks.sh disks` (needs `gh auth login`;
+  optional), then `bash tools/macapp/make_app.sh --disks disks` ->
+  `dist/Commodore 900.app` and `dist/Commodore-900-<date>-<arch>.dmg`.
+- Under the hood the app runs `c900p --app --persist`: `--app` is the
+  window-only interactive mode (no terminal; notes such as the F2 prompt
+  appear in the window title).  See `tools/macapp/`.
+
 `--hd`/`--fd`/`--rom-lo`/`--rom-hi` default to the committed assets when
 present; `--rom` takes the interleaved 32 KB boot image directly.
 

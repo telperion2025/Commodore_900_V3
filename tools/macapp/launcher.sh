@@ -1,0 +1,169 @@
+#!/bin/bash
+# Commodore 900.app launcher (Contents/MacOS/Commodore900, the bundle's
+# CFBundleExecutable).  Asks which machine to start, then runs c900p in
+# its window-only --app mode (c900p sits in Contents/MacOS, so macOS gives
+# its window the bundle's name and icon) and reports a failed run.
+#
+# Bundle layout (made by tools/macapp/make_app.sh):
+#   Contents/MacOS/c900p              the emulator (USE_SDL=1 build)
+#   Contents/Frameworks/*.dylib       SDL2 (and SDL3 under sdl2-compat)
+#   Contents/Resources/rom/synth.img  clean-room boot ROM (32 KB, interleaved)
+#   Contents/Resources/coherent/      the Coherent 0.7.3 floppies
+#   Contents/Resources/disks/         bundled hard disks (*.img.gz) and
+#                                     disks.txt (file|menu label)
+#
+# Hard disks live in ~/Library/Application Support/Commodore 900/Disks:
+# a bundled disk is unpacked there the first time it is picked, and
+# "Add a hard-disk image..." copies the chosen file there.  c900p runs
+# with --persist, so changes go to NAME.work beside each image and the
+# image stays the clean copy (F2 twice in the window restores it).
+set -u
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+RES="$HERE/../Resources"
+EMU="$HERE/c900p"
+ROM="$RES/rom/synth.img"
+SUP="$HOME/Library/Application Support/Commodore 900"
+DISKS="$SUP/Disks"
+LOGD="$HOME/Library/Logs/Commodore 900"
+LOG="$LOGD/c900p.log"
+mkdir -p "$DISKS" "$LOGD"
+
+HIRES="Coherent 0.7.3, hi-res (boots the floppy, root shell)"
+LORES="Coherent 0.7.3, lo-res text (boots the floppy, log in as root)"
+ADD="Add a hard-disk image..."
+SHOW="Show the disks folder in Finder"
+
+# AppleScript string literal from a shell string
+asq() {
+  local s=${1//\\/\\\\}
+  printf '"%s"' "${s//\"/\\\"}"
+}
+
+alert() {   # alert TITLE MESSAGE
+  osascript -e "display alert $(asq "$1") message $(asq "$2") as critical" \
+    >/dev/null 2>&1
+}
+
+# --- the menu: fixed entries, bundled disks, then the user's own disks
+LABELS=("$HIRES" "$LORES")
+TARGETS=("hires" "lores")
+SEEN=(Coherent-hires-hd.img Coherent-lores-hd.img)
+if [ -f "$RES/disks/disks.txt" ]; then
+  while IFS='|' read -r file label; do
+    [ -n "$file" ] && [ -f "$RES/disks/$file" ] || continue
+    base="${file%.gz}"
+    LABELS+=("$label")
+    TARGETS+=("bundled:$file")
+    SEEN+=("$base")
+  done < "$RES/disks/disks.txt"
+fi
+shopt -s nullglob
+for f in "$DISKS"/*.img "$DISKS"/*.bin; do
+  name="$(basename "$f")"
+  skip=0
+  for s in "${SEEN[@]+"${SEEN[@]}"}"; do
+    [ "$s" = "$name" ] && skip=1
+  done
+  [ $skip = 1 ] && continue
+  LABELS+=("Hard disk: ${name%.*}")
+  TARGETS+=("user:$name")
+done
+LABELS+=("$ADD" "$SHOW")
+TARGETS+=("add" "show")
+
+LIST=""
+for l in "${LABELS[@]}"; do
+  LIST="${LIST:+$LIST, }$(asq "$l")"
+done
+LAST="$HIRES"
+[ -f "$SUP/last-choice" ] && LAST="$(cat "$SUP/last-choice")"
+
+CHOICE="$(osascript \
+  -e 'tell me to activate' \
+  -e "choose from list {$LIST} with title \"Commodore 900\" with prompt \"Start which machine?  (In the window: F1 changes floppy, F2 twice restores the hard disk, close the window to quit.)\" default items {$(asq "$LAST")} OK button name \"Start\"" \
+  2>/dev/null)"
+[ -z "$CHOICE" ] || [ "$CHOICE" = "false" ] && exit 0
+
+TARGET=""
+for i in "${!LABELS[@]}"; do
+  [ "${LABELS[$i]}" = "$CHOICE" ] && TARGET="${TARGETS[$i]}"
+done
+[ -n "$TARGET" ] || exit 0
+
+# --- turn the choice into a c900p command line
+COH="$RES/coherent"
+ARGS=()
+case "$TARGET" in
+  show)
+    open "$DISKS"
+    exit 0
+    ;;
+  add)
+    PICK="$(osascript -e 'tell me to activate' \
+      -e 'POSIX path of (choose file with prompt "Choose a Commodore 900 hard-disk image (.img or .img.gz)")' \
+      2>/dev/null)"
+    [ -n "$PICK" ] || exit 0
+    name="$(basename "$PICK")"
+    case "$name" in
+      *.gz) name="${name%.gz}"; gunzip -c "$PICK" > "$DISKS/$name.tmp" ;;
+      *)    cp "$PICK" "$DISKS/$name.tmp" ;;
+    esac || { alert "Could not add the disk" "Copying $PICK failed."; exit 1; }
+    case "$name" in *.img|*.bin) ;; *) name="$name.img" ;; esac
+    mv "$DISKS/$name.tmp" "$DISKS/$name"
+    CHOICE="Hard disk: ${name%.*}"
+    ARGS=(--config hires --hd "$DISKS/$name")
+    ;;
+  hires)
+    # the floppy is the root filesystem; a copy of it is the hard disk
+    [ -f "$DISKS/Coherent-hires-hd.img" ] || \
+      cp "$COH/Coherent.0.7.3.Vol1.Hi.Res.bin" "$DISKS/Coherent-hires-hd.img"
+    ARGS=(--config hires --fd "$COH/Coherent.0.7.3.Vol1.Hi.Res.bin"
+          --hd "$DISKS/Coherent-hires-hd.img"
+          --swap "$COH/Coherent.0.7.3.Vol2.bin"
+          --swap "$COH/Coherent.0.7.3.Vol1.Hi.Res.bin")
+    ;;
+  lores)
+    [ -f "$DISKS/Coherent-lores-hd.img" ] || \
+      cp "$COH/Coherent.0.7.3.Vol1.Low.Res.bin" "$DISKS/Coherent-lores-hd.img"
+    ARGS=(--config lores --fd "$COH/Coherent.0.7.3.Vol1.Low.Res.bin"
+          --hd "$DISKS/Coherent-lores-hd.img"
+          --swap "$COH/Coherent.0.7.3.Vol2.bin"
+          --swap "$COH/Coherent.0.7.3.Vol1.Low.Res.bin")
+    ;;
+  bundled:*)
+    file="${TARGET#bundled:}"
+    name="${file%.gz}"
+    if [ ! -f "$DISKS/$name" ]; then
+      case "$file" in
+        *.gz) gunzip -c "$RES/disks/$file" > "$DISKS/$name.tmp" ;;
+        *)    cp "$RES/disks/$file" "$DISKS/$name.tmp" ;;
+      esac && mv "$DISKS/$name.tmp" "$DISKS/$name" || {
+        rm -f "$DISKS/$name.tmp"
+        alert "Could not unpack the disk" "Unpacking $file into $DISKS failed (is the disk full?)."
+        exit 1
+      }
+    fi
+    ARGS=(--config hires --hd "$DISKS/$name")
+    ;;
+  user:*)
+    ARGS=(--config hires --hd "$DISKS/${TARGET#user:}")
+    ;;
+esac
+printf '%s' "$CHOICE" > "$SUP/last-choice"
+
+{
+  echo "=== $(date '+%Y-%m-%d %H:%M:%S') $CHOICE"
+  echo "c900p --app --persist --rom $ROM ${ARGS[*]}"
+} >> "$LOG"
+
+cd "$SUP" || exit 1
+"$EMU" --app --persist --rom "$ROM" "${ARGS[@]}" </dev/null >>"$LOG" 2>&1
+RC=$?
+if [ $RC -ne 0 ]; then
+  alert "Commodore 900 stopped with an error ($RC)" \
+    "$(tail -n 8 "$LOG")
+
+Full log: $LOG"
+fi
+exit $RC

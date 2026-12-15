@@ -63,6 +63,9 @@ var
   CpuClockMhz: Double;
   DoConsole, DoTrace, DoInteractive, DoScreen: Boolean;
   Persist, DoRestore, RestartReq: Boolean;
+  { --app: window-only run for the macOS app bundle (no terminal: the
+    SDL window is the whole user interface; see tools/macapp/) }
+  AppMode: Boolean;
   InputMode: string;
   Swaps: array of string;
   SwapIdx: Integer;
@@ -95,6 +98,8 @@ begin
   WriteLn('                 runs; the --hd image is never written');
   WriteLn('  --restore      delete HD.work first: start from the clean --hd image');
   WriteLn('  F2 twice       (interactive) restore the hard disk and reboot');
+  WriteLn('  --app          window-only interactive run (no terminal; the macOS');
+  WriteLn('                 app uses it); needs USE_SDL=1 and hires or lores');
   WriteLn('  --speed N      hold the machine to N steps per wall-clock second');
   WriteLn('                 (about 1500000 is real time on hires); default flat out');
   Halt(2);
@@ -371,8 +376,21 @@ begin
   Result := Hd + '.work';
 end;
 
+{$IFDEF HAS_SDL}
+var
+  SdlWin: TSdlWindow;
+{$ENDIF}
+
 procedure Note(const Msg: string);
 begin
+  {$IFDEF HAS_SDL}
+  { --app has no terminal: show the note in the window's title bar }
+  if AppMode and (SdlWin <> nil) then
+  begin
+    SdlWin.ShowNote(Msg);
+    Exit;
+  end;
+  {$ENDIF}
   if DoInteractive and (B <> nil) and (B.Video <> nil) then
     Write(#27'[', IntToStr(TermRows), ';1H', 'c900p: ', Msg, #27'[K')
   else
@@ -468,11 +486,6 @@ begin
     SetLength(Hdc.Hd.Image, 0);
   end;
 end;
-
-{$IFDEF HAS_SDL}
-var
-  SdlWin: TSdlWindow;
-{$ENDIF}
 
 procedure RunInteractive;
 var
@@ -599,7 +612,9 @@ begin
     SdlWin := TSdlWindow.Create(LR_W, LR_H, 'Commodore 900 - lo-res monitor',
       2);
   {$ENDIF}
-  if Vid <> nil then
+  if AppMode then
+    { no terminal to paint }
+  else if Vid <> nil then
     EnterVideoScreen
   else
   begin
@@ -615,7 +630,9 @@ begin
   SpeedSteps := 0;
   while not Quit do
   begin
-    while KeyPressed do
+    { --app: stdin is not a terminal (Finder starts the app with
+      /dev/null), so all input comes from the window }
+    while (not AppMode) and KeyPressed do
     begin
       Ch := ReadKey;
       if IsHostQuitKey(Ch) then
@@ -706,7 +723,8 @@ begin
         if Trim(T) = '' then
           T := TLoresConsole(Vid).TextJoined;
       end;
-      PaintScreen(T, CurRow, CurCol);
+      if not AppMode then
+        PaintScreen(T, CurRow, CurCol);
       {$IFDEF HAS_SDL}
       if SdlWin <> nil then
       begin
@@ -738,11 +756,16 @@ begin
   {$ENDIF}
   FreeAndNil(Feeder);
   SccIn := nil;
-  if Vid <> nil then
-    LeaveVideoScreen(T)
+  if AppMode then
+    WriteLn('c900p: window closed, final PC $', IntToHex(C.Pc, 6))
   else
-    RawOut(#13#10);
-  RawOut('final PC $' + IntToHex(C.Pc, 6) + #13#10);
+  begin
+    if Vid <> nil then
+      LeaveVideoScreen(T)
+    else
+      RawOut(#13#10);
+    RawOut('final PC $' + IntToHex(C.Pc, 6) + #13#10);
+  end;
 end;
 
 begin
@@ -798,6 +821,9 @@ begin
     DoScreen := HasFlag('--screen');
     Persist := HasFlag('--persist');
     DoRestore := HasFlag('--restore');
+    AppMode := HasFlag('--app');
+    if AppMode then
+      DoInteractive := True;
     { default to the real terminal size (Crt reads it at start-up) }
     if ScreenWidth > 0 then
       TermCols := ScreenWidth;
@@ -826,6 +852,20 @@ begin
   begin
     WriteLn('error: --config must be server, hires or lores');
     Usage;
+  end;
+  if AppMode then
+  begin
+    {$IFDEF HAS_SDL}
+    if Config = 'server' then
+    begin
+      WriteLn('error: --app needs a video config (hires or lores): the ',
+        'window is its only display');
+      Halt(2);
+    end;
+    {$ELSE}
+    WriteLn('error: --app needs the SDL window (build with USE_SDL=1)');
+    Halt(2);
+    {$ENDIF}
   end;
   if not ((InputMode = 'auto') or (InputMode = 'scc') or (InputMode = 'kbd')) then
   begin

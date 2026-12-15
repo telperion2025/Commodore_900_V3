@@ -1,0 +1,61 @@
+name: macapp
+
+# Commodore 900.app for macOS (tools/macapp/): the USE_SDL=1 emulator,
+# SDL in Contents/Frameworks, the clean-room synthetic ROM (never the
+# EPROM dumps), the Coherent floppies, and the playable hard disks from
+# the game workflows' newest main-branch artifacts (disks.catalog).
+# One .dmg per CPU: Apple silicon (arm64) and Intel (x86_64).
+# The app is ad-hoc signed: after downloading, right-click > Open the
+# first time (or xattr -dr com.apple.quarantine "Commodore 900.app").
+# NOTE: step names must never contain an unquoted 'colon+space'.
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ['tools/macapp/**', 'src/**', 'build.sh',
+            '.github/workflows/macapp.yml']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install FPC and SDL2
+        run: |
+          brew install fpc sdl2
+          fpc -iV
+      - name: Fetch the playable hard disks (newest main-branch artifacts)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          C900_REPO: ${{ github.repository }}
+        run: bash tools/macapp/fetch_disks.sh disks
+      - name: Build the app and the dmg
+        run: bash tools/macapp/make_app.sh --disks disks --out dist
+      - name: Boot every bundled disk to the idle park
+        run: |
+          APP="dist/Commodore 900.app/Contents"
+          fail=0
+          while IFS='|' read -r file label; do
+            [ -n "$file" ] || continue
+            gunzip -c "$APP/Resources/disks/$file" > /tmp/hd.img
+            out="$(cd /tmp && "$APP/MacOS/c900p" --config hires \
+              --rom "$APP/Resources/rom/synth.img" --hd /tmp/hd.img \
+              --steps 80000000 | tail -n 1)"
+            echo "$label -> $out"
+            case "$out" in *'$300FC2'*) ;; *) fail=1 ;; esac
+          done < "$APP/Resources/disks/disks.txt"
+          exit $fail
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macapp-${{ runner.arch }}-${{ github.run_id }}
+          path: dist/*.dmg
+          compression-level: 0

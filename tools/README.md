@@ -40,3 +40,13 @@ House tooling for the port. Emulator binary stays RTL-only (spec 01
   reboots from the hard disk; `bigdisk_fsck.py` is a 32-bit block
   accounting check (Coherent's icheck wraps at 65,536 blocks). See
   HANDOVER section 8.
+- `macapp/` (workflow `.github/workflows/macapp.yml`) - **2026-12-15**:
+  `Commodore 900.app` for macOS.  `make_app.sh` builds the USE_SDL=1
+  emulator, assembles the clean-room ROM, bundles SDL (and SDL3 under
+  Homebrew's sdl2-compat) into Contents/Frameworks, adds the Coherent
+  floppies and any `--disks`, ad-hoc signs, smoke-boots the bundled
+  binary and makes a .dmg.  `fetch_disks.sh` pulls the playable hard
+  disks named in `disks.catalog` from the newest main-branch artifacts.
+  `launcher.sh` is the app's entry point (the machine menu, disk
+  unpacking into Application Support, then `c900p --app --persist`).
+  `mkicon.py` drew `icon-1024.png`.
