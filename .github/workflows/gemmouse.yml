@@ -74,7 +74,11 @@ jobs:
         timeout-minutes: 30
         run: |
           set -o pipefail
-          ./bin/mkcoherent coherent-fd.img --verify --verbose 2>&1 | tee -a "$LOG"
+          # 1200 blocks, not the 2300 default: inject_wump appends the
+          # sources past the end of the filesystem, and at 2300 + 94 the
+          # end of gemdemo.c fell past what Coherent reads from fd1
+          # (cc stopped at line 133, the start of the file's 7th block)
+          ./bin/mkcoherent coherent-fd.img --blocks 1200 --verify --verbose 2>&1 | tee -a "$LOG"
       - name: Inject gemmouse.c (offline fs surgery)
         run: |
           set -o pipefail
