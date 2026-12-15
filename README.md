@@ -80,7 +80,9 @@ needs nothing installed: SDL is inside the bundle, it boots the
 clean-room synthetic ROM (the EPROM dumps are never bundled), and it
 carries the Coherent floppies plus the playable hard disks from the game
 workflows.  Opening it shows a menu of machines (hi-res or lo-res
-Coherent, each bundled game disk, "Add a hard-disk image...").  The
+Coherent, each bundled game disk, "Add a hard-disk image...").  A game
+disk starts its game by itself once Coherent has booted (`c900p
+--autotype`, commands in `tools/macapp/disks.catalog`).  The
 window is the whole interface: F1 changes floppy, F2 twice restores the
 hard disk, closing the window quits.  Hard disks are kept, with their
 changes, in `~/Library/Application Support/Commodore 900/Disks`; the run

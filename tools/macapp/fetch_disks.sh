@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # fetch_disks.sh OUTDIR - download the playable hard disks listed in
 # disks.catalog from this repo's workflow artifacts into OUTDIR, and
-# write OUTDIR/disks.txt (file|menu label) for make_app.sh --disks.
+# write OUTDIR/disks.txt (file|menu label|start command) for make_app.sh --disks.
 #
 # Needs the GitHub CLI signed in with read access to the repo (`gh auth
 # login`; in Actions, GH_TOKEN=${{ github.token }}).  A disk whose
@@ -28,7 +28,7 @@ for page in 1 2 3 4 5 6 7 8 9 10; do
 done
 touch "$TMP/all"
 
-while IFS='|' read -r art file label; do
+while IFS='|' read -r art file label start; do
   case "$art" in ''|\#*) continue ;; esac
   id="$(awk -F'\t' -v a="$art" '
         { n = $1; sub(/-[0-9]+$/, "", n) }
@@ -52,7 +52,7 @@ while IFS='|' read -r art file label; do
     *.gz) cp "$got" "$OUT/${file%.gz}.gz" ;;
     *)    gzip -9c "$got" > "$OUT/${file%.gz}.gz" ;;
   esac
-  printf '%s|%s\n' "${file%.gz}.gz" "$label" >> "$OUT/disks.txt"
+  printf '%s|%s|%s\n' "${file%.gz}.gz" "$label" "$start" >> "$OUT/disks.txt"
   echo "fetch_disks: $label <- $art ($id)"
 done < "$HERE/disks.catalog"
 

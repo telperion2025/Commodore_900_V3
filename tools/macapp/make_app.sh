@@ -5,7 +5,8 @@
 # emulator that needs nothing installed on the Mac it runs on.
 #
 #   --disks DIR  bundle the hard disks in DIR (DIR/disks.txt lists
-#                FILE|MENU LABEL; tools/macapp/fetch_disks.sh makes it).
+#                FILE|MENU LABEL|START COMMAND; tools/macapp/fetch_disks.sh
+#                makes it).
 #                Without it the app has only the Coherent floppies, and
 #                users add disks from its menu.
 #   --out DIR    where the .app and .dmg go (default: dist/)
@@ -85,7 +86,7 @@ cp "$WORK/synth.img" "$C/Resources/rom/synth.img"
 cp "$ROOT"/assets/Coherent.0.7.3.*.bin "$C/Resources/coherent/"
 if [ -n "$DISKS" ] && [ -f "$DISKS/disks.txt" ]; then
   : > "$C/Resources/disks/disks.txt"
-  while IFS='|' read -r file label; do
+  while IFS='|' read -r file label start; do
     [ -n "$file" ] || continue
     case "$file" in \#*) continue ;; esac
     if [ ! -f "$DISKS/$file" ]; then
@@ -96,7 +97,7 @@ if [ -n "$DISKS" ] && [ -f "$DISKS/disks.txt" ]; then
       *.gz) cp "$DISKS/$file" "$C/Resources/disks/$file"; f="$file" ;;
       *)    gzip -9c "$DISKS/$file" > "$C/Resources/disks/$file.gz"; f="$file.gz" ;;
     esac
-    printf '%s|%s\n' "$f" "$label" >> "$C/Resources/disks/disks.txt"
+    printf '%s|%s|%s\n' "$f" "$label" "$start" >> "$C/Resources/disks/disks.txt"
     echo "   disk: $label"
   done < "$DISKS/disks.txt"
 fi

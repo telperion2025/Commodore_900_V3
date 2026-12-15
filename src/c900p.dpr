@@ -66,6 +66,9 @@ var
   { --app: window-only run for the macOS app bundle (no terminal: the
     SDL window is the whole user interface; see tools/macapp/) }
   AppMode: Boolean;
+  { --autotype: a command line typed (plus Return) once the booted
+    system sits at its shell prompt; the Mac app starts games with it }
+  AutoType: string;
   InputMode: string;
   Swaps: array of string;
   SwapIdx: Integer;
@@ -98,6 +101,8 @@ begin
   WriteLn('                 runs; the --hd image is never written');
   WriteLn('  --restore      delete HD.work first: start from the clean --hd image');
   WriteLn('  F2 twice       (interactive) restore the hard disk and reboot');
+  WriteLn('  --autotype CMD (interactive) type CMD and Return once the booted');
+  WriteLn('                 system shows its shell prompt');
   WriteLn('  --app          window-only interactive run (no terminal; the macOS');
   WriteLn('                 app uses it); needs USE_SDL=1 and hires or lores');
   WriteLn('  --speed N      hold the machine to N steps per wall-clock second');
@@ -506,6 +511,10 @@ var
   LastLen: LongInt;
   Quit: Boolean;
   RestoreArmedUntil: QWord;
+  AutoTyped: Boolean;
+  AutoIdle: Integer;
+  Prompt: string;
+  PrevT: string;
   {$IFDEF HAS_SDL}
   SdlKeys: string;
   SdlSwaps, K: Integer;
@@ -623,6 +632,9 @@ begin
     Flush(Output);
   end;
   LastLen := 0;
+  AutoTyped := AutoType = '';
+  AutoIdle := 0;
+  PrevT := '';
   Quit := False;
   RestartReq := False;
   RestoreArmedUntil := 0;
@@ -725,6 +737,42 @@ begin
       end;
       if not AppMode then
         PaintScreen(T, CurRow, CurCol);
+      { --autotype: the kernel parked idle ($300FC2) for a few chunks in a
+        row with a shell prompt as the last thing on screen = booted and
+        waiting for a command.  Typed once per boot (again after F2). }
+      if not AutoTyped then
+      begin
+        { {$B+} evaluates every operand, so no short-circuit index guard }
+        { the last printable character on screen (the cursor cell and
+          padding are blanks or control bytes) }
+        Prompt := T;
+        while Prompt <> '' do
+        begin
+          if Prompt[Length(Prompt)] in [#33..#126] then
+            Break;
+          SetLength(Prompt, Length(Prompt) - 1);
+        end;
+        { the hi-res kernel-font decode shows the prompt row next to the
+          cursor as '?', so '?' counts too; the unchanged screen over 10
+          idle chunks (2M steps) keeps boot-time noise from matching }
+        if (C.Pc = $300FC2) and (Prompt <> '') and (T = PrevT) then
+        begin
+          if Prompt[Length(Prompt)] in ['#', '$', '?'] then
+            Inc(AutoIdle)
+          else
+            AutoIdle := 0;
+        end
+        else
+          AutoIdle := 0;
+        PrevT := T;
+        if AutoIdle >= 10 then
+        begin
+          AutoTyped := True;
+          for J := 1 to Length(AutoType) do
+            InjectChar(AutoType[J]);
+          InjectChar(#13);
+        end;
+      end;
       {$IFDEF HAS_SDL}
       if SdlWin <> nil then
       begin
@@ -822,6 +870,7 @@ begin
     Persist := HasFlag('--persist');
     DoRestore := HasFlag('--restore');
     AppMode := HasFlag('--app');
+    AutoType := NextVal('--autotype');
     if AppMode then
       DoInteractive := True;
     { default to the real terminal size (Crt reads it at start-up) }

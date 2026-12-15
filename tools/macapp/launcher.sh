@@ -10,7 +10,8 @@
 #   Contents/Resources/rom/synth.img  clean-room boot ROM (32 KB, interleaved)
 #   Contents/Resources/coherent/      the Coherent 0.7.3 floppies
 #   Contents/Resources/disks/         bundled hard disks (*.img.gz) and
-#                                     disks.txt (file|menu label)
+#                                     disks.txt (file|menu label|start
+#                                     command, typed once it has booted)
 #
 # Hard disks live in ~/Library/Application Support/Commodore 900/Disks:
 # a bundled disk is unpacked there the first time it is picked, and
@@ -48,13 +49,15 @@ alert() {   # alert TITLE MESSAGE
 # --- the menu: fixed entries, bundled disks, then the user's own disks
 LABELS=("$HIRES" "$LORES")
 TARGETS=("hires" "lores")
+STARTS=("" "")
 SEEN=(Coherent-hires-hd.img Coherent-lores-hd.img)
 if [ -f "$RES/disks/disks.txt" ]; then
-  while IFS='|' read -r file label; do
+  while IFS='|' read -r file label start; do
     [ -n "$file" ] && [ -f "$RES/disks/$file" ] || continue
     base="${file%.gz}"
     LABELS+=("$label")
     TARGETS+=("bundled:$file")
+    STARTS+=("$start")
     SEEN+=("$base")
   done < "$RES/disks/disks.txt"
 fi
@@ -68,9 +71,11 @@ for f in "$DISKS"/*.img "$DISKS"/*.bin; do
   [ $skip = 1 ] && continue
   LABELS+=("Hard disk: ${name%.*}")
   TARGETS+=("user:$name")
+  STARTS+=("")
 done
 LABELS+=("$ADD" "$SHOW")
 TARGETS+=("add" "show")
+STARTS+=("" "")
 
 LIST=""
 for l in "${LABELS[@]}"; do
@@ -86,8 +91,12 @@ CHOICE="$(osascript \
 [ -z "$CHOICE" ] || [ "$CHOICE" = "false" ] && exit 0
 
 TARGET=""
+START=""
 for i in "${!LABELS[@]}"; do
-  [ "${LABELS[$i]}" = "$CHOICE" ] && TARGET="${TARGETS[$i]}"
+  if [ "${LABELS[$i]}" = "$CHOICE" ]; then
+    TARGET="${TARGETS[$i]}"
+    START="${STARTS[$i]}"
+  fi
 done
 [ -n "$TARGET" ] || exit 0
 
@@ -151,6 +160,8 @@ case "$TARGET" in
     ;;
 esac
 printf '%s' "$CHOICE" > "$SUP/last-choice"
+# a bundled game starts itself: c900p types its command at the prompt
+[ -n "$START" ] && ARGS+=(--autotype "$START")
 
 {
   echo "=== $(date '+%Y-%m-%d %H:%M:%S') $CHOICE"

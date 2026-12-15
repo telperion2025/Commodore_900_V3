@@ -1,16 +1,18 @@
 # Hard disks that fetch_disks.sh puts into Commodore 900.app.
-# One per line: ARTIFACT|FILE|MENU LABEL
+# One per line: ARTIFACT|FILE|MENU LABEL|START COMMAND
 #   ARTIFACT  workflow artifact name without its -RUNID suffix; the newest
 #             unexpired one from a main-branch run is used
 #   FILE      the disk image inside it (.img.gz or .img)
+#   START     typed at the shell prompt once the disk has booted
+#             (c900p --autotype); empty = just the prompt
 # Every disk boots with --config hires --hd FILE (a Coherent system that
 # was built onto the hard disk by the real `build`).
-bsdgames-games|games-hd.img.gz|BSD games (hard disk)
-zmach|zm-hd.img.gz|Z-machine text adventures (type: zplay)
-farhaul-synthetic|farhaul-hd.img.gz|Farhaul: space trading and combat
-brick|brick-hd.img.gz|Brick Hammerstrom and the Velvet Nebula
-firebreak|firebreak-hd.img.gz|Firebreak
-tidewatch|tidewatch-sysdisk.img.gz|Tidewatch
-umoria-probe|umoria-hd.img.gz|Umoria
-pasforth|pf-hd.img.gz|Forth and Pascal (pf-hd)
-bigdisk-synthetic|bigdisk-80mb.img.gz|Coherent 0.7.3 on an 80 MB hard disk
+bsdgames-games|games-hd.img.gz|BSD games (lists them; run one as /usr/games/NAME)|ls /usr/games
+zmach|zm-hd.img.gz|Z-machine text adventures (starts Adventure)|zplay advent.z5
+farhaul-synthetic|farhaul-hd.img.gz|Farhaul: space trading and combat|cd /work/farhaul; farhaul
+brick|brick-hd.img.gz|Brick Hammerstrom and the Velvet Nebula|brick
+firebreak|firebreak-hd.img.gz|Firebreak|firebreak
+tidewatch|tidewatch-sysdisk.img.gz|Tidewatch|tidewatch
+umoria-probe|umoria-hd.img.gz|Umoria|/usr/games/moria -w
+pasforth|pf-hd.img.gz|Forth and Pascal (starts forth; pc is the Pascal compiler)|forth
+bigdisk-synthetic|bigdisk-80mb.img.gz|Coherent 0.7.3 on an 80 MB hard disk|
