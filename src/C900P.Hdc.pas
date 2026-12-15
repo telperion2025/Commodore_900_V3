@@ -56,16 +56,8 @@ type
     Sectors: LongWord;
     Geometry: TGeometry;
     HasGeometry: Boolean;
-    { set by WriteBlocks, cleared by Load/LoadContents/SaveContents }
-    Dirty: Boolean;
     constructor Create(const APath: string; ANominalGeom: Boolean);
     procedure Load(const APath: string);
-    { Swap in the bytes of another file of the same size (a saved working
-      copy of this disk), keeping the geometry Load found.  False, and
-      nothing changed, when the file is missing or a different size. }
-    function LoadContents(const APath: string): Boolean;
-    { Write the image to APath (via APath.tmp, then a rename). }
-    procedure SaveContents(const APath: string);
     function Present: Boolean;
     function ReadBlocks(Lba, Count: LongWord): TByteArr;
     procedure WriteBlocks(Lba: LongWord; const Data: array of Byte);
@@ -131,7 +123,6 @@ begin
   ImagePath := APath;
   SetLength(Image, 0);
   Sectors := 0;
-  Dirty := False;
   Geometry := FDefaultGeom;
   if (APath <> '') and FileExists(APath) then
   begin
@@ -210,43 +201,6 @@ begin
   Result := Length(Image) > 0;
 end;
 
-function TDrive.LoadContents(const APath: string): Boolean;
-var
-  Fs: TFileStream;
-begin
-  Result := False;
-  if (Length(Image) = 0) or not FileExists(APath) then
-    Exit;
-  Fs := TFileStream.Create(APath, fmOpenRead);
-  try
-    if Fs.Size <> Length(Image) then
-      Exit;
-    Fs.ReadBuffer(Image[0], Length(Image));
-  finally
-    Fs.Free;
-  end;
-  Dirty := False;
-  Result := True;
-end;
-
-procedure TDrive.SaveContents(const APath: string);
-var
-  Fs: TFileStream;
-begin
-  Fs := TFileStream.Create(APath + '.tmp', fmCreate);
-  try
-    if Length(Image) > 0 then
-      Fs.WriteBuffer(Image[0], Length(Image));
-  finally
-    Fs.Free;
-  end;
-  if FileExists(APath) then
-    DeleteFile(APath);
-  if not RenameFile(APath + '.tmp', APath) then
-    raise EInOutError.Create('cannot rename ' + APath + '.tmp');
-  Dirty := False;
-end;
-
 function TDrive.ReadBlocks(Lba, Count: LongWord): TByteArr;
 var
   N, Off, Avail, CopyN, I: LongWord;
@@ -281,8 +235,6 @@ begin
   if EndAddr > LongWord(Length(Image)) then
     EndAddr := Length(Image);
   CopyN := EndAddr - Off;
-  if CopyN > 0 then
-    Dirty := True;
   for I := 0 to CopyN - 1 do
     Image[Off + I] := Data[I];
 end;

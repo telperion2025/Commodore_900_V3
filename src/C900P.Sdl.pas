@@ -9,7 +9,7 @@ unit C900P.Sdl;
   printable characters arrive as SDL_TEXTINPUT (so Shift, capitals and
   symbols come from the host layout); Return, Backspace, Tab, Esc and
   Ctrl+letter arrive as SDL_KEYDOWN.  F1 cycles the floppy medium;
-  F2 (pressed twice) restores the hard disk and reboots; Ctrl-] or closing the window quits.
+  Ctrl-] or closing the window quits.
 
   SDL_Event is a 56-byte union (SDL2 SDL_events.h); it is read here from
   a 64-byte buffer at the documented offsets rather than declared as a
@@ -31,8 +31,6 @@ type
     FBuf: PByte;            { RGB24 staging buffer, W*H*3 }
     FKeys: string;          { host chars collected by Poll }
   public
-    { F2 presses seen by the last Poll (restore the hard disk, reboot) }
-    RestorePresses: Integer;
     { AW x AH is the framebuffer (texture) size; the window is Scale
       times that, scaled by the renderer. }
     constructor Create(AW, AH: Integer; const Title: string;
@@ -71,7 +69,6 @@ const
   SDLK_ESCAPE = $1B;
   SDLK_KP_ENTER = $40000058;
   SDLK_F1 = $4000003A;
-  SDLK_F2 = $4000003B;
   KMOD_CTRL = $00C0;
 
   EV_SIZE = 64;   { >= sizeof(SDL_Event) = 56 }
@@ -199,7 +196,6 @@ var
 begin
   FKeys := '';
   DoSwap := 0;
-  RestorePresses := 0;
   DoQuit := False;
   FillChar(Ev, SizeOf(Ev), 0);
   while SDL_PollEvent(@Ev[0]) <> 0 do
@@ -226,8 +222,6 @@ begin
           Md := U16(Ev, 24);
           if Sym = SDLK_F1 then
             Inc(DoSwap)
-          else if Sym = SDLK_F2 then
-            Inc(RestorePresses)
           else if (Sym = SDLK_RETURN) or (Sym = SDLK_KP_ENTER) then
             FKeys := FKeys + #13
           else if Sym = SDLK_BACKSPACE then
