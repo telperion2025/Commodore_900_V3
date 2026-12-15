@@ -1,0 +1,147 @@
+{$mode objfpc}{$H+}{$B+}
+unit C900P.Mouse;
+
+{ External serial mouse: a late-1980s Genius-style 3-button mouse in its
+  Mouse Systems (PC Mouse) mode, plugged into one of the C900's existing
+  serial ports. Nothing inside the C900 is invented here: this is a
+  period peripheral at the far end of an RS-232 cable, and the C900 only
+  sees bytes arriving at an SCC receiver like any terminal's.
+
+  Mouse Systems 5-byte packet, 1200 baud 8N1 [S: Mouse Systems PC Mouse
+  protocol, widely documented; Genius GM-6 family default mode]:
+
+    byte 0: 1 0 0 0 0 L M R   sync, button bits are 0 = PRESSED
+    byte 1: X1  signed 8-bit delta since the last report
+    byte 2: Y1  signed 8-bit delta, positive = UP
+    byte 3: X2  second delta pair (movement during the packet)
+    byte 4: Y2
+
+  Pacing: 1200 baud 8N1 = 120 bytes/s. At the C900's ~1 MIPS that is
+  ~8300 instructions per byte; BYTE_STEPS paces delivery in emulated
+  instruction steps so the Coherent tty driver sees a realistic rate.
+  The SCC model holds one received byte; a byte is never dropped here
+  (the mouse waits while RxAvail is set), so pacing is the only
+  timing law. }
+
+interface
+
+uses
+  C900P.Scc;
+
+const
+  MOUSE_BYTE_STEPS = 8300;   { 1200 baud at ~1 MIPS [S: arithmetic above] }
+  MOUSE_BTN_LEFT   = 4;
+  MOUSE_BTN_MIDDLE = 2;
+  MOUSE_BTN_RIGHT  = 1;
+
+type
+  TSerialMouse = class(TObject)
+  private
+    FQueue: array of Byte;
+    FHead: LongInt;
+    FCountdown: LongInt;
+    FButtons: Byte;
+    procedure Push(B: Byte);
+  public
+    Scc: TSccConsole;   { the SCC chip whose channel B the cable plugs into }
+    ByteSteps: LongInt;
+    constructor Create(AScc: TSccConsole);
+    { queue one report: DX right-positive, DY DOWN-positive (screen
+      sense; the wire's up-positive Y is applied here). Large moves are
+      split across as many packets as needed. }
+    procedure Report(DX, DY: LongInt; Buttons: Byte);
+    procedure Move(DX, DY: LongInt);
+    procedure SetButtons(Buttons: Byte);
+    { advance N emulated steps; delivers at most one byte per
+      ByteSteps when the receiver is free }
+    procedure Pump(N: LongInt);
+    function Pending: LongInt;
+    property Buttons: Byte read FButtons;
+  end;
+
+implementation
+
+constructor TSerialMouse.Create(AScc: TSccConsole);
+begin
+  inherited Create;
+  Scc := AScc;
+  ByteSteps := MOUSE_BYTE_STEPS;
+  FCountdown := 0;
+  FHead := 0;
+  FButtons := 0;
+end;
+
+procedure TSerialMouse.Push(B: Byte);
+begin
+  SetLength(FQueue, Length(FQueue) + 1);
+  FQueue[High(FQueue)] := B;
+end;
+
+function Clamp(V: LongInt): LongInt;
+begin
+  if V > 127 then
+    Result := 127
+  else if V < -127 then
+    Result := -127
+  else
+    Result := V;
+end;
+
+procedure TSerialMouse.Report(DX, DY: LongInt; Buttons: Byte);
+var
+  X1, Y1, X2, Y2: LongInt;
+begin
+  FButtons := Buttons and 7;
+  DY := -DY;  { wire sense: positive = up }
+  repeat
+    X1 := Clamp(DX div 2);
+    Y1 := Clamp(DY div 2);
+    X2 := Clamp(DX - X1);
+    Y2 := Clamp(DY - Y1);
+    Push($80 or ((not FButtons) and 7));
+    Push(Byte(ShortInt(X1)));
+    Push(Byte(ShortInt(Y1)));
+    Push(Byte(ShortInt(X2)));
+    Push(Byte(ShortInt(Y2)));
+    Dec(DX, X1 + X2);
+    Dec(DY, Y1 + Y2);
+  until (DX = 0) and (DY = 0);
+end;
+
+procedure TSerialMouse.Move(DX, DY: LongInt);
+begin
+  Report(DX, DY, FButtons);
+end;
+
+procedure TSerialMouse.SetButtons(Buttons: Byte);
+begin
+  Report(0, 0, Buttons);
+end;
+
+function TSerialMouse.Pending: LongInt;
+begin
+  Result := Length(FQueue) - FHead;
+end;
+
+procedure TSerialMouse.Pump(N: LongInt);
+begin
+  if FHead >= Length(FQueue) then
+  begin
+    if FHead > 0 then
+    begin
+      SetLength(FQueue, 0);
+      FHead := 0;
+    end;
+    Exit;
+  end;
+  Dec(FCountdown, N);
+  if FCountdown > 0 then
+    Exit;
+  if Scc.Ch[CH_B].RxAvail then
+    Exit;  { receiver still holds the previous byte: the mouse waits }
+  Scc.SendB(FQueue[FHead]);
+  Inc(FHead);
+  FCountdown := ByteSteps;
+end;
+
+end.
