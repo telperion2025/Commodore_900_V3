@@ -923,6 +923,9 @@ begin
   S.WaitFor('# ', 'mv l.out', 200000000);
   if Pos('mv: l.out', THiResConsole(S.Board.Video).KernelText) > 0 then
     Die('cc vdisrv.c produced no l.out (see the cc output above)');
+  S.TypeLine('df; ls -l /f0 /tmp');
+  S.WaitFor('# ', 'df', CC_TIMEOUT);
+  DumpScreen(S, 'F-df');
   S.TypeLine('cc gemdemo.c');
   S.WaitFor('# ', 'the Coherent cc compile of gemdemo.c', CC_TIMEOUT);
   DumpScreen(S, 'F-cc-gemdemo');
