@@ -27,13 +27,14 @@ uses
   test_login_shell in 'test_login_shell.pas',
   test_video_lores in 'test_video_lores.pas',
   test_video_hires in 'test_video_hires.pas',
-  test_hires in 'test_hires.pp';
+  test_hires in 'test_hires.pp',
+  test_hd_persist in 'test_hd_persist.pas';
 
 const
-  SuiteNames: array[0..15] of string = ('conformance', 'edge', 'block-io',
+  SuiteNames: array[0..16] of string = ('conformance', 'edge', 'block-io',
     'mmu-wiring', 'mmu', 'board', 'trap-ack', 'cio', 'crtc', 'aux-scc',
     'pdmac', 'boot-coherent', 'login-shell', 'video-lores', 'video-hires',
-    'hires');
+    'hires', 'hd-persist');
 
 var
   Worst: Integer;
@@ -128,6 +129,9 @@ begin
       Worst := 1;
   if Want('crtc') then
     if RunCrtc <> 0 then
+      Worst := 1;
+  if Want('hd-persist') then
+    if RunHdPersist <> 0 then
       Worst := 1;
   if Want('aux-scc') then
     if RunAuxScc <> 0 then
