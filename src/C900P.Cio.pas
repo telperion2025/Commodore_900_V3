@@ -64,6 +64,12 @@ const
   TICK_MIN = 2000;
   TICK_MAX = 60000;
 
+var
+  { Turbo: the CT3 period in steps is multiplied by this, so the guest
+    gets this many times the instructions per clock tick (per guest
+    second). 1 is the real machine; set by c900p --turbo N. }
+  CioTickScale: LongWord = 1;
+
 type
   TZ8036CIO = class(TBusDevice, IViSource)
   public
@@ -229,6 +235,7 @@ begin
     Period := TICK_MIN
   else if Period > TICK_MAX then
     Period := TICK_MAX;
+  Period := Period * CioTickScale;
   Ct3Accum := Ct3Accum + N;
   if Ct3Accum >= Period then
   begin
