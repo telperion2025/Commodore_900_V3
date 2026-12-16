@@ -89,7 +89,8 @@ telperion2025/Commodore_900.
 
 `assets/Coherent.0.7.3.*.bin` are Coherent 0.7.3 for the Commodore 900,
 Copyright (c) Mark Williams Company. Mark Williams Company released
-Coherent as open source under the BSD-3-Clause licence in 2015. These
+Coherent as open source under the BSD-3-Clause licence in 2015. Whether that
+release covers the Commodore 900 port of 0.7.3 is not yet confirmed. These
 images are not covered by this project's MIT licence.
 
 ### Software on game disk images
