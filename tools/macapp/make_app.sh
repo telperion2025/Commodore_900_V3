@@ -87,7 +87,7 @@ cp "$ROOT"/assets/Coherent.0.7.3.*.bin "$C/Resources/coherent/"
 # the licence and the third-party notices (SDL2, FPC RTL, MAME Z8000,
 # Spleen, Coherent, the GPL programs on the game disks)
 for f in LICENSE THIRD_PARTY_NOTICES.md; do
-  [ -f "$ROOT/$f" ] && cp "$ROOT/$f" "$C/Resources/"
+  cp "$ROOT/$f" "$C/Resources/$f"
 done
 if [ -n "$DISKS" ] && [ -f "$DISKS/disks.txt" ]; then
   : > "$C/Resources/disks/disks.txt"

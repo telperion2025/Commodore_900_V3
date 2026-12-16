@@ -63,6 +63,10 @@ var
   Steps, Chunk, Speed: LongWord;
   CpuClockMhz: Double;
   Turbo: Integer;
+  { --app: the speed limit, Turbo x a real C900 (0 = no limit); the F10
+    menu's T key steps through 1, 2, 4, 8, 16 and no limit }
+  AppTurbo: Integer;
+  GameKeys: Boolean;   { --game-keys: held keys repeat steadily at once }
   DoConsole, DoTrace, DoInteractive, DoScreen: Boolean;
   Persist, DoRestore, RestartReq: Boolean;
   { --app: window-only run for the macOS app bundle (no terminal: the
@@ -121,6 +125,9 @@ begin
   WriteLn('                 (default: the VT100 sequences ESC [ A..D)');
   WriteLn('  --speed N      hold the machine to N steps per wall-clock second');
   WriteLn('                 (about 1500000 is real time on hires); default flat out');
+  WriteLn('  --app runs at a real C900''s speed (--turbo N: N times it, the clock');
+  WriteLn('                 tick scaled to match); --flat-out: no limit');
+  WriteLn('  --game-keys    (window) a held key repeats at once, 20 a second');
   WriteLn('  --turbo N      give the CPU N times the instructions per clock tick');
   WriteLn('                 (1-16, default 1 = a real C900); with --speed, use');
   WriteLn('                 N x 1500000 to stay in real time');
@@ -588,6 +595,12 @@ const
   FRAME_STEPS_MS: array[0..2] of Integer = (16, 17, 17);
   POLL_MS = 4;     { window events (keys, mouse) at most this often }
   APP_CHUNK = 50000;   { --app: steps between checks (~2 ms) }
+  { A real C900 runs Coherent's 100 Hz clock tick every 15,000 steps
+    (CT3 time constant 30000), so 1.5M steps are one second of its
+    time: holding the machine there makes guest seconds real seconds }
+  REAL_STEPS_PER_SEC = 1500000;
+  KEY_REPEAT_DELAY_MS = 150;   { --game-keys: first repeat }
+  KEY_REPEAT_MS = 50;          { then 20 a second }
 var
   SpeedT0, SpeedSteps, SpeedDue: QWord;
   Kbd: TZ8036CIO;
@@ -607,6 +620,8 @@ var
   Quit: Boolean;
   RestoreArmedUntil: QWord;
   AutoTyped: Boolean;
+  AppLimitArmed, Booting: Boolean;
+  BootUntil: QWord;
   AutoIdle: Integer;
   MenuOpen: Boolean;
   DiagT0, DiagSteps, DiagFrames, BootTick, TotalSteps: QWord;
@@ -618,7 +633,7 @@ var
   LastDelivered, LastDeliverTick: QWord;
   GuestMouse: Boolean;
   {$ENDIF}
-  NextFrame, NextPoll: QWord;
+  NextFrame, NextPoll, NextRepeat: QWord;
   FrameIdx: Integer;
   DiagDrawn: QWord;
   DiagDrawnRate: Double;
@@ -683,6 +698,50 @@ var
       Feeder.Add(Ev);
   end;
 
+  { --app speed limit: N times a real C900, the clock tick scaled with
+    it (CioTickScale) so a guest second stays a real second; 0 = flat
+    out, as fast as the host goes (the guest clock then runs fast) }
+  procedure ApplyAppSpeed(N: Integer);
+  begin
+    AppTurbo := N;
+    Booting := False;
+    if N > 0 then
+    begin
+      CioTickScale := N;
+      Speed := REAL_STEPS_PER_SEC * LongWord(N);
+      Chunk := Speed div 200;   { 5 ms of machine time between checks }
+    end
+    else
+    begin
+      CioTickScale := 1;
+      Speed := 0;
+      Chunk := APP_CHUNK;
+    end;
+    SpeedT0 := GetTickCount64;
+    SpeedSteps := 0;
+  end;
+
+  { the boot (ROM, kernel, rc) runs flat out: at a real C900's speed it
+    takes the best part of a minute }
+  procedure ApplyBootSpeed;
+  begin
+    Booting := True;
+    BootUntil := GetTickCount64 + 60000;
+    CioTickScale := 1;
+    Speed := 0;
+    Chunk := APP_CHUNK;
+  end;
+
+  function SpeedName(N: Integer): string;
+  begin
+    if N = 0 then
+      Result := 'no limit (game clocks run fast)'
+    else if N = 1 then
+      Result := 'a real C900'
+    else
+      Result := IntToStr(N) + 'x a real C900 (turbo)';
+  end;
+
   { The in-window menu (F10 or Cmd-E): one key per entry.  The machine
     is paused while it is open. }
   function MenuLines: string;
@@ -693,6 +752,7 @@ var
       '' + #10 +
       ' D   Diagnostics (now ' + OnOff[DiagOn] + ')' + #10 +
       ' I   White text on black (now ' + OnOff[InvertOn] + ')' + #10 +
+      ' T   Speed: ' + SpeedName(AppTurbo) + #10 +
       ' F   Change floppy...' + #10 +
       ' E   Eject floppy' + #10 +
       ' H   Change hard disk... (reboots)' + #10 +
@@ -712,6 +772,22 @@ var
         DiagOn := not DiagOn;
       'I':
         InvertOn := not InvertOn;
+      'T':
+        if not AppMode then
+          Note('the speed setting is for the app window')
+        else
+        begin
+          case AppTurbo of
+            0: ApplyAppSpeed(1);
+            1: ApplyAppSpeed(2);
+            2, 3: ApplyAppSpeed(4);
+            4..7: ApplyAppSpeed(8);
+            8..15: ApplyAppSpeed(16);
+          else
+            ApplyAppSpeed(0);
+          end;
+          Note('speed: ' + SpeedName(AppTurbo));
+        end;
       'F':
         begin
           P := ChooseFile('Choose a floppy image for the Commodore 900',
@@ -763,6 +839,18 @@ var
     end;
   end;
 
+  function LimitText: string;
+  begin
+    if AppMode and Booting then
+      Result := 'none while booting, then ' + SpeedName(AppTurbo)
+    else if AppMode then
+      Result := SpeedName(AppTurbo) + '  (menu T)'
+    else if Speed > 0 then
+      Result := FmtRate(Speed) + ' steps/s'
+    else
+      Result := 'none';
+  end;
+
   function DiagLines: string;
   const
     XlateMode: array[Boolean] of string = ('strict translation',
@@ -794,7 +882,8 @@ var
       FdName := 'none';
     Result := 'Diagnostics   (F10 or Cmd-E: menu)' + #10 +
       'Speed     ' + FmtRate(DiagRate) + ' steps/s, ' +
-        FormatFloat('0.0', DiagRate / 1e6) + 'x a real C900' + #10 +
+        FormatFloat('0.0', DiagRate / REAL_STEPS_PER_SEC) + 'x a real C900' + #10 +
+      'Limit     ' + LimitText + #10 +
       'Display   ' + FormatFloat('0', DiagFps) + ' refreshes/s, ' +
         FormatFloat('0', DiagDrawnRate) + ' with a changed screen' + #10 +
       'CPU       PC $' + IntToHex(C.Pc, 6) + ', ' + St + #10 +
@@ -904,7 +993,15 @@ begin
     Halt(2);
   end;
   if Mode = 'kbd' then
-    Feeder := TKeyFeeder.Create(Kbd)
+  begin
+    Feeder := TKeyFeeder.Create(Kbd);
+    { --app runs at a real C900's 1.5M steps a second, where the 100k
+      default settle is 67 ms a key event (a shifted key is three):
+      typing and held game keys crawled.  15k is 10 ms, still well past
+      the kernel ISR's window. }
+    if AppMode then
+      Feeder.SettleSteps := 15000;
+  end
   else
   begin
     SccIn := Scc;
@@ -924,6 +1021,8 @@ begin
   else if (Vid <> nil) and (Vid is TLoresConsole) then
     SdlWin := TSdlWindow.Create(LR_W, LR_H, 'Commodore 900 - lo-res monitor',
       2);
+  if SdlWin <> nil then
+    SdlWin.GameKeys := GameKeys;
   if (SdlWin <> nil) and (Length(Arrows) = 4) then
     for K := 0 to 3 do
       SdlWin.ArrowKeys[K] := Arrows[K + 1];
@@ -939,7 +1038,9 @@ begin
     Flush(Output);
   end;
   LastLen := 0;
-  AutoTyped := AutoType = '';
+  { --app also watches for the first prompt without an --autotype: the
+    boot runs flat out and the speed limit starts there }
+  AutoTyped := (AutoType = '') and not AppMode;
   AutoIdle := 0;
   MenuOpen := False;
   BootTick := GetTickCount64;
@@ -969,13 +1070,18 @@ begin
   PrevT := '';
   NextFrame := 0;
   NextPoll := 0;
+  NextRepeat := 0;
   FrameIdx := 0;
   DiagDrawn := 0;
   DiagDrawnRate := 0;
   { --app: short chunks, so the screen is sampled and input polled on
     time; 200k-step chunks quantised the refresh to 7-20 ms steps }
-  if AppMode and (NextVal('--chunk') = '') and (Speed = 0) then
-    Chunk := APP_CHUNK;
+  Booting := False;
+  BootUntil := 0;
+  AppLimitArmed := AppMode and (NextVal('--chunk') = '') and
+    (NextVal('--speed') = '');
+  if AppLimitArmed then
+    ApplyBootSpeed;
   Quit := False;
   RestartReq := False;
   RestoreArmedUntil := 0;
@@ -1029,6 +1135,19 @@ begin
           RestoreKey;
         for K := 1 to Length(SdlKeys) do
           InjectChar(SdlKeys[K]);
+        { --game-keys: a held key repeats from KEY_REPEAT_DELAY_MS at a
+          steady rate, and only once the last one has been taken (so
+          letting go stops the move at once: no queue to drain) }
+        if SdlWin.HeldText = '' then
+          NextRepeat := 0
+        else if GetTickCount64 >= SdlWin.HeldSince + KEY_REPEAT_DELAY_MS then
+          if GetTickCount64 >= NextRepeat then
+            if not Feeder.Busy then
+            begin
+              for K := 1 to Length(SdlWin.HeldText) do
+                InjectChar(SdlWin.HeldText[K]);
+              NextRepeat := GetTickCount64 + KEY_REPEAT_MS;
+            end;
         if Mouse <> nil then
           FeedMouse;
       end;
@@ -1036,6 +1155,9 @@ begin
     {$ENDIF}
     if Quit then
       Break;
+    if Booting then
+      if AutoTyped or (GetTickCount64 >= BootUntil) then
+        ApplyAppSpeed(AppTurbo);
     if MenuOpen then
       Sleep(10)   { paused: the display and the menu still refresh }
     else
@@ -1056,7 +1178,7 @@ begin
       if DiagOn then
         DiagText := DiagLines;
     end;
-    if Speed > 0 then
+    if (Speed > 0) and not MenuOpen then
     begin
       { --speed: sleep off whatever the chunk ran ahead of the wall clock }
       Inc(SpeedSteps, Chunk);
@@ -1145,7 +1267,8 @@ begin
           idle chunks (2M steps) keeps boot-time noise from matching }
         if (C.Pc = $300FC2) and (Prompt <> '') and (T = PrevT) then
         begin
-          if Prompt[Length(Prompt)] in ['#', '$', '?'] then
+          if (Prompt[Length(Prompt)] in ['#', '$', '?']) or
+             ((AutoType = '') and (Prompt[Length(Prompt)] = ':')) then
             Inc(AutoIdle)
           else
             AutoIdle := 0;
@@ -1156,9 +1279,12 @@ begin
         if AutoIdle >= 10 then
         begin
           AutoTyped := True;
-          for J := 1 to Length(AutoType) do
-            InjectChar(AutoType[J]);
-          InjectChar(#13);
+          if AutoType <> '' then
+          begin
+            for J := 1 to Length(AutoType) do
+              InjectChar(AutoType[J]);
+            InjectChar(#13);
+          end;
         end;
       end;
       Inc(DiagFrames);
@@ -1269,6 +1395,10 @@ begin
     CpuClockMhz := StrToFloatDef(NextVal('--cpu-clock'), 6.0);
     Speed := StrToIntDef(NextVal('--speed'), 0);
     Turbo := StrToIntDef(NextVal('--turbo'), 1);
+    AppTurbo := Turbo;
+    if HasFlag('--flat-out') then
+      AppTurbo := 0;
+    GameKeys := HasFlag('--game-keys');
     if (Turbo < 1) or (Turbo > 16) then
       Usage;
     CioTickScale := Turbo;

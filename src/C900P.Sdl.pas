@@ -38,6 +38,8 @@ type
     FOverlayChanged: Boolean;
     FDropText: Boolean;     { a Cmd+key was seen: drop its TEXTINPUT }
     FInvert: Boolean;
+    FHeldSym: LongInt;      { --game-keys: the key held down, 0 = none }
+    FCaptureHeld: Boolean;  { its TEXTINPUT is the text it repeats }
     FCursorShown: Boolean;
     procedure SetInvert(V: Boolean);
     procedure DrawBox(const Text: string; Center: Boolean);
@@ -54,6 +56,13 @@ type
     { what the arrow keys type: up, down, left, right (default the
       VT100 cursor-key sequences ESC [ A..D) }
     ArrowKeys: array[0..3] of string;
+    { GameKeys: the host's own key repeat is ignored (its first repeat
+      waits about half a second, which stutters a held move); HeldText
+      is what the key now held types, from HeldSince, for c900p to
+      repeat at a steady rate.  '' = no key held. }
+    GameKeys: Boolean;
+    HeldText: string;
+    HeldSince: QWord;
     { the host pointer's position in framebuffer pixels (absolute) }
     MouseX, MouseY: Integer;
     { show the 1 bpp screen inverted (white text on black for a shell) }
@@ -97,6 +106,9 @@ const
 
   SDL_QUIT_EV = $100;
   SDL_KEYDOWN = $300;
+  SDL_KEYUP = $301;
+  SDL_WINDOWEVENT = $200;
+  SDL_WINDOWEVENT_FOCUS_LOST = 13;
   SDL_TEXTINPUT = $303;
   SDL_MOUSEMOTION = $400;
   SDL_MOUSEBUTTONDOWN = $401;
@@ -330,6 +342,18 @@ begin
     case U32(Ev, 0) of
       SDL_QUIT_EV:
         DoQuit := True;
+      SDL_WINDOWEVENT:
+        if Ev[12] = SDL_WINDOWEVENT_FOCUS_LOST then
+        begin
+          HeldText := '';   { its key-up goes to another window }
+          FHeldSym := 0;
+        end;
+      SDL_KEYUP:
+        if LongInt(U32(Ev, 20)) = FHeldSym then
+        begin
+          HeldText := '';
+          FHeldSym := 0;
+        end;
       SDL_MOUSEMOTION:
         begin
           Inc(MouseDX, LongInt(U32(Ev, 28)));
@@ -362,6 +386,17 @@ begin
           FDropText := False
         else
         begin
+          if FCaptureHeld then
+          begin
+            FCaptureHeld := False;
+            HeldText := '';
+            I := 12;
+            while (I < 44) and (Ev[I] <> 0) and (Ev[I] < $80) do
+            begin
+              HeldText := HeldText + Chr(Ev[I]);
+              Inc(I);
+            end;
+          end;
           { ASCII only; multi-byte UTF-8 has no C900 key }
           I := 12;
           while I < 12 + 32 do
@@ -377,6 +412,29 @@ begin
         begin
           Sym := LongInt(U32(Ev, 20));
           Md := U16(Ev, 24);
+          if GameKeys and (Ev[13] <> 0) then
+          begin
+            { a host repeat: c900p repeats the held key itself }
+            FDropText := True;
+            Continue;
+          end;
+          if GameKeys and ((Md and (KMOD_GUI or KMOD_CTRL)) = 0) then
+          begin
+            FHeldSym := Sym;
+            HeldSince := GetTickCount64;
+            HeldText := '';
+            FCaptureHeld := True;
+            if Sym = SDLK_UP then
+              HeldText := ArrowKeys[0]
+            else if Sym = SDLK_DOWN then
+              HeldText := ArrowKeys[1]
+            else if Sym = SDLK_LEFT then
+              HeldText := ArrowKeys[2]
+            else if Sym = SDLK_RIGHT then
+              HeldText := ArrowKeys[3];
+            if HeldText <> '' then
+              FCaptureHeld := False;
+          end;
           if (Sym = SDLK_F10) or
              (((Md and KMOD_GUI) <> 0) and (Sym = Ord('e'))) then
           begin

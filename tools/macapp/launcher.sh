@@ -86,7 +86,7 @@ LAST="$HIRES"
 
 CHOICE="$(osascript \
   -e 'tell me to activate' \
-  -e "choose from list {$LIST} with title \"Commodore 900\" with prompt \"Start which machine?  (In the window: F10 or Cmd-E opens the emulator menu, F1 changes floppy, close the window to quit.)\" default items {$(asq "$LAST")} OK button name \"Start\"" \
+  -e "choose from list {$LIST} with title \"Commodore 900\" with prompt \"Start which machine?  (In the window: F10 or Cmd-E opens the emulator menu: speed, colours, disks. F1 changes floppy, close the window to quit.)\" default items {$(asq "$LAST")} OK button name \"Start\"" \
   2>/dev/null)"
 [ -z "$CHOICE" ] || [ "$CHOICE" = "false" ] && exit 0
 
@@ -181,6 +181,14 @@ esac
 case "$TARGET" in
   bundled:lifts-hd*|bundled:firebreak-hd*|bundled:coldrelay-hd*)
     ARGS+=(--arrows wsad) ;;
+esac
+# games: a held key repeats at once and steadily (the Mac's own repeat
+# waits about half a second first, which stutters a held move)
+case "$TARGET" in
+  bundled:farhaul-hd*|bundled:brick-hd*|bundled:firebreak-hd*|\
+  bundled:lifts-hd*|bundled:coldrelay-hd*|bundled:tidewatch-*|\
+  "bundled:zm-hd.img.gz|lantern-disk.img.gz"|"bundled:-|undertow-boot.img.gz")
+    ARGS+=(--game-keys) ;;
 esac
 # the memoised MMU translation: about a third faster, and safe for
 # Coherent 0.7.3 (which never reads the MMU's referenced/changed bits)
