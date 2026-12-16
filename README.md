@@ -112,3 +112,11 @@ routes through `TZ8010.Translate` with full REF/CHG latching (~7.0M steps/s
 on the sandbox boot gate). The fetch/data translation memos that skip the
 latching on cache hits are opt-in only: `C900P_FAST_XLATE=1` (or
 `TCore.MemoXlate := True`) buys ~9.5M steps/s.
+
+## Licence
+
+Copyright (c) 2026 Andrew Christison. Copyright (c) 2026 Dead Silicon.
+Released under the MIT licence (`LICENSE`). Third-party components, the
+Coherent disk images and the software on game disks keep their own
+licences; see `THIRD_PARTY_NOTICES.md`. The Commodore boot EPROMs are
+never distributed.

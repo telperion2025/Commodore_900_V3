@@ -508,6 +508,27 @@ begin
   K.Free;
 end;
 
+procedure TestCt3TurboScale;
+var
+  K: TZ8036CIO;
+begin
+  K := TZ8036CIO.Create('C1', True);
+  K.Write(0, $0001, MICR_MIE);
+  K.Write(0, $003D, MODE_CONT);
+  K.Write(0, $0019, $02);
+  K.Write(0, $0035, $75);       { Tc = 30000, Coherent's 100 Hz: 15000 steps }
+  K.Write(0, $0037, $30);
+  CioTickScale := 4;
+  K.TickSteps(15000);
+  Check('turbo 4: one real period does not tick',
+    (K.Regs[REG_CSC] and CS_IP) = 0, Hex8(K.Regs[REG_CSC]));
+  K.TickSteps(45000);
+  Check('turbo 4: four real periods tick',
+    (K.Regs[REG_CSC] and CS_IP) <> 0, Hex8(K.Regs[REG_CSC]));
+  CioTickScale := 1;
+  K.Free;
+end;
+
 function RunCio: Integer;
 begin
   ResetCounts;
@@ -516,6 +537,7 @@ begin
   TestKeyboardBreakAndKeymap;
   TestPacsCommandNibble;
   TestCt3CounterTimer;
+  TestCt3TurboScale;
   TestInterruptModel;
   TestCio2Ranges;
   TestSccTier3;
