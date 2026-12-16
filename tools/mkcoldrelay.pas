@@ -1349,8 +1349,8 @@ begin
   S.TypeLine('sync');
   S.WaitFor('# ', 'sync', 200000000);
   FlushFloppy(S, 'src-after.img');
-  WriteLn('[6] the HD build (cc -DCRHD: 256x80, columns half as wide) as coldrelayhd');
-  S.TypeLine('cc -DCRHD ' + Files);
+  WriteLn('[6] the HD build (cc -Dcrhd: 256x80, columns half as wide) as coldrelayhd');
+  S.TypeLine('cc -Dcrhd ' + Files);
   S.WaitFor('# ', 'the Coherent cc compile of the HD build', CC_TIMEOUT);
   DumpScreen(S, 'H-cc');
   S.TypeLine('mv l.out /bin/coldrelayhd');
