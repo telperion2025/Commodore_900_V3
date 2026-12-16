@@ -1214,7 +1214,9 @@ begin
   S.WaitFor('# ', 'ls -l', 200000000);
   DumpScreen(S, 'C-ls');
   I := Length(S.Marks);
-  S.TypeLine('cc ' + Files);
+  { -i: separate code and data spaces; code, data and bss together
+    have outgrown the small model's one 64 KB segment }
+  S.TypeLine('cc -i ' + Files);
   S.WaitFor('# ', 'the Coherent cc compile of Cold Relay', CC_TIMEOUT);
   DumpScreen(S, 'C-cc');
   S.TypeLine('mv l.out /bin/coldrelay');
