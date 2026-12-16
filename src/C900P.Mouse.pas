@@ -45,6 +45,7 @@ type
   public
     Scc: TSccConsole;   { the SCC chip whose channel B the cable plugs into }
     ByteSteps: LongInt;
+    Delivered: QWord;   { bytes the C900 has taken from the wire so far }
     constructor Create(AScc: TSccConsole);
     { queue one report: DX right-positive, DY DOWN-positive (screen
       sense; the wire's up-positive Y is applied here). Large moves are
@@ -56,6 +57,8 @@ type
       ByteSteps when the receiver is free }
     procedure Pump(N: LongInt);
     function Pending: LongInt;
+    { drop everything not yet sent (a queue nobody is reading) }
+    procedure Clear;
     property Buttons: Byte read FButtons;
   end;
 
@@ -69,6 +72,13 @@ begin
   FCountdown := 0;
   FHead := 0;
   FButtons := 0;
+  Delivered := 0;
+end;
+
+procedure TSerialMouse.Clear;
+begin
+  SetLength(FQueue, 0);
+  FHead := 0;
 end;
 
 procedure TSerialMouse.Push(B: Byte);
@@ -141,6 +151,7 @@ begin
     Exit;  { receiver still holds the previous byte: the mouse waits }
   Scc.SendB(FQueue[FHead]);
   Inc(FHead);
+  Inc(Delivered);
   FCountdown := ByteSteps;
 end;
 

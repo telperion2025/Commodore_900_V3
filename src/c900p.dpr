@@ -33,7 +33,7 @@ program c900p;
   from boot-H, odd from boot-L; see C900P.Loader). }
 
 uses
-  SysUtils, Classes, Crt, BaseUnix, Unix,
+  SysUtils, Classes, Math, Crt, BaseUnix, Unix,
   C900P.Cpu.K in 'C900P.Cpu.K.pas',
   C900P.Cpu in 'C900P.Cpu.pas',
   C900P.Bus in 'C900P.Bus.pas',
@@ -76,6 +76,7 @@ var
   RebootKeep: Boolean;
   NewHd: string;
   DiagOn: Boolean;
+  InvertOn: Boolean;   { --invert / menu I: hi-res window white on black }
   Mouse: TSerialMouse;
   InputMode: string;
   Swaps: array of string;
@@ -113,6 +114,7 @@ begin
   WriteLn('                 system shows its shell prompt');
   WriteLn('  --app          window-only interactive run (no terminal; the macOS');
   WriteLn('                 app uses it); needs USE_SDL=1 and hires or lores');
+  WriteLn('  --invert       (window) show the hi-res screen white on black');
   WriteLn('  --speed N      hold the machine to N steps per wall-clock second');
   WriteLn('                 (about 1500000 is real time on hires); default flat out');
   Halt(2);
@@ -253,9 +255,29 @@ var
   J: LongWord;
   LastPc: LongWord;
   SamePc: LongWord;
+  Quiet: Boolean;
 begin
   LastPc := 0;
   SamePc := 0;
+  { Fast path: nothing to feed (no key, mouse byte or serial byte
+    waiting) and no trace, so the per-step checks can be skipped.  Each
+    test on its own line: $B+ evaluates every operand of 'and'. }
+  Quiet := not DoTrace;
+  if Feeder <> nil then
+    if Feeder.Busy then
+      Quiet := False;
+  if Mouse <> nil then
+    if Mouse.Pending > 0 then
+      Quiet := False;
+  if SccIn <> nil then
+    if SccPos <= Length(SccQueue) then
+      Quiet := False;
+  if Quiet then
+  begin
+    for J := 1 to N do
+      B.Step;
+    Exit;
+  end;
   for J := 1 to N do
   begin
     if Feeder <> nil then
@@ -580,6 +602,9 @@ var
   DiagText, MenuText, Pick: string;
   {$IFDEF HAS_SDL}
   LastMouseButtons, Mb: Integer;
+  GuestX, GuestY, Mdx, Mdy: Integer;
+  LastDelivered, LastDeliverTick: QWord;
+  GuestMouse: Boolean;
   {$ENDIF}
   NextFrame: QWord;
   Prompt: string;
@@ -652,6 +677,7 @@ var
     Result := 'Commodore 900 emulator menu' + #10 +
       '' + #10 +
       ' D   Diagnostics (now ' + OnOff[DiagOn] + ')' + #10 +
+      ' I   White text on black (now ' + OnOff[InvertOn] + ')' + #10 +
       ' F   Change floppy...' + #10 +
       ' E   Eject floppy' + #10 +
       ' H   Change hard disk... (reboots)' + #10 +
@@ -669,6 +695,8 @@ var
     case UpCase(KCh) of
       'D':
         DiagOn := not DiagOn;
+      'I':
+        InvertOn := not InvertOn;
       'F':
         begin
           P := ChooseFile('Choose a floppy image for the Commodore 900',
@@ -721,6 +749,9 @@ var
   end;
 
   function DiagLines: string;
+  const
+    XlateMode: array[Boolean] of string = ('strict translation',
+      'fast (memoised) translation');
   var
     Up: QWord;
     St, HdState, FdName: string;
@@ -751,6 +782,7 @@ var
         FormatFloat('0.0', DiagRate / 1e6) + 'x a real C900' + #10 +
       'Display   ' + FormatFloat('0', DiagFps) + ' frames/s' + #10 +
       'CPU       PC $' + IntToHex(C.Pc, 6) + ', ' + St + #10 +
+      'MMU       ' + XlateMode[C.MemoXlate] + #10 +
       'Run       ' + Config + ', ' + IntToStr(RamKb) + ' KB, up ' +
         Format('%d:%.2d:%.2d', [Up div 3600, (Up div 60) mod 60, Up mod 60]) +
         ', ' + FmtRate(TotalSteps) + ' steps' + #10 +
@@ -761,12 +793,74 @@ var
     begin
       if (SdlWin <> nil) and SdlWin.MouseSeen then
         Result := Result + #10 + 'Mouse     serial port 2, ' +
-          IntToStr(Mouse.Pending) + ' bytes queued'
+          IntToStr(Mouse.Pending) + ' bytes queued, ' +
+          IntToStr(Mouse.Delivered) + ' read'
       else
         Result := Result + #10 + 'Mouse     serial port 2, not moved yet';
     end;
     {$ENDIF}
   end;
+
+  {$IFDEF HAS_SDL}
+  { Host mouse -> serial mouse packets.  The guest pointer follows the
+    host pointer absolutely: each report carries the distance from where
+    the guest pointer should be now (GuestX/Y, clamped to the screen as
+    GEM clamps it) to the host pointer, so lost or late packets cannot
+    leave the two apart, and pushing to a screen edge always re-aligns
+    them.  Motion is only sent once the previous report has gone (no
+    backlog, so no lag); a button change is never dropped. }
+  procedure FeedMouse;
+  var
+    Moved, BtnChanged: Boolean;
+  begin
+    if Mouse.Delivered <> LastDelivered then
+    begin
+      LastDelivered := Mouse.Delivered;
+      LastDeliverTick := GetTickCount64;
+      if Mouse.Delivered > 20 then
+        GuestMouse := True;   { a program (GEM) is reading the mouse }
+    end
+    else if (Mouse.Pending > 0) and
+            (GetTickCount64 > LastDeliverTick + 1000) then
+    begin
+      { nothing has read the port for a second: drop the backlog; after
+        five, nothing is using the mouse, so expect the next reader (GEM
+        starting) to put its pointer mid-screen }
+      Mouse.Clear;
+      if GetTickCount64 > LastDeliverTick + 5000 then
+      begin
+        GuestX := 512;
+        GuestY := 400;
+        GuestMouse := False;
+      end;
+    end;
+    SdlWin.ShowHostCursor(not GuestMouse);
+    if not SdlWin.MouseSeen then
+      Exit;
+    Mb := 0;
+    if (SdlWin.MouseButtons and 1) <> 0 then
+      Mb := Mb or MOUSE_BTN_LEFT;
+    if (SdlWin.MouseButtons and 2) <> 0 then
+      Mb := Mb or MOUSE_BTN_MIDDLE;
+    if (SdlWin.MouseButtons and 4) <> 0 then
+      Mb := Mb or MOUSE_BTN_RIGHT;
+    BtnChanged := SdlWin.MouseButtons <> LastMouseButtons;
+    Mdx := EnsureRange(SdlWin.MouseX - GuestX, -254, 254);
+    Mdy := EnsureRange(SdlWin.MouseY - GuestY, -254, 254);
+    Moved := (Mdx <> 0) or (Mdy <> 0);
+    if BtnChanged or (Moved and (Mouse.Pending = 0)) then
+    begin
+      if Mouse.Pending > 400 then
+        Exit;   { nobody reading and the clear is due: do not grow }
+      if Mouse.Pending = 0 then
+        LastDeliverTick := GetTickCount64;   { a fresh wait starts }
+      Mouse.Report(Mdx, Mdy, Mb);
+      GuestX := EnsureRange(GuestX + Mdx, 0, 1023);
+      GuestY := EnsureRange(GuestY + Mdy, 0, 799);
+      LastMouseButtons := SdlWin.MouseButtons;
+    end;
+  end;
+  {$ENDIF}
 
 begin
   { Input routing: on the server config there is no video console, so the
@@ -844,6 +938,14 @@ begin
     port), fed from the host mouse over the window }
   if (Mouse = nil) and (Config = 'hires') and (Length(B.AuxSccs) > 0) then
     Mouse := TSerialMouse.Create(TSccConsole(B.AuxSccs[0]));
+  { where the guest's pointer should be: GEM starts it mid-screen }
+  GuestX := 512;
+  GuestY := 400;
+  LastDelivered := 0;
+  LastDeliverTick := GetTickCount64;
+  GuestMouse := False;
+  if SdlWin <> nil then
+    SdlWin.ShowHostCursor(True);
   {$ENDIF}
   PrevT := '';
   NextFrame := 0;
@@ -877,6 +979,7 @@ begin
     if SdlWin <> nil then
     begin
       SdlWin.Poll(SdlKeys, SdlSwaps, SdlQuit);
+      SdlWin.Invert := InvertOn and (Vid is THiResConsole);
       if SdlQuit then
         Quit := True;
       if Odd(SdlWin.MenuPresses) then
@@ -898,22 +1001,8 @@ begin
           RestoreKey;
         for K := 1 to Length(SdlKeys) do
           InjectChar(SdlKeys[K]);
-        { host mouse -> serial mouse packets; while nothing reads the port
-          the queue is capped, not grown }
-        if (Mouse <> nil) and SdlWin.MouseSeen and (Mouse.Pending < 40) then
-          if (SdlWin.MouseDX <> 0) or (SdlWin.MouseDY <> 0) or
-             (SdlWin.MouseButtons <> LastMouseButtons) then
-          begin
-            Mb := 0;
-            if (SdlWin.MouseButtons and 1) <> 0 then
-              Mb := Mb or MOUSE_BTN_LEFT;
-            if (SdlWin.MouseButtons and 2) <> 0 then
-              Mb := Mb or MOUSE_BTN_MIDDLE;
-            if (SdlWin.MouseButtons and 4) <> 0 then
-              Mb := Mb or MOUSE_BTN_RIGHT;
-            Mouse.Report(SdlWin.MouseDX, SdlWin.MouseDY, Mb);
-            LastMouseButtons := SdlWin.MouseButtons;
-          end;
+        if Mouse <> nil then
+          FeedMouse;
       end;
     end;
     {$ENDIF}
@@ -1100,6 +1189,7 @@ begin
   RebootKeep := False;
   NewHd := '';
   DiagOn := False;
+  InvertOn := False;
   C := nil;
   B := nil;
   {$IFDEF HAS_SDL}
@@ -1152,6 +1242,7 @@ begin
     Persist := HasFlag('--persist');
     DoRestore := HasFlag('--restore');
     AppMode := HasFlag('--app');
+    InvertOn := HasFlag('--invert');
     AutoType := NextVal('--autotype');
     if AppMode then
       DoInteractive := True;

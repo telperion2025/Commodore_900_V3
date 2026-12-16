@@ -86,7 +86,7 @@ LAST="$HIRES"
 
 CHOICE="$(osascript \
   -e 'tell me to activate' \
-  -e "choose from list {$LIST} with title \"Commodore 900\" with prompt \"Start which machine?  (In the window: F1 changes floppy, F2 twice restores the hard disk, close the window to quit.)\" default items {$(asq "$LAST")} OK button name \"Start\"" \
+  -e "choose from list {$LIST} with title \"Commodore 900\" with prompt \"Start which machine?  (In the window: F10 or Cmd-E opens the emulator menu, F1 changes floppy, close the window to quit.)\" default items {$(asq "$LAST")} OK button name \"Start\"" \
   2>/dev/null)"
 [ -z "$CHOICE" ] || [ "$CHOICE" = "false" ] && exit 0
 
@@ -166,6 +166,19 @@ case "$TARGET" in
     ;;
 esac
 printf '%s' "$CHOICE" > "$SUP/last-choice"
+# text machines (a shell, text games) show white text on black, as a
+# terminal does; graphics games keep the screen as they draw it.  The
+# F10 menu's I key flips it either way.
+case "$TARGET" in
+  hires|user:*|add) ARGS+=(--invert) ;;
+  "bundled:games-hd.img.gz|-"|"bundled:zm-hd.img.gz|-"|\
+  "bundled:umoria-hd.img.gz|-"|"bundled:pf-hd.img.gz|-"|\
+  "bundled:bigdisk-80mb.img.gz|-")
+    ARGS+=(--invert) ;;
+esac
+# the memoised MMU translation: about a third faster, and safe for
+# Coherent 0.7.3 (which never reads the MMU's referenced/changed bits)
+export C900P_FAST_XLATE=1
 # a bundled game starts itself: c900p types its command at the prompt
 [ -n "$START" ] && ARGS+=(--autotype "$START")
 

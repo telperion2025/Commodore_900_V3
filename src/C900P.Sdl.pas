@@ -37,6 +37,9 @@ type
     FMenuText, FDiagText: string;
     FOverlayChanged: Boolean;
     FDropText: Boolean;     { a Cmd+key was seen: drop its TEXTINPUT }
+    FInvert: Boolean;
+    FCursorShown: Boolean;
+    procedure SetInvert(V: Boolean);
     procedure DrawBox(const Text: string; Center: Boolean);
   public
     { F2 presses seen by the last Poll (restore the hard disk, reboot) }
@@ -48,6 +51,13 @@ type
     MouseDX, MouseDY: Integer;
     MouseButtons: Integer;
     MouseSeen: Boolean;     { any mouse event since the window opened }
+    { the host pointer's position in framebuffer pixels (absolute) }
+    MouseX, MouseY: Integer;
+    { show the 1 bpp screen inverted (white text on black for a shell) }
+    property Invert: Boolean read FInvert write SetInvert;
+    { show or hide the host's own pointer over the window (hidden while
+      the guest draws its own, as GEM does) }
+    procedure ShowHostCursor(Show: Boolean);
     { Text boxes drawn over the screen (lines split by #10; '' = none):
       the menu in the middle, the diagnostics at the top right. }
     procedure SetOverlays(const MenuText, DiagText: string);
@@ -127,6 +137,9 @@ function SDL_PollEvent(Ev: Pointer): LongInt; cdecl; external 'SDL2';
 procedure SDL_StartTextInput; cdecl; external 'SDL2';
 procedure SDL_SetWindowTitle(W: Pointer; Title: PAnsiChar); cdecl;
   external 'SDL2';
+function SDL_ShowCursor(Toggle: LongInt): LongInt; cdecl; external 'SDL2';
+procedure SDL_GetWindowSize(W: Pointer; out AW, AH: LongInt); cdecl;
+  external 'SDL2';
 
 function U32(const B: TEvBuf; Off: Integer): LongWord;
 begin
@@ -171,6 +184,9 @@ begin
   if FTex = nil then
     SdlFail('SDL_CreateTexture');
   GetMem(FBuf, FW * FH * 3);
+  FCursorShown := True;
+  MouseX := FW div 2;
+  MouseY := FH div 2;
   SDL_StartTextInput;
 end;
 
@@ -192,7 +208,7 @@ end;
 
 var
   { one framebuffer byte -> its 8 pixels as RGB24 (white = set bit) }
-  Expand: array[Byte, 0..23] of Byte;
+  Expand, ExpandInv: array[Byte, 0..23] of Byte;
 
 procedure InitExpand;
 var
@@ -209,6 +225,9 @@ begin
       Expand[B, P * 3] := V;
       Expand[B, P * 3 + 1] := V;
       Expand[B, P * 3 + 2] := V;
+      ExpandInv[B, P * 3] := 255 - V;
+      ExpandInv[B, P * 3 + 1] := 255 - V;
+      ExpandInv[B, P * 3 + 2] := 255 - V;
     end;
 end;
 
@@ -239,11 +258,18 @@ begin
   for Y := 0 to FH - 1 do
   begin
     Row := Vram + Y * PitchBytes;
-    for X := 0 to RowBytes - 1 do
-    begin
-      Move(Expand[Row[X], 0], Dst^, 24);
-      Inc(Dst, 24);
-    end;
+    if FInvert then
+      for X := 0 to RowBytes - 1 do
+      begin
+        Move(ExpandInv[Row[X], 0], Dst^, 24);
+        Inc(Dst, 24);
+      end
+    else
+      for X := 0 to RowBytes - 1 do
+      begin
+        Move(Expand[Row[X], 0], Dst^, 24);
+        Inc(Dst, 24);
+      end;
   end;
   if FDiagText <> '' then
     DrawBox(FDiagText, False);
@@ -262,6 +288,7 @@ var
   Sym: LongInt;
   Md: Word;
   I: Integer;
+  Ww, Wh: LongInt;
 begin
   if (FNoteUntil <> 0) and (GetTickCount64 >= FNoteUntil) then
   begin
@@ -286,6 +313,14 @@ begin
         begin
           Inc(MouseDX, LongInt(U32(Ev, 28)));
           Inc(MouseDY, LongInt(U32(Ev, 32)));
+          { window points -> framebuffer pixels (the window may be
+            scaled, and a Retina screen reports points, not pixels) }
+          SDL_GetWindowSize(FWin, Ww, Wh);
+          if (Ww > 0) and (Wh > 0) then
+          begin
+            MouseX := EnsureRange(LongInt(U32(Ev, 20)) * FW div Ww, 0, FW - 1);
+            MouseY := EnsureRange(LongInt(U32(Ev, 24)) * FH div Wh, 0, FH - 1);
+          end;
           MouseSeen := True;
         end;
       SDL_MOUSEBUTTONDOWN, SDL_MOUSEBUTTONUP:
@@ -440,6 +475,27 @@ begin
             Px(X0 + 8 + (C - 1) * 8 + Gx, Y0 + 6 + L * LORES_FONT_H + Gy, 255);
       end;
     end;
+end;
+
+procedure TSdlWindow.SetInvert(V: Boolean);
+begin
+  if V <> FInvert then
+  begin
+    FInvert := V;
+    FOverlayChanged := True;   { forces the next Present to redraw }
+  end;
+end;
+
+procedure TSdlWindow.ShowHostCursor(Show: Boolean);
+begin
+  if Show <> FCursorShown then
+  begin
+    FCursorShown := Show;
+    if Show then
+      SDL_ShowCursor(1)
+    else
+      SDL_ShowCursor(0);
+  end;
 end;
 
 procedure TSdlWindow.ShowNote(const Msg: string);
