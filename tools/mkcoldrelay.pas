@@ -918,6 +918,10 @@ end;
 
 { run "coldrelay MODE N" and report steps per frame from the close
   marks; returns the average steps per frame }
+{ the binary the benchmarks run: coldrelay, then coldrelayhd }
+var
+  BenchBin: string = 'coldrelay';
+
 function Bench(S: TSession; const Mode, Label_: string; N: LongInt;
   Size: LongInt = -1): Int64;
 var
@@ -937,9 +941,9 @@ begin
     S.Profiling := True;
   end;
   if Size >= 0 then
-    S.TypeLine('coldrelay ' + Mode + ' ' + IntToStr(N) + ' ' + IntToStr(Size))
+    S.TypeLine(BenchBin + ' ' + Mode + ' ' + IntToStr(N) + ' ' + IntToStr(Size))
   else
-    S.TypeLine('coldrelay ' + Mode + ' ' + IntToStr(N));
+    S.TypeLine(BenchBin + ' ' + Mode + ' ' + IntToStr(N));
   S.WaitFor('# ', 'the ' + Label_ + ' benchmark', 3000000000);
   { marks: start, N frame ends, run end (and possibly closes from
     exit after that) }
@@ -1210,7 +1214,9 @@ begin
   S.WaitFor('# ', 'ls -l', 200000000);
   DumpScreen(S, 'C-ls');
   I := Length(S.Marks);
-  S.TypeLine('cc ' + Files);
+  { -i: separate code and data spaces; code, data and bss together
+    have outgrown the small model's one 64 KB segment }
+  S.TypeLine('cc -i ' + Files);
   S.WaitFor('# ', 'the Coherent cc compile of Cold Relay', CC_TIMEOUT);
   DumpScreen(S, 'C-cc');
   S.TypeLine('mv l.out /bin/coldrelay');
@@ -1345,5 +1351,64 @@ begin
   S.TypeLine('sync');
   S.WaitFor('# ', 'sync', 200000000);
   FlushFloppy(S, 'src-after.img');
+  WriteLn('[6] the HD build (crhdcfg.h as crcfg.h: 256x80, columns half as wide) as coldrelayhd');
+  S.TypeLine('cd /cr');
+  S.WaitFor('# ', 'cd /cr', 200000000);
+  S.TypeLine('mkdir /crhd');
+  S.WaitFor('# ', 'mkdir /crhd', 200000000);
+  TypeAny(S, 'cp *.c *.h *.s /crhd');
+  S.WaitFor('# ', 'copy to /crhd', 600000000);
+  S.TypeLine('cp crhdcfg.h /crhd/crcfg.h');
+  S.WaitFor('# ', 'crhdcfg.h', 200000000);
+  S.TypeLine('cd /crhd');
+  S.WaitFor('# ', 'cd /crhd', 200000000);
+  S.TypeLine('cc -i ' + Files);
+  S.WaitFor('# ', 'the Coherent cc compile of the HD build', CC_TIMEOUT);
+  DumpScreen(S, 'H-cc');
+  S.TypeLine('mv l.out /bin/coldrelayhd');
+  S.WaitFor('# ', 'mv l.out (HD)', 200000000);
+  if Pos('mv: l.out', THiResConsole(S.Board.Video).KernelText) > 0 then
+  begin
+    DumpScreen(S, 'FAIL-cc-hd');
+    Die('cc -DCRHD produced no l.out (see the cc output above)');
+  end;
+  S.TypeLine('ls -l /bin/coldrelay /bin/coldrelayhd');
+  S.WaitFor('# ', 'ls coldrelayhd', 200000000);
+  DumpScreen(S, 'H-size');
+  BenchBin := 'coldrelayhd';
+  StartProfile(S);
+  Bench(S, 'r', 'hd-render', Frames);
+  S.Profiling := False;
+  Bench(S, 'w', 'hd-blit', Frames);
+  StartCycles(S);
+  S.CycArm := Length(S.Marks) + 1;
+  Bench(S, 'b', 'hd-frame', Frames);
+  DumpCycles(S, 'hd-frame', Frames);
+  SetLength(S.CHist, 0);
+  S.CycArm := 0;
+  LogView(S, 'hd-bench');
+  S.TypeLine('coldrelayhd t');
+  S.Run(40000000);
+  LogView(S, 'hd-play-start');
+  Keys := 'aaaaaaaa';
+  for I := 1 to Length(Keys) do
+    PressKey(S, Keys[I], 6000000);
+  LogView(S, 'hd-play-window');
+  Keys := 'ddddddddwwwwddddddddwwwwwwwwwwww';
+  for I := 1 to Length(Keys) do
+    PressKey(S, Keys[I], 6000000);
+  LogView(S, 'hd-play-hall');
+  Keys := 'aaaaaaaaaaaaaaaawwwwwwwwwwwwddddddddwwwwwwwwwwwwwwwwww';
+  for I := 1 to Length(Keys) do
+    PressKey(S, Keys[I], 6000000);
+  LogView(S, 'hd-play-corridor');
+  PressKey(S, 'q', 2000000);
+  S.WaitFor('# ', 'the coldrelayhd exit', 200000000);
+  { coldrelay h hands over to /bin/coldrelayhd }
+  S.TypeLine('coldrelay h');
+  S.Run(60000000);
+  LogView(S, 'hd-handoff');
+  PressKey(S, 'q', 2000000);
+  S.WaitFor('# ', 'the coldrelay h exit', 200000000);
   WriteLn('PASS: Cold Relay built by Coherent cc, benchmarked and played');
 end.
