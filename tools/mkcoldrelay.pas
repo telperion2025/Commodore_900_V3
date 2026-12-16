@@ -1360,7 +1360,7 @@ begin
   S.WaitFor('# ', 'crhdcfg.h', 200000000);
   S.TypeLine('cd /crhd');
   S.WaitFor('# ', 'cd /crhd', 200000000);
-  S.TypeLine('cc ' + Files);
+  S.TypeLine('cc -i ' + Files);
   S.WaitFor('# ', 'the Coherent cc compile of the HD build', CC_TIMEOUT);
   DumpScreen(S, 'H-cc');
   S.TypeLine('mv l.out /bin/coldrelayhd');
