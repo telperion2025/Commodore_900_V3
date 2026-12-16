@@ -247,6 +247,7 @@ var
   X, Y, Len, RowBytes: Integer;
   Row: PByte;
   Dst: PByte;
+  Full: Boolean;
 begin
   Result := False;
   if Vram = nil then
@@ -256,6 +257,10 @@ begin
   if (FPrev <> nil) and (FPrevLen = Len) and not FOverlayChanged then
     if CompareMem(FPrev, Vram, Len) then   { nested: $B+ }
       Exit;
+  { a game usually changes a part of the screen: expand only the rows
+    that differ from the last frame shown (all of them after a size,
+    colour or overlay change) }
+  Full := FOverlayChanged or (FPrevLen <> Len) or (FPrev = nil);
   FOverlayChanged := False;
   Result := True;
   if FPrevLen <> Len then
@@ -265,12 +270,14 @@ begin
     GetMem(FPrev, Len);
     FPrevLen := Len;
   end;
-  Move(Vram^, FPrev^, Len);
   RowBytes := FW div 8;
-  Dst := FBuf;
   for Y := 0 to FH - 1 do
   begin
     Row := Vram + Y * PitchBytes;
+    if not Full then
+      if CompareMem(FPrev + Y * PitchBytes, Row, RowBytes) then
+        Continue;
+    Dst := FBuf + Y * FW * 3;
     if FInvert then
       for X := 0 to RowBytes - 1 do
       begin
@@ -284,6 +291,7 @@ begin
         Inc(Dst, 24);
       end;
   end;
+  Move(Vram^, FPrev^, Len);
   if FDiagText <> '' then
     DrawBox(FDiagText, False);
   if FMenuText <> '' then
