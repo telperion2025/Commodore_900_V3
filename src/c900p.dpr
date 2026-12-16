@@ -8,7 +8,7 @@ program c900p;
   Batch (Python cli.py parity):
     c900p [--config server|hires|lores] [--rom INTERLEAVED_32K]
           [--rom-lo PATH --rom-hi PATH] [--hd PATH] [--fd PATH]
-          [--ram-kb N] [--steps N] [--console] [--trace] [--cpu-clock MHZ]
+          [--ram-kb N] [--steps N] [--console] [--trace] [--cpu-clock MHZ] [--turbo N]
 
   Interactive (the fast local run): live keyboard -> C900 scan codes ->
   CIO1 (C900P.Keyboard: capitals and shifted symbols as Shift make/break,
@@ -16,7 +16,7 @@ program c900p;
   transcript streamed as it is produced.  Ctrl-] quits; Ctrl-D goes to
   the guest (it is how a Coherent 0.7.3 user logs out).
     c900p --interactive [--config ...] [--rom ...] [--hd ...] [--fd ...]
-          [--ram-kb N] [--chunk N] [--cpu-clock MHZ]
+          [--ram-kb N] [--chunk N] [--cpu-clock MHZ] [--turbo N]
 
   Hard disk persistence and restore (both modes):
     --persist   keep hard-disk writes between runs.  They go to a working
@@ -61,6 +61,7 @@ var
   RamKb: Integer;
   Steps, Chunk, Speed: LongWord;
   CpuClockMhz: Double;
+  Turbo: Integer;
   DoConsole, DoTrace, DoInteractive, DoScreen: Boolean;
   Persist, DoRestore, RestartReq: Boolean;
   InputMode: string;
@@ -97,6 +98,9 @@ begin
   WriteLn('  F2 twice       (interactive) restore the hard disk and reboot');
   WriteLn('  --speed N      hold the machine to N steps per wall-clock second');
   WriteLn('                 (about 1500000 is real time on hires); default flat out');
+  WriteLn('  --turbo N      give the CPU N times the instructions per clock tick');
+  WriteLn('                 (1-16, default 1 = a real C900); with --speed, use');
+  WriteLn('                 N x 1500000 to stay in real time');
   Halt(2);
 end;
 
@@ -788,6 +792,10 @@ begin
     Chunk := StrToIntDef(NextVal('--chunk'), 200000);
     CpuClockMhz := StrToFloatDef(NextVal('--cpu-clock'), 6.0);
     Speed := StrToIntDef(NextVal('--speed'), 0);
+    Turbo := StrToIntDef(NextVal('--turbo'), 1);
+    if (Turbo < 1) or (Turbo > 16) then
+      Usage;
+    CioTickScale := Turbo;
     if (Speed > 0) and (NextVal('--chunk') = '') then
       Chunk := Speed div 50;
     if Chunk = 0 then
