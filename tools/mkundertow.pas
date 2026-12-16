@@ -831,6 +831,8 @@ begin
   S.WaitFor('# ', 'cd /', 200000000);
   S.TypeLine('ls -l /bin/undertow /bin/undertowhd');
   S.WaitFor('# ', 'ls', 200000000);
+  S.TypeLine('size /bin/undertow /bin/undertowhd');
+  S.WaitFor('# ', 'size', 200000000);
   DumpScreen(S, 'C-installed');
   if Pos('undertowhd', THiResConsole(S.Board.Video).KernelText) = 0 then
   begin
@@ -850,6 +852,9 @@ begin
     S.TypeLine('undertow');
     S.Run(150000000);
     DumpPbm(S, 'undertow-t' + IntToStr(CioTickScale) + '-title.pbm');
+    GameKey(S, ' ', 1000000);
+    S.Run(60000000);
+    DumpPbm(S, 'undertow-t' + IntToStr(CioTickScale) + '-card.pbm');
     GameKey(S, ' ', 1000000);
     S.Run(60000000);
     for I := 1 to 12 do
