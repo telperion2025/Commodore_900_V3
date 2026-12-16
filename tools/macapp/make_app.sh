@@ -84,6 +84,11 @@ cp "$HERE/launcher.sh" "$C/MacOS/Commodore900"
 chmod 755 "$C/MacOS/c900p" "$C/MacOS/Commodore900"
 cp "$WORK/synth.img" "$C/Resources/rom/synth.img"
 cp "$ROOT"/assets/Coherent.0.7.3.*.bin "$C/Resources/coherent/"
+# the licence and the third-party notices (SDL2, FPC RTL, MAME Z8000,
+# Spleen, Coherent, the GPL programs on the game disks)
+for f in LICENSE THIRD_PARTY_NOTICES.md; do
+  [ -f "$ROOT/$f" ] && cp "$ROOT/$f" "$C/Resources/"
+done
 if [ -n "$DISKS" ] && [ -f "$DISKS/disks.txt" ]; then
   : > "$C/Resources/disks/disks.txt"
   while IFS='|' read -r hd fd label start; do
@@ -127,6 +132,7 @@ cat > "$C/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSHumanReadableCopyright</key><string>Copyright © 2026 Andrew Christison and Dead Silicon. MIT licence.</string>
 </dict>
 </plist>
 PLIST
