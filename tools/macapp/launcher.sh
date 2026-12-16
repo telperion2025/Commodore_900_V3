@@ -176,6 +176,12 @@ case "$TARGET" in
   "bundled:bigdisk-80mb.img.gz|-")
     ARGS+=(--invert) ;;
 esac
+# arrow keys: VT100 cursor sequences (the shell, Brick) unless the game
+# steps with W A S D
+case "$TARGET" in
+  bundled:lifts-hd*|bundled:firebreak-hd*|bundled:coldrelay-hd*)
+    ARGS+=(--arrows wsad) ;;
+esac
 # the memoised MMU translation: about a third faster, and safe for
 # Coherent 0.7.3 (which never reads the MMU's referenced/changed bits)
 export C900P_FAST_XLATE=1

@@ -77,6 +77,7 @@ var
   NewHd: string;
   DiagOn: Boolean;
   InvertOn: Boolean;   { --invert / menu I: hi-res window white on black }
+  Arrows: string;      { --arrows: 4 keys typed for up/down/left/right }
   Mouse: TSerialMouse;
   InputMode: string;
   Swaps: array of string;
@@ -115,6 +116,8 @@ begin
   WriteLn('  --app          window-only interactive run (no terminal; the macOS');
   WriteLn('                 app uses it); needs USE_SDL=1 and hires or lores');
   WriteLn('  --invert       (window) show the hi-res screen white on black');
+  WriteLn('  --arrows UDLR  (window) the 4 keys the arrow keys type, e.g. wsad');
+  WriteLn('                 (default: the VT100 sequences ESC [ A..D)');
   WriteLn('  --speed N      hold the machine to N steps per wall-clock second');
   WriteLn('                 (about 1500000 is real time on hires); default flat out');
   Halt(2);
@@ -575,7 +578,12 @@ end;
 
 procedure RunInteractive;
 const
-  FRAME_MS = 20;   { display refresh: 50 per second at most }
+  { display refresh: 60 per second, as a Mac screen refreshes (a 50 Hz
+    refresh on a 60 Hz screen repeats every fifth frame: visible judder);
+    the steps 16, 17, 17 ms make 60 a second from millisecond ticks }
+  FRAME_STEPS_MS: array[0..2] of Integer = (16, 17, 17);
+  POLL_MS = 4;     { window events (keys, mouse) at most this often }
+  APP_CHUNK = 50000;   { --app: steps between checks (~2 ms) }
 var
   SpeedT0, SpeedSteps, SpeedDue: QWord;
   Kbd: TZ8036CIO;
@@ -606,7 +614,10 @@ var
   LastDelivered, LastDeliverTick: QWord;
   GuestMouse: Boolean;
   {$ENDIF}
-  NextFrame: QWord;
+  NextFrame, NextPoll: QWord;
+  FrameIdx: Integer;
+  DiagDrawn: QWord;
+  DiagDrawnRate: Double;
   Prompt: string;
   PrevT: string;
   {$IFDEF HAS_SDL}
@@ -780,7 +791,8 @@ var
     Result := 'Diagnostics   (F10 or Cmd-E: menu)' + #10 +
       'Speed     ' + FmtRate(DiagRate) + ' steps/s, ' +
         FormatFloat('0.0', DiagRate / 1e6) + 'x a real C900' + #10 +
-      'Display   ' + FormatFloat('0', DiagFps) + ' frames/s' + #10 +
+      'Display   ' + FormatFloat('0', DiagFps) + ' refreshes/s, ' +
+        FormatFloat('0', DiagDrawnRate) + ' with a changed screen' + #10 +
       'CPU       PC $' + IntToHex(C.Pc, 6) + ', ' + St + #10 +
       'MMU       ' + XlateMode[C.MemoXlate] + #10 +
       'Run       ' + Config + ', ' + IntToStr(RamKb) + ' KB, up ' +
@@ -908,6 +920,9 @@ begin
   else if (Vid <> nil) and (Vid is TLoresConsole) then
     SdlWin := TSdlWindow.Create(LR_W, LR_H, 'Commodore 900 - lo-res monitor',
       2);
+  if (SdlWin <> nil) and (Length(Arrows) = 4) then
+    for K := 0 to 3 do
+      SdlWin.ArrowKeys[K] := Arrows[K + 1];
   {$ENDIF}
   if AppMode then
     { no terminal to paint }
@@ -949,6 +964,14 @@ begin
   {$ENDIF}
   PrevT := '';
   NextFrame := 0;
+  NextPoll := 0;
+  FrameIdx := 0;
+  DiagDrawn := 0;
+  DiagDrawnRate := 0;
+  { --app: short chunks, so the screen is sampled and input polled on
+    time; 200k-step chunks quantised the refresh to 7-20 ms steps }
+  if AppMode and (NextVal('--chunk') = '') and (Speed = 0) then
+    Chunk := APP_CHUNK;
   Quit := False;
   RestartReq := False;
   RestoreArmedUntil := 0;
@@ -976,8 +999,9 @@ begin
         InjectChar(Ch);
     end;
     {$IFDEF HAS_SDL}
-    if SdlWin <> nil then
+    if (SdlWin <> nil) and (GetTickCount64 >= NextPoll) then
     begin
+      NextPoll := GetTickCount64 + POLL_MS;
       SdlWin.Poll(SdlKeys, SdlSwaps, SdlQuit);
       SdlWin.Invert := InvertOn and (Vid is THiResConsole);
       if SdlQuit then
@@ -1020,6 +1044,8 @@ begin
     begin
       DiagRate := DiagSteps * 1000.0 / (GetTickCount64 - DiagT0);
       DiagFps := DiagFrames * 1000.0 / (GetTickCount64 - DiagT0);
+      DiagDrawnRate := DiagDrawn * 1000.0 / (GetTickCount64 - DiagT0);
+      DiagDrawn := 0;
       DiagT0 := GetTickCount64;
       DiagSteps := 0;
       DiagFrames := 0;
@@ -1046,7 +1072,10 @@ begin
       text decode once there is nothing left to --autotype. }
     if (Vid <> nil) and (GetTickCount64 >= NextFrame) then
     begin
-      NextFrame := GetTickCount64 + FRAME_MS;
+      if GetTickCount64 > NextFrame + 100 then
+        NextFrame := GetTickCount64;   { far behind: do not burst }
+      NextFrame := NextFrame + FRAME_STEPS_MS[FrameIdx];
+      FrameIdx := (FrameIdx + 1) mod 3;
       { monitor display: full-screen repaint of the video console }
       T := '';
       CurRow := -1;
@@ -1144,11 +1173,15 @@ begin
           DiagText := DiagLines;
         SdlWin.SetOverlays(MenuText, DiagText);
         if Vid is THiResConsole then
-          SdlWin.Present1bpp(PByte(THiResConsole(Vid).Vram), SCANLINE)
+        begin
+          if SdlWin.Present1bpp(PByte(THiResConsole(Vid).Vram), SCANLINE) then
+            Inc(DiagDrawn);
+        end
         else
         begin
           RasteriseLores(TLoresConsole(Vid));
-          SdlWin.Present1bpp(@LoresFb[0], LR_PITCH);
+          if SdlWin.Present1bpp(@LoresFb[0], LR_PITCH) then
+            Inc(DiagDrawn);
         end;
       end;
       {$ENDIF}
@@ -1243,6 +1276,7 @@ begin
     DoRestore := HasFlag('--restore');
     AppMode := HasFlag('--app');
     InvertOn := HasFlag('--invert');
+    Arrows := NextVal('--arrows');
     AutoType := NextVal('--autotype');
     if AppMode then
       DoInteractive := True;

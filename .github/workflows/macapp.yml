@@ -75,10 +75,12 @@ jobs:
             args=()
             if [ "$hd" != "-" ]; then gunzip -c "$APP/Resources/disks/$hd" > /tmp/hd.img; args+=(--hd /tmp/hd.img); fi
             if [ "$fd" != "-" ]; then gunzip -c "$APP/Resources/disks/$fd" > /tmp/fd.img; args+=(--fd /tmp/fd.img); fi
-            out="$(cd /tmp && "$APP/MacOS/c900p" --config hires \
+            t0=$(python3 -c 'import time; print(time.time())')
+            out="$(cd /tmp && C900P_FAST_XLATE=1 "$APP/MacOS/c900p" --config hires \
               --rom "$APP/Resources/rom/synth.img" "${args[@]}" \
               --steps 80000000 | tail -n 1)"
-            echo "$label -> $out"
+            rate=$(python3 -c "import time; print('%.1fM steps/s' % (80 / (time.time() - $t0)))")
+            echo "$label -> $out ($rate on this $(uname -m) runner)"
             case "$out" in
               *'$300FC2'*) ;;
               *'final PC'*) [ "$fd" != "-" ] || fail=1 ;;

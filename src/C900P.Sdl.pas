@@ -51,6 +51,9 @@ type
     MouseDX, MouseDY: Integer;
     MouseButtons: Integer;
     MouseSeen: Boolean;     { any mouse event since the window opened }
+    { what the arrow keys type: up, down, left, right (default the
+      VT100 cursor-key sequences ESC [ A..D) }
+    ArrowKeys: array[0..3] of string;
     { the host pointer's position in framebuffer pixels (absolute) }
     MouseX, MouseY: Integer;
     { show the 1 bpp screen inverted (white text on black for a shell) }
@@ -68,7 +71,7 @@ type
     destructor Destroy; override;
     { Blit a 1 bpp framebuffer (MSB = leftmost pixel, PitchBytes per
       row) into the window. }
-    procedure Present1bpp(Vram: PByte; PitchBytes: Integer);
+    function Present1bpp(Vram: PByte; PitchBytes: Integer): Boolean;
     { Drain all pending events.  Keys typed since the last call are
       returned in Keys, in order; DoSwap counts F1 presses; DoQuit is set
       when the window was closed. }
@@ -108,6 +111,10 @@ const
   SDLK_KP_ENTER = $40000058;
   SDLK_F1 = $4000003A;
   SDLK_F2 = $4000003B;
+  SDLK_RIGHT = $4000004F;
+  SDLK_LEFT = $40000050;
+  SDLK_DOWN = $40000051;
+  SDLK_UP = $40000052;
   KMOD_CTRL = $00C0;
 
   EV_SIZE = 64;   { >= sizeof(SDL_Event) = 56 }
@@ -185,6 +192,10 @@ begin
     SdlFail('SDL_CreateTexture');
   GetMem(FBuf, FW * FH * 3);
   FCursorShown := True;
+  ArrowKeys[0] := #27'[A';
+  ArrowKeys[1] := #27'[B';
+  ArrowKeys[2] := #27'[D';
+  ArrowKeys[3] := #27'[C';
   MouseX := FW div 2;
   MouseY := FH div 2;
   SDL_StartTextInput;
@@ -231,12 +242,13 @@ begin
     end;
 end;
 
-procedure TSdlWindow.Present1bpp(Vram: PByte; PitchBytes: Integer);
+function TSdlWindow.Present1bpp(Vram: PByte; PitchBytes: Integer): Boolean;
 var
   X, Y, Len, RowBytes: Integer;
   Row: PByte;
   Dst: PByte;
 begin
+  Result := False;
   if Vram = nil then
     Exit;
   { an unchanged screen (most frames of a text game) costs one compare }
@@ -245,6 +257,7 @@ begin
     if CompareMem(FPrev, Vram, Len) then   { nested: $B+ }
       Exit;
   FOverlayChanged := False;
+  Result := True;
   if FPrevLen <> Len then
   begin
     if FPrev <> nil then
@@ -376,6 +389,14 @@ begin
             FKeys := FKeys + #9
           else if Sym = SDLK_ESCAPE then
             FKeys := FKeys + #27
+          else if Sym = SDLK_UP then
+            FKeys := FKeys + ArrowKeys[0]
+          else if Sym = SDLK_DOWN then
+            FKeys := FKeys + ArrowKeys[1]
+          else if Sym = SDLK_LEFT then
+            FKeys := FKeys + ArrowKeys[2]
+          else if Sym = SDLK_RIGHT then
+            FKeys := FKeys + ArrowKeys[3]
           else if ((Md and KMOD_CTRL) <> 0) and (Sym = Ord(']')) then
             DoQuit := True   { Ctrl-], the terminal's quit key, here too }
           else if (Md and KMOD_CTRL) <> 0 then
