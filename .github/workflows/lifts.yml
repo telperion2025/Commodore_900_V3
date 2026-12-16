@@ -34,7 +34,7 @@ env:
   VOL3: assets/Coherent.0.7.3.Vol3.bin
   VOL3_MD5: 27f66963b11a255d6e75d8947a71fc10
   LIFTS_REPO: https://github.com/telperion2025/commodore_900_software
-  LIFTS_REF: own/lifts-and-robots
+  LIFTS_REF: gfx/lifts-art
   LIFTS_SRC: lifts-src/own/lifts_and_robots
 
 jobs:
