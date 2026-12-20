@@ -81,6 +81,7 @@ var
   RebootKeep: Boolean;
   NewHd: string;
   DiagOn: Boolean;
+  ShownWelcome: Boolean;   { --app: the start-up hint has been shown }
   InvertOn: Boolean;   { --invert / menu I: hi-res window white on black }
   Arrows: string;      { --arrows: 4 keys typed for up/down/left/right }
   Mouse: TSerialMouse;
@@ -116,6 +117,7 @@ begin
   WriteLn('                 runs; the --hd image is never written');
   WriteLn('  --restore      delete HD.work first: start from the clean --hd image');
   WriteLn('  F2 twice       (interactive) restore the hard disk and reboot');
+  WriteLn('  F10 / Cmd-E    (window) the emulator menu; Cmd-F or F11 full screen');
   WriteLn('  --autotype CMD (interactive) type CMD and Return once the booted');
   WriteLn('                 system shows its shell prompt');
   WriteLn('  --app          window-only interactive run (no terminal; the macOS');
@@ -594,6 +596,9 @@ const
     the steps 16, 17, 17 ms make 60 a second from millisecond ticks }
   FRAME_STEPS_MS: array[0..2] of Integer = (16, 17, 17);
   POLL_MS = 4;     { window events (keys, mouse) at most this often }
+  MENU_MAIN = 0;              { the in-window menu's pages }
+  MENU_HELP = 1;
+  MENU_CONFIRM_RESTORE = 2;
   APP_CHUNK = 50000;   { --app: steps between checks (~2 ms) }
   { A real C900 runs Coherent's 100 Hz clock tick every 15,000 steps
     (CT3 time constant 30000), so 1.5M steps are one second of its
@@ -624,6 +629,7 @@ var
   BootUntil: QWord;
   AutoIdle: Integer;
   MenuOpen: Boolean;
+  MenuPage: Integer;   { MENU_MAIN, MENU_HELP, MENU_CONFIRM_RESTORE }
   DiagT0, DiagSteps, DiagFrames, BootTick, TotalSteps: QWord;
   DiagRate, DiagFps: Double;
   DiagText, MenuText, Pick: string;
@@ -742,36 +748,139 @@ var
       Result := IntToStr(N) + 'x a real C900 (turbo)';
   end;
 
-  { The in-window menu (F10 or Cmd-E): one key per entry.  The machine
-    is paused while it is open. }
+  { a file name cut to fit the menu }
+  function Short(const S: string): string;
+  begin
+    if Length(S) > 26 then
+      Result := Copy(S, 1, 23) + '...'
+    else
+      Result := S;
+  end;
+
+  { The in-window menu (F10 or Cmd-E): one key, or a click, per entry.
+    The machine is paused while it is open.  Settings (D, I, T, W) keep
+    it open so their new value shows; the rest act and close it. }
   function MenuLines: string;
   const
     OnOff: array[Boolean] of string = ('off', 'on');
+  var
+    FdName, HdName: string;
   begin
-    Result := 'Commodore 900 emulator menu' + #10 +
+    if MenuPage = MENU_HELP then
+    begin
+      Result := 'Keys in the Commodore 900 window' + #10 +
+        '' + #10 +
+        '  F10 or Cmd-E      this menu (the machine pauses)' + #10 +
+        '  Cmd-F or F11      full screen on/off' + #10 +
+        '                    (Alt-Return or Cmd-Return too)' + #10 +
+        '  F1                next floppy of the set' + #10 +
+        '  F2, F2            restore the hard disk, reboot' + #10 +
+        '  Arrow keys        cursor keys (W A S D in some games)' + #10 +
+        '  Ctrl-]            quit (closing the window does too)' + #10 +
+        '' + #10 +
+        'The window can be resized; the screen keeps its shape.' + #10 +
+        'Your hard-disk changes are kept when you quit.' + #10 +
+        '' + #10 +
+        'At the Coherent prompt' + #10 +
+        '  login: root       log in (lo-res machines)' + #10 +
+        '  ls /usr/games     list the games on a games disk' + #10 +
+        '  Ctrl-C            stop a running program' + #10 +
+        '' + #10 +
+        ' Esc Back to the menu';
+      Exit;
+    end;
+    if MenuPage = MENU_CONFIRM_RESTORE then
+    begin
+      Result := 'Restore the hard disk?' + #10 +
+        '' + #10 +
+        'This puts back the clean copy of ' + ExtractFileName(Hd) + #10 +
+        'and reboots.  Everything saved on the hard disk since' + #10 +
+        'it was first started is lost.' + #10 +
+        '' + #10 +
+        ' Y   Yes, restore it and reboot' + #10 +
+        ' N   No, keep my changes' + #10 +
+        '' + #10 +
+        ' Esc Back to the menu';
+      Exit;
+    end;
+    if Hdc.Floppy.Present then
+      FdName := ExtractFileName(Hdc.Floppy.ImagePath)
+    else
+      FdName := 'empty';
+    if Hd = '' then
+      HdName := 'none'
+    else
+      HdName := ExtractFileName(Hd);
+    Result := 'Commodore 900  -  paused' + #10 +
       '' + #10 +
-      ' D   Diagnostics (now ' + OnOff[DiagOn] + ')' + #10 +
-      ' I   White text on black (now ' + OnOff[InvertOn] + ')' + #10 +
+      'Settings' + #10 +
       ' T   Speed: ' + SpeedName(AppTurbo) + #10 +
-      ' F   Change floppy...' + #10 +
-      ' E   Eject floppy' + #10 +
-      ' H   Change hard disk... (reboots)' + #10 +
-      ' B   Reboot (keeps hard-disk changes)' + #10 +
-      ' R   Restore hard disk to its clean copy and reboot' + #10 +
-      ' Q   Quit' + #10 +
+      {$IFDEF HAS_SDL}
+      ' W   Full screen (now ' + OnOff[SdlWin.FullScreen] + ')' + #10 +
+      {$ENDIF}
+      ' I   White text on black (now ' + OnOff[InvertOn] + ')' + #10 +
+      ' D   Diagnostics (now ' + OnOff[DiagOn] + ')' + #10 +
       '' + #10 +
-      ' Esc Back to the machine';
+      'Disks' + #10 +
+      ' F   Change floppy...      (now: ' + Short(FdName) + ')' + #10 +
+      ' E   Eject floppy' + #10 +
+      ' H   Change hard disk...   (now: ' + Short(HdName) + '; reboots)' + #10 +
+      '' + #10 +
+      'Machine' + #10 +
+      ' B   Reboot (keeps hard-disk changes)' + #10 +
+      ' R   Restore hard disk to its clean copy...' + #10 +
+      ' K   Keys and help' + #10 +
+      ' Q   Quit (hard-disk changes are kept)' + #10 +
+      '' + #10 +
+      ' Esc Back to the machine      (click an entry, or press its key)';
   end;
 
-  procedure MenuKey(KCh: Char);
+  { one menu key; True keeps the menu open }
+  function MenuKey(KCh: Char): Boolean;
   var
     P: string;
   begin
+    Result := False;
+    if MenuPage <> MENU_MAIN then
+    begin
+      if (MenuPage = MENU_CONFIRM_RESTORE) and (UpCase(KCh) = 'Y') then
+      begin
+        RebootKeep := False;
+        RestartReq := True;
+        Quit := True;
+        Note('restoring ' + ExtractFileName(Hd) + ' and rebooting');
+      end
+      else
+        Result := True;   { No / Esc / anything else: back to the menu }
+      MenuPage := MENU_MAIN;
+      Exit;
+    end;
     case UpCase(KCh) of
       'D':
-        DiagOn := not DiagOn;
+        begin
+          DiagOn := not DiagOn;
+          Result := True;
+        end;
       'I':
-        InvertOn := not InvertOn;
+        begin
+          InvertOn := not InvertOn;
+          {$IFDEF HAS_SDL}
+          SdlWin.Invert := InvertOn and (Vid is THiResConsole);
+          {$ENDIF}
+          Result := True;
+        end;
+      {$IFDEF HAS_SDL}
+      'W':
+        begin
+          SdlWin.FullScreen := not SdlWin.FullScreen;
+          Result := True;
+        end;
+      {$ENDIF}
+      'K', '?':
+        begin
+          MenuPage := MENU_HELP;
+          Result := True;
+        end;
       'T':
         if not AppMode then
           Note('the speed setting is for the app window')
@@ -787,6 +896,7 @@ var
             ApplyAppSpeed(0);
           end;
           Note('speed: ' + SpeedName(AppTurbo));
+          Result := True;
         end;
       'F':
         begin
@@ -826,11 +936,12 @@ var
           Quit := True;
         end;
       'R':
-        if Hd <> '' then
+        if Hd = '' then
+          Note('there is no hard disk to restore')
+        else
         begin
-          RebootKeep := False;
-          RestartReq := True;
-          Quit := True;
+          MenuPage := MENU_CONFIRM_RESTORE;
+          Result := True;
         end;
       'Q':
         Quit := True;
@@ -1023,6 +1134,13 @@ begin
       2);
   if SdlWin <> nil then
     SdlWin.GameKeys := GameKeys;
+  { the first start (not a reboot): say where the menu and help are }
+  if (SdlWin <> nil) and AppMode and not ShownWelcome then
+  begin
+    ShownWelcome := True;
+    SdlWin.ShowNote('F10 or Cmd-E: menu, speed, disks and help' + #10 +
+      'Cmd-F: full screen      close the window to quit', 9000);
+  end;
   if (SdlWin <> nil) and (Length(Arrows) = 4) then
     for K := 0 to 3 do
       SdlWin.ArrowKeys[K] := Arrows[K + 1];
@@ -1043,6 +1161,7 @@ begin
   AutoTyped := (AutoType = '') and not AppMode;
   AutoIdle := 0;
   MenuOpen := False;
+  MenuPage := MENU_MAIN;
   BootTick := GetTickCount64;
   DiagT0 := BootTick;
   DiagSteps := 0;
@@ -1117,15 +1236,17 @@ begin
       if SdlQuit then
         Quit := True;
       if Odd(SdlWin.MenuPresses) then
+      begin
         MenuOpen := not MenuOpen;
+        MenuPage := MENU_MAIN;
+      end;
       if MenuOpen then
       begin
+        if SdlWin.MenuClick <> #0 then
+          SdlKeys := SdlKeys + SdlWin.MenuClick;
         for K := 1 to Length(SdlKeys) do
           if MenuOpen and not Quit then
-          begin
-            MenuKey(SdlKeys[K]);
-            MenuOpen := False;
-          end;
+            MenuOpen := MenuKey(SdlKeys[K]);
       end
       else
       begin
@@ -1352,6 +1473,7 @@ begin
   RebootKeep := False;
   NewHd := '';
   DiagOn := False;
+  ShownWelcome := False;
   InvertOn := False;
   C := nil;
   B := nil;
