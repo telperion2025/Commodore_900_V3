@@ -79,8 +79,9 @@ boot EPROMs once (`bash tools/fetch_roms.sh`, untracked, MD5-pinned), then:
 needs nothing installed: SDL is inside the bundle, it boots the
 clean-room synthetic ROM (the EPROM dumps are never bundled), and it
 carries the Coherent floppies plus the playable hard disks from the game
-workflows.  Opening it shows a menu of machines (hi-res or lo-res
-Coherent, each bundled game disk, "Add a hard-disk image...").  A game
+workflows.  Opening it shows a list of machines, grouped by their
+labels (System:, Programming:, Game:, Your disk:), with "Add a
+hard-disk image..." and "Help: keys and tips" at the end.  A game
 disk starts its game by itself once Coherent has booted (`c900p
 --autotype`, commands in `tools/macapp/disks.catalog`).  The
 window is the whole interface: F1 changes floppy, F2 twice restores the
@@ -88,9 +89,15 @@ hard disk, closing the window quits.  Hard disks are kept, with their
 changes, in `~/Library/Application Support/Commodore 900/Disks`; the run
 log is in `~/Library/Logs/Commodore 900/`.
 
-F10 (or Cmd-E) opens the emulator menu: diagnostics, white-on-black
-text, speed, change or eject the floppy, change the hard disk, reboot,
-restore, quit.  The machine boots flat out, then runs at a real C900's
+A note at the bottom of the screen says where the menu is when the
+window opens.  F10 (or Cmd-E) opens the emulator menu, which pauses the
+machine: speed, full screen, white-on-black text and diagnostics
+(these keep the menu open so the new setting shows), change or eject
+the floppy, change the hard disk, reboot, restore (asks first), a
+keys-and-help page, quit.  Click an entry or press its key; Esc or a
+click outside closes it.  The window can be resized (the screen keeps
+its shape, letterboxed, and starts shrunk to fit a small desktop), and
+Cmd-F, Cmd-Return, Alt-Return or F11 toggle full screen.  The machine boots flat out, then runs at a real C900's
 speed (1.5M steps a second, Coherent's 100 Hz tick every 15,000 steps),
 so games keep their designed pace; menu T steps through turbo 2x, 4x,
 8x, 16x (the clock tick scaled with it, `--turbo`) and no limit.  Game
@@ -107,7 +114,7 @@ and `THIRD_PARTY_NOTICES.md` in `Contents/Resources`.
   `dist/Commodore 900.app` and `dist/Commodore-900-<date>-<arch>.dmg`.
 - Under the hood the app runs `c900p --app --persist`: `--app` is the
   window-only interactive mode (no terminal; notes such as the F2 prompt
-  appear in the window title).  See `tools/macapp/`.
+  appear at the bottom of the screen and in the window title).  See `tools/macapp/`.
 
 `--hd`/`--fd`/`--rom-lo`/`--rom-hi` default to the committed assets when
 present; `--rom` takes the interleaved 32 KB boot image directly.

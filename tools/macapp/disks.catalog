@@ -9,20 +9,22 @@
 #   FD      floppy image, "-" for none (with no HD the machine boots it)
 #   START   typed at the shell prompt once the system has booted
 #           (c900p --autotype); empty = just the prompt
+# Labels start with what the entry is (System:, Game:, ...) so the
+# launcher's list reads in groups; keep that when adding one.
 # Machines are hi-res (--config hires); HD systems were built onto the
 # hard disk by the real Coherent `build`.
-bsdgames-games|games-hd.img.gz|-|BSD games (lists them; run one as /usr/games/NAME)|ls /usr/games
-zmach|zm-hd.img.gz|-|Z-machine text adventures (starts Adventure)|zplay advent.z5
-farhaul-synthetic,farhaul-real|farhaul-hd.img.gz|-|Farhaul: space trading and combat|cd /work/farhaul; farhaul
-brick,brick-synthetic|brick-hd.img.gz|-|Brick Hammerstrom and the Velvet Nebula|brick
-firebreak,firebreak-synthetic|firebreak-hd.img.gz|-|Firebreak|firebreak
-tidewatch|tidewatch-sysdisk.img.gz|-|Tidewatch|tidewatch
-umoria-probe|umoria-hd.img.gz|-|Umoria|/usr/games/moria -w
-lifts-synthetic,lifts,lifts-real|lifts-hd.img.gz|-|Lifts and Robots|/work/lifts/lifts
-repo|zm-hd.img.gz|lantern-disk.img.gz|Lantern Line (game on floppy)|/etc/mount /dev/fd1 /f0; cd /f0/lantern; ./lantern
-repo|-|undertow-boot.img.gz|Undertow (boot floppy)|
-coldrelay-synthetic,coldrelay-real|coldrelay-hd.img.gz|-|Cold Relay|coldrelay
-chess,chess-synthetic|chess-hd.img.gz|-|C900 Chess|chess
-gemaes|gemaes-hd.img.gz|-|GEM desktop (use the mouse)|SEGLD=/gem/segld; export SEGLD; /gem/segld /gem/aes.lst
-pasforth|pf-hd.img.gz|-|Forth and Pascal (starts forth; pc is the Pascal compiler)|forth
-bigdisk-synthetic|bigdisk-80mb.img.gz|-|Coherent 0.7.3 on an 80 MB hard disk|
+bigdisk-synthetic|bigdisk-80mb.img.gz|-|System: Coherent 0.7.3 on an 80 MB hard disk|
+gemaes|gemaes-hd.img.gz|-|System: GEM desktop (use the mouse)|SEGLD=/gem/segld; export SEGLD; /gem/segld /gem/aes.lst
+pasforth|pf-hd.img.gz|-|Programming: Forth and Pascal (starts forth; pc is the Pascal compiler)|forth
+bsdgames-games|games-hd.img.gz|-|Game: BSD games collection (lists them; run one as /usr/games/NAME)|ls /usr/games
+brick,brick-synthetic|brick-hd.img.gz|-|Game: Brick Hammerstrom and the Velvet Nebula|brick
+chess,chess-synthetic|chess-hd.img.gz|-|Game: C900 Chess|chess
+coldrelay-synthetic,coldrelay-real|coldrelay-hd.img.gz|-|Game: Cold Relay|coldrelay
+farhaul-synthetic,farhaul-real|farhaul-hd.img.gz|-|Game: Farhaul (space trading and combat)|cd /work/farhaul; farhaul
+firebreak,firebreak-synthetic|firebreak-hd.img.gz|-|Game: Firebreak|firebreak
+repo|zm-hd.img.gz|lantern-disk.img.gz|Game: Lantern Line|/etc/mount /dev/fd1 /f0; cd /f0/lantern; ./lantern
+lifts-synthetic,lifts,lifts-real|lifts-hd.img.gz|-|Game: Lifts and Robots|/work/lifts/lifts
+tidewatch|tidewatch-sysdisk.img.gz|-|Game: Tidewatch|tidewatch
+umoria-probe|umoria-hd.img.gz|-|Game: Umoria (dungeon adventure)|/usr/games/moria -w
+repo|-|undertow-boot.img.gz|Game: Undertow (boots from its floppy)|
+zmach|zm-hd.img.gz|-|Game: Z-machine text adventures (starts Adventure)|zplay advent.z5
