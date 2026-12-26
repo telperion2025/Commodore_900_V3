@@ -14,6 +14,7 @@
 bsdgames-games|games-hd.img.gz|-|BSD games (lists them; run one as /usr/games/NAME)|ls /usr/games
 zmach|zm-hd.img.gz|-|Z-machine text adventures (starts Adventure)|zplay advent.z5
 farhaul-synthetic,farhaul-real|farhaul-hd.img.gz|-|Farhaul: space trading and combat|cd /work/farhaul; farhaul
+farhaul-synthetic,farhaul-real|farhauls-hd.img.gz|-|Farhaul, small window (faster)|cd /work/farhaul; farhauls
 brick,brick-synthetic|brick-hd.img.gz|-|Brick Hammerstrom and the Velvet Nebula|brick
 firebreak,firebreak-synthetic|firebreak-hd.img.gz|-|Firebreak|firebreak
 tidewatch|tidewatch-sysdisk.img.gz|-|Tidewatch|tidewatch
