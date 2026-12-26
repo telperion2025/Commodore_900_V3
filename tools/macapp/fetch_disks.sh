@@ -77,8 +77,11 @@ fetch_file() {   # fetch_file SOURCES FILE
    done
   done
   # the permanent copy
-  if gh release download "$RELEASE" --repo "$REPO" --pattern "${file%.gz}.gz" \
-       --output "$OUT/${file%.gz}.gz" --clobber 2>/dev/null &&
+  id="$(gh api "repos/$REPO/releases/tags/$RELEASE" \
+    --jq ".assets[] | select(.name == \"${file%.gz}.gz\") | .id" 2>/dev/null)" || id=""
+  if [ -n "$id" ] &&
+     gh api -H "Accept: application/octet-stream" \
+       "repos/$REPO/releases/assets/$id" > "$OUT/${file%.gz}.gz" &&
      gzip -t "$OUT/${file%.gz}.gz"; then
     echo "fetch_disks: $file <- release $RELEASE"
     return 0
