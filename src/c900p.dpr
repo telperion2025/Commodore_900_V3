@@ -105,6 +105,8 @@ begin
   WriteLn('           [--rom-lo PATH --rom-hi PATH] [--hd PATH] [--fd PATH]');
   WriteLn('           [--ram-kb N] [--steps N] [--console] [--trace]');
   WriteLn('           [--cpu-clock MHZ] [--screen]');
+  WriteLn('  --cpu-clock MHZ  the Z8001 clock (default 10; 6 = the shipped C900):');
+  WriteLn('                 MHZ/6 the instructions per Coherent clock tick');
   WriteLn('  --screen     batch mode: print the decoded video screen at the end');
   WriteLn('       c900p --interactive [same machine opts] [--chunk N]');
   WriteLn('           [--input auto|scc|kbd] [--swap PATH]...');
@@ -708,7 +710,10 @@ var
     if N > 0 then
     begin
       CioTickScale := N;
-      Speed := REAL_STEPS_PER_SEC * LongWord(N);
+      { the clock (10 MHz by default, 6 MHz for the shipped machine)
+        times the turbo factor }
+      Speed := QWord(REAL_STEPS_PER_SEC) * LongWord(N) * CioClockPermille
+        div 1000;
       Chunk := Speed div 200;   { 5 ms of machine time between checks }
     end
     else
@@ -732,14 +737,33 @@ var
     Chunk := APP_CHUNK;
   end;
 
+  function ClockName: string;
+  begin
+    if CioClockPermille = 1000 then
+      Result := '6 MHz (the shipped C900)'
+    else
+      Result := FormatFloat('0.#', CpuClockMhz) + ' MHz';
+  end;
+
   function SpeedName(N: Integer): string;
   begin
     if N = 0 then
       Result := 'no limit (game clocks run fast)'
     else if N = 1 then
-      Result := 'a real C900'
+      Result := 'normal (no turbo)'
     else
-      Result := IntToStr(N) + 'x a real C900 (turbo)';
+      Result := IntToStr(N) + 'x turbo';
+  end;
+
+  { menu C: the Z8001's clock, 10 MHz (the default: the announced
+    machine's rate) or the shipped C900's 6 MHz }
+  procedure SetClock(Mhz: Double);
+  begin
+    CpuClockMhz := Mhz;
+    CioClockPermille := Round(Mhz * 1000 / 6);
+    B.CpuClockHz := Round(Mhz * 1000000);
+    if not Booting then
+      ApplyAppSpeed(AppTurbo);
   end;
 
   { The in-window menu (F10 or Cmd-E): one key per entry.  The machine
@@ -752,6 +776,7 @@ var
       '' + #10 +
       ' D   Diagnostics (now ' + OnOff[DiagOn] + ')' + #10 +
       ' I   White text on black (now ' + OnOff[InvertOn] + ')' + #10 +
+      ' C   CPU clock: ' + ClockName + #10 +
       ' T   Speed: ' + SpeedName(AppTurbo) + #10 +
       ' F   Change floppy...' + #10 +
       ' E   Eject floppy' + #10 +
@@ -772,6 +797,14 @@ var
         DiagOn := not DiagOn;
       'I':
         InvertOn := not InvertOn;
+      'C':
+        begin
+          if CioClockPermille = 1000 then
+            SetClock(10.0)
+          else
+            SetClock(6.0);
+          Note('CPU clock: ' + ClockName);
+        end;
       'T':
         if not AppMode then
           Note('the speed setting is for the app window')
@@ -882,7 +915,8 @@ var
       FdName := 'none';
     Result := 'Diagnostics   (F10 or Cmd-E: menu)' + #10 +
       'Speed     ' + FmtRate(DiagRate) + ' steps/s, ' +
-        FormatFloat('0.0', DiagRate / REAL_STEPS_PER_SEC) + 'x a real C900' + #10 +
+        FormatFloat('0.0', DiagRate / REAL_STEPS_PER_SEC) + 'x a 6 MHz C900' + #10 +
+      'Clock     Z8001 at ' + ClockName + #10 +
       'Limit     ' + LimitText + #10 +
       'Display   ' + FormatFloat('0', DiagFps) + ' refreshes/s, ' +
         FormatFloat('0', DiagDrawnRate) + ' with a changed screen' + #10 +
@@ -1368,7 +1402,7 @@ begin
   Steps := 100000;
   Chunk := 200000;
   Speed := 0;
-  CpuClockMhz := 6.0;
+  CpuClockMhz := 10.0;
   DoConsole := False;
   DoTrace := False;
   DoInteractive := False;
@@ -1392,7 +1426,13 @@ begin
     RamKb := StrToIntDef(NextVal('--ram-kb'), 1024);
     Steps := StrToIntDef(NextVal('--steps'), 100000);
     Chunk := StrToIntDef(NextVal('--chunk'), 200000);
-    CpuClockMhz := StrToFloatDef(NextVal('--cpu-clock'), 6.0);
+    { 10 MHz by default (the C900 as announced; the shipped machine ran
+      at 6 MHz, --cpu-clock 6): the CPU gets MHZ/6 the instructions per
+      clock tick }
+    CpuClockMhz := StrToFloatDef(NextVal('--cpu-clock'), 10.0);
+    if (CpuClockMhz < 1) or (CpuClockMhz > 60) then
+      Usage;
+    CioClockPermille := Round(CpuClockMhz * 1000 / 6);
     Speed := StrToIntDef(NextVal('--speed'), 0);
     Turbo := StrToIntDef(NextVal('--turbo'), 1);
     AppTurbo := Turbo;
