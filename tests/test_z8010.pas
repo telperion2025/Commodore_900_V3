@@ -394,15 +394,18 @@ end;
 procedure TestExcSuppressedByOtherViolation;
 var
   Z: TZ8010;
+  F: Byte;
 begin
   Z := FreshMmu;
   SetDesc(Z, 1, 0, 0, A_EXC);
-  Check('EXC+SLV reports SLV only (EXCV suppressed)',
-    TrFlags(Z, 1, $0100) = V_SLV, Hex8(TrFlags(Z, 1, $0100)));
+  { read the flags once: a second violation also latches V_FAIL, and the
+    order in which a compiler evaluates arguments is not defined }
+  F := TrFlags(Z, 1, $0100);
+  Check('EXC+SLV reports SLV only (EXCV suppressed)', F = V_SLV, Hex8(F));
   MmuCmdWrite(Z, $11, 0);
   Z.SegmentTrap := False;
-  Check('EXC alone still fires on data access', TrFlags(Z, 1, $00FF) = V_EXCV,
-    Hex8(TrFlags(Z, 1, $00FF)));
+  F := TrFlags(Z, 1, $00FF);
+  Check('EXC alone still fires on data access', F = V_EXCV, Hex8(F));
   Z.Free;
 end;
 
