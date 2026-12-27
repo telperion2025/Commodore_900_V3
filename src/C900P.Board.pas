@@ -84,6 +84,7 @@ type
     FSccs: array of TSccConsole;
     FHdcs: array of THardDiskController;
     FMmu0: TZ8010;
+    procedure AckSegmentTrap(I: Integer);
     function CollectViSources(var Srcs: TViSourceArray): Integer;
   end;
 
@@ -181,43 +182,46 @@ begin
   Result := Length(Srcs);
 end;
 
-procedure TBoard.Step;
+{ not part of Step: the strings used here would give every step an
+  exception frame }
+procedure TBoard.AckSegmentTrap(I: Integer);
 var
-  I, N: Integer;
   Mmu: TZ8010;
   Ack: Byte;
-  Src: IViSource;
-  HdcSrc: IViSource;
+begin
+  Mmu := Mmus[I].Mmu;
+  Ack := Mmu.Mode and $FF;
+  Cpu.RequestSegmentTrap(Ack);
+  if (GetEnvironmentVariable('C900_TRAPLOG') <> '') and not Cpu.SysMode then
+    WriteLn(StdErr, Format('[traplog] step=%d SEGTRAP %s pc=%06x ack=%02x fcw=%04x vtr=%02x vseg=%02x voffhi=%02x iseg=%02x ioffhi=%02x',
+      [Cpu.StepCount, Mmus[I].Name, Cpu.Pc, Ack, Cpu.Fcw, Mmu.Vtr, Mmu.VSeg, Mmu.VOffHi, Mmu.InstrSeg, Mmu.InstrOffHi]));
+  if (GetEnvironmentVariable('C900_TRAPLOG') <> '') and not Cpu.SysMode and ((Mmu.Vtr and $20) = 0) then
+    DumpUserRing;
+  Mmu.SegmentTrap := False;
+  SetLength(SegTrapLog, Length(SegTrapLog) + 1);
+  SegTrapLog[High(SegTrapLog)].Name := Mmus[I].Name;
+  SegTrapLog[High(SegTrapLog)].Ack := Ack;
+end;
+
+procedure TBoard.Step;
+var
+  I: Integer;
+  HdcSrc: THardDiskController;
   AnyPending: Boolean;
-  Vec, V, P, BestP: Integer;
+  Vec: Integer;
 begin
   if Cpu.TrapReq = 0 then
     for I := 0 to High(Mmus) do
-    begin
-      Mmu := Mmus[I].Mmu;
-      if Mmu.SegmentTrap then
+      if Mmus[I].Mmu.SegmentTrap then
       begin
-        Ack := Mmu.Mode and $FF;
-        Cpu.RequestSegmentTrap(Ack);
-        if (GetEnvironmentVariable('C900_TRAPLOG') <> '') and not Cpu.SysMode then
-          WriteLn(StdErr, Format('[traplog] step=%d SEGTRAP %s pc=%06x ack=%02x fcw=%04x vtr=%02x vseg=%02x voffhi=%02x iseg=%02x ioffhi=%02x',
-            [Cpu.StepCount, Mmus[I].Name, Cpu.Pc, Ack, Cpu.Fcw, Mmu.Vtr, Mmu.VSeg, Mmu.VOffHi, Mmu.InstrSeg, Mmu.InstrOffHi]));
-        if (GetEnvironmentVariable('C900_TRAPLOG') <> '') and not Cpu.SysMode and ((Mmu.Vtr and $20) = 0) then
-          DumpUserRing;
-        Mmu.SegmentTrap := False;
-        SetLength(SegTrapLog, Length(SegTrapLog) + 1);
-        SegTrapLog[High(SegTrapLog)].Name := Mmus[I].Name;
-        SegTrapLog[High(SegTrapLog)].Ack := Ack;
+        AckSegmentTrap(I);
         Break;
       end;
-    end;
   if Bus.DeviceCount <> FViDevCount then
   begin
     FViDevCount := Bus.DeviceCount;
-    N := CollectViSources(FViSrcs);
-  end
-  else
-    N := Length(FViSrcs);
+    CollectViSources(FViSrcs);
+  end;
   AnyPending := False;
   for I := 0 to High(FCios) do
   begin

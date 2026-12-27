@@ -263,16 +263,10 @@ type
 
 implementation
 
-function ParityEven(V: Byte): Boolean;
-var
-  B: Integer;
-  Cnt: Integer;
+function ParityEven(V: Byte): Boolean; inline;
 begin
-  Cnt := 0;
-  for B := 0 to 7 do
-    if (V and (1 shl B)) <> 0 then
-      Inc(Cnt);
-  Result := (Cnt mod 2) = 0;
+  { bit n of $6996 = parity of the 4-bit number n }
+  Result := (($6996 shr ((V xor (V shr 4)) and 15)) and 1) = 0;
 end;
 
 constructor TCore.Create;

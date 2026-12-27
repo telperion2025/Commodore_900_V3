@@ -190,6 +190,16 @@ begin
   InstrOffHi := (Off shr 8) and $FF;
 end;
 
+{ not part of Translate: the strings used here would give every translation
+  an exception frame }
+procedure LogViolation(Seg, Off: LongWord; IsWrite: Boolean;
+  Status, Flags: Byte; const D: TDesc);
+begin
+  if (GetEnvironmentVariable('C900_TRAPLOG') <> '') then
+    WriteLn(StdErr, Format('[mmu] violation seg=%02x off=%04x write=%d status=%02x flags=%02x base=%04x limit=%02x attr=%02x',
+      [Seg, Off, Ord(IsWrite), Status, Flags, D.Base, D.Limit, D.Attr]));
+end;
+
 function TZ8010.Translate(Seg, Off: LongWord; NsNormal, IsWrite,
   IsFetchOrRel, IsDma: Boolean; Status: Byte; out VtrFlags: Byte;
   out Suppress: Boolean): LongWord;
@@ -289,9 +299,8 @@ begin
 
   if Flags <> 0 then
   begin
-    if NsNormal and (GetEnvironmentVariable('C900_TRAPLOG') <> '') then
-      WriteLn(StdErr, Format('[mmu] violation seg=%02x off=%04x write=%d status=%02x flags=%02x base=%04x limit=%02x attr=%02x',
-        [Seg, Off, Ord(IsWrite), Status, Flags, D.Base, D.Limit, D.Attr]));
+    if NsNormal then
+      LogViolation(Seg, Off, IsWrite, Status, Flags, D);
     VtrFlags := LatchViolation(Seg, Off, Flags, NsNormal, IsWrite, Status);
     Result := Phys(D.Base, Off);
     Suppress := True;
