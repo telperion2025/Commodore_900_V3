@@ -15,11 +15,15 @@ import os, shutil, sys
 BUDGET = 1900          # data blocks per floppy
 INODES = 270           # of about 300 inodes per floppy
 
+# How many inodes a file or directory tree needs: one for each entry.
 def inodes(path):
     if os.path.isfile(path):
         return 1
     return 1 + sum(inodes(os.path.join(path, n)) for n in os.listdir(path))
 
+# How many blocks a file or directory tree needs, counted generously: the
+# data, one indirect block for a file over ten blocks, and one more for
+# each entry.
 def blocks(path):
     if os.path.isfile(path):
         n = (os.path.getsize(path) + 511) // 512
@@ -33,12 +37,14 @@ GAME_BUDGET = 4000000000   # steps; about 40 minutes of runner time
 
 def main():
     stage, template, out = sys.argv[1:4]
-    entries = sorted(os.listdir(stage))
+    entries = sorted(os.listdir(stage))  # everything that must be copied
     # kit and the driver first, then the games in build order
     order = ['kit', 'mkall', 'games']
     games = [g.strip() for g in open(os.path.join(stage, 'games')) if g.strip()]
     order += [g for g in games if g in entries]
     order += [e for e in entries if e not in order]
+    # Fill one floppy after the other in this order, and start a new one
+    # when the next entry does not fit.
     disks, cur, used, nodes = [], [], 0, 1
     for e in order:
         b = blocks(os.path.join(stage, e))
@@ -50,8 +56,10 @@ def main():
         cur.append(e); used += b; nodes += n
     if cur:
         disks.append(cur)
-    shutil.rmtree('stage-split', ignore_errors=True)
+    shutil.rmtree('stage-split', ignore_errors=True)  # the result of an earlier run
     lines = []
+    # For each floppy, copy its files into a directory of its own and write
+    # the script commands that insert it and copy it to the hard disk.
     for k, ents in enumerate(disks, 1):
         d = os.path.join('stage-split', f'games-fd{k}')
         os.makedirs(d)

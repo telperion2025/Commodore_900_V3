@@ -111,11 +111,17 @@ jobs:
         run: |
           set -o pipefail
           { sudo apt-get update; sudo apt-get install -y fp-compiler-3.2.2 fonts-dejavu-core; fpc -iV; pip install pillow; } 2>&1 | tee -a "$LOG"
+      # The two boot ROM chips. They are under copyright, so they are
+      # fetched for each run and never stored in the repository or in the
+      # results.
       - name: Fetch boot EPROMs (runtime only, pinned MD5, never published)
         timeout-minutes: 10
         run: |
           set -o pipefail
           bash tools/fetch_roms.sh 2>&1 | tee -a "$LOG"
+      # The third Coherent floppy, with the C compiler. There are two
+      # servers, in case one does not answer. The checksum makes sure that
+      # the file is the right one.
       - name: Fetch Coherent Vol3 (pinned MD5, fatal on mismatch)
         timeout-minutes: 5
         run: |
@@ -141,6 +147,8 @@ jobs:
       # 1600 blocks: the sources and data (~300 KB) are appended past
       # the end of the filesystem and the C900 floppy driver cannot
       # read past block 2399
+      # An empty floppy, formatted by Coherent itself. The sources are
+      # added to it in the next step.
       - name: Build the base Coherent filesystem image
         timeout-minutes: 30
         run: |

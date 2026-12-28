@@ -15,9 +15,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 BDF = os.path.join(ROOT, "third_party", "spleen", "spleen-8x16.bdf")
 OUT = os.path.join(ROOT, "src", "C900P.LoresFont.pas")
-W, H, ASCENT = 8, 16, 12
+W, H, ASCENT = 8, 16, 12  # size of a cell, and rows above the base line
 
 
+# Read the BDF font file and return the glyphs as code -> 16 bytes, one per
+# row. BDF is a text format: for each character it gives the code
+# (ENCODING), the size and position of its picture (BBX) and the rows in
+# hexadecimal (BITMAP ... ENDCHAR).
 def parse(path):
     glyphs = {}
     enc = None
@@ -34,6 +38,8 @@ def parse(path):
                 bbx = tuple(int(v) for v in p[1:5])
             elif p[0] == "BITMAP":
                 rows = []
+            # The character is complete. Place its picture, which may be
+            # smaller than the cell, relative to the base line.
             elif p[0] == "ENDCHAR":
                 if enc is not None and 0x20 <= enc <= 0x7E:
                     bw, bh, bx, by = bbx
@@ -42,7 +48,7 @@ def parse(path):
                     for i, r in enumerate(rows):
                         y = top + i
                         if 0 <= y < H:
-                            v = int(r, 16) >> (len(r) * 4 - 8) if len(r) * 4 >= 8 else int(r, 16) << (8 - len(r) * 4)
+                            v = int(r, 16) >> (len(r) * 4 - 8) if len(r) * 4 >= 8 else int(r, 16) << (8 - len(r) * 4)  # bring the row to 8 bits
                             cell[y] = (v >> bx) & 0xFF
                     glyphs[enc] = cell
                 enc, bbx, rows = None, None, None
@@ -54,6 +60,7 @@ def parse(path):
     return glyphs
 
 
+# Write the glyphs as a Pascal unit with one constant array.
 def main():
     g = parse(BDF)
     out = []

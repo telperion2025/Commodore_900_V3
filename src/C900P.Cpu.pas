@@ -12,22 +12,37 @@ interface
 uses
   C900P.Cpu.K, C900P.Cpu.Ops;
 
+{ Run one instruction, or take one interrupt, on C. }
 procedure Step(C: TCore);
+{ Diagnostic: print the last user-mode instructions run. Only has data when
+  C900_TRAPLOG is set. }
 procedure DumpUserRing;
+{ Run N steps of the bare CPU. A full machine uses TBoard.Run, which also
+  services the devices. }
 procedure Run(C: TCore; N: LongWord);
+{ True if the dispatcher handles family M; the tests use it to check that
+  nothing is missing. }
 function IsPorted(M: TMnem): Boolean;
 
 implementation
 
 uses SysUtils;
 
+{ Trap logging, switched on by the environment variable C900_TRAPLOG: 1
+  logs traps other than system calls, 2 adds system calls, and 3 adds
+  returns to user mode. GTrapLog caches the setting; -1 means it has not
+  been read yet. }
 var
   GTrapLog: Integer = -1;
+  { A ring of the last 64 user-mode instructions: PC, opcode and registers
+    before each. GRingN counts all entries ever made, so its low six bits
+    are the next slot. }
   GRingPc: array[0..63] of LongWord;
   GRingOp: array[0..63] of Word;
   GRingR: array[0..63, 0..15] of Word;
   GRingN: LongWord = 0;
 
+{ Print up to the last 40 entries, oldest first. }
 procedure DumpUserRing;
 var
   I, K, J: Integer;
@@ -36,6 +51,7 @@ begin
   if GTrapLog <= 0 then Exit;
   for I := 39 downto 0 do
   begin
+    { Fewer than I + 1 instructions have been recorded. }
     if GRingN < LongWord(I + 1) then Continue;
     K := (GRingN - 1 - LongWord(I)) and 63;
     S := Format('[ring] pc=%06x op=%04x', [GRingPc[K], GRingOp[K]]);
@@ -45,8 +61,12 @@ begin
   end;
 end;
 
+{ Log the instruction just run, if it is of interest. Start is its address,
+  Op its opcode word and M its family. Segment traps are logged only for
+  user mode, where they are the interesting ones. }
 procedure TrapLog(C: TCore; Start: LongWord; Op: Word; M: TMnem);
 begin
+  { First call: read the setting. }
   if GTrapLog < 0 then
     if GetEnvironmentVariable('C900_TRAPLOG') <> '' then GTrapLog := StrToIntDef(GetEnvironmentVariable('C900_TRAPLOG'), 1) else GTrapLog := 0;
   if GTrapLog = 0 then Exit;
@@ -62,6 +82,9 @@ begin
       [C.StepCount, C.Pc, C.Fcw]));
 end;
 
+{ One step of the machine, in the order the hardware uses: interrupt, then
+  pending trap, then an instruction. A trap raised by this instruction is
+  therefore delivered on the next step. }
 procedure Step(C: TCore);
 var
   Op: Word;
@@ -69,6 +92,8 @@ var
   Start: LongWord;
 begin
   C.ViTaken := False;
+  { An enabled interrupt is taken first and uses up the whole step. It also
+    ends a HALT. A pending trap holds it off. }
   if C.ViLine and ((C.Fcw and F_VIE) <> 0) and (C.TrapReq = 0) then
   begin
     C.DeliverVI;
@@ -76,12 +101,18 @@ begin
     Inc(C.StepCount);
     Exit;
   end;
+  { Halted with no interrupt: time passes, but nothing runs and StepCount
+    stands still. }
   if C.Halt then
     Exit;
   if C.TrapReq <> 0 then
+    { Unlike an interrupt, a trap goes on to run the first instruction of
+      its handler in the same step. }
     C.DeliverTrap;
   Inc(C.StepCount);
   Start := C.Pc;
+  { Record the instruction in the ring. Op is only borrowed as a loop
+    counter here. }
   if (GTrapLog > 0) and not C.SysMode then
   begin
     GRingPc[GRingN and 63] := Start;
@@ -90,8 +121,11 @@ begin
     GRingOp[GRingN and 63] := C.RdW(Start);
     Inc(GRingN);
   end;
+  { Fetch the opcode and look up its family in the generated table. }
   Op := C.FetchW;
   M := TMnem(OpMnem[Op]);
+  { No such instruction. Trap with the PC back at the opcode, so the
+    handler can see it. }
   if M = mnReserved then
   begin
     C.Pc := Start;
@@ -100,6 +134,9 @@ begin
     if GTrapLog <> 0 then TrapLog(C, Start, Op, M);
     Exit;
   end;
+  { Dispatch. This is a case statement rather than a table of procedure
+    pointers. Each branch passes the opcode and the number of its operand
+    layout. }
   case M of
     mnAddb: OpAddb(C, Op, OpFormIdx[Op]);
     mnAdd: OpAdd(C, Op, OpFormIdx[Op]);
@@ -231,6 +268,7 @@ begin
     mnLdctl: OpLdctl(C, Op, OpFormIdx[Op]);
     mnLdctlb: OpLdctlb(C, Op, OpFormIdx[Op]);
     mnLdps: OpLdps(C, Op, OpFormIdx[Op]);
+    { All the EPU opcode ranges do the same. }
     mnExt0e, mnExt0f, mnExt8e, mnExt8f, mnExtended: OpExt(C, Op, OpFormIdx[Op]);
     mnMset: OpMset(C, Op, OpFormIdx[Op]);
     mnMres: OpMres(C, Op, OpFormIdx[Op]);
@@ -250,6 +288,9 @@ begin
     mnSinb: OpSinb(C, Op, OpFormIdx[Op]);
     mnSout: OpSout(C, Op, OpFormIdx[Op]);
     mnSoutb: OpSoutb(C, Op, OpFormIdx[Op]);
+    { The block I/O families share one routine. Its last four arguments
+      are: is it input, the operand size, Special I/O or standard, and
+      whether the memory address counts down. }
     mnInib: OpBlockIo(C, Op, OpFormIdx[Op], True, szB, False, False);
     mnSinib: OpBlockIo(C, Op, OpFormIdx[Op], True, szB, True, False);
     mnOutib: OpBlockIo(C, Op, OpFormIdx[Op], False, szB, False, False);
@@ -271,9 +312,13 @@ begin
       'unimplemented family %d at %06x (op %04x)',
       [Ord(M), Start, Op]);
   end;
+  { A refused privileged instruction reports its own address, not the one
+    after it. }
   if C.TrapReq = TRAP_PRIVILEGED then
     C.Pc := Start;
   if GTrapLog <> 0 then TrapLog(C, Start, Op, M);
+  { Keep the opcode for the trap handler. A segment trap carries the MMU's
+    word instead. }
   if (C.TrapReq <> 0) and (C.TrapReq <> TRAP_SEGMENT) then
     C.TrapOpWord := Op;
 end;
@@ -288,6 +333,7 @@ end;
 
 function IsPorted(M: TMnem): Boolean;
 begin
+  { This list has to be kept in step with the case statement in Step. }
   case M of
     mnAddb, mnAdd, mnAddl, mnAdcb, mnAdc, mnSubb, mnSub, mnSubl,
     mnSbcb, mnSbc, mnCpb, mnCp, mnCpl, mnAndb, mnAnd, mnOrb, mnOr,

@@ -20,6 +20,9 @@ uses
   SysUtils, Classes, C900P.Cpu.K, C900P.Cpu, C900P.Bus, C900P.Board, C900P.Crtc,
   C900P.Machine, C900P.Video.Lores, C900P.Cio, C900P.Keyboard, z8001_kit;
 
+{ Programs the controller through its ports, in the way the ROM does. Each
+  table entry has the register number in the high byte and the value in the
+  low one. }
 procedure LoadRomParams(V: TLoresConsole);
 var
   I: Integer;
@@ -31,6 +34,8 @@ begin
   end;
 end;
 
+{ The ports of the card: register select, register data and a strobe port
+  of which the emulator only keeps a log. }
 procedure TestPortProtocol;
 var
   V: TLoresConsole;
@@ -66,6 +71,8 @@ begin
   V.Free;
 end;
 
+{ Video memory is ordinary memory for the CPU. The card gives the board its
+  buffer, and both must see the same bytes. }
 procedure TestVramWindow;
 var
   C: TCore;
@@ -93,6 +100,7 @@ begin
   Check('console VRAM write visible to CPU',
     B.Mem.ReadB(LORES_VRAM_BASE + $101) = $00, '');
   V.Vram^[5] := $5A;
+  { A reset clears RAM, but the card's own memory is not on the CPU board. }
   B.Reset;
   Check('reset() does not clear device VRAM', V.Vram^[5] = $5A,
     Hex8(V.Vram^[5]));
@@ -106,6 +114,8 @@ begin
   C.Free;
 end;
 
+{ Turns video memory into text. Every cell has two bytes: character and
+  attribute. }
 procedure TestRenderer;
 var
   V: TLoresConsole;
@@ -117,11 +127,13 @@ var
 begin
   V := TLoresConsole.Create;
   LoadRomParams(V);
-  Base := (0 + 1 * 80 + 0) * 2;
+  Base := (0 + 1 * 80 + 0) * 2;  { row 1, column 0 }
   V.Vram^[Base] := Ord('H');
   V.Vram^[Base + 1] := $20;
   V.Vram^[Base + 2] := Ord('i');
   V.Vram^[Base + 3] := $20;
+  { Fill row 0 with the character code 07. It has no printable form and
+    must come out as a blank. }
   for I := 0 to 159 do
     if I mod 2 = 0 then
     begin
@@ -129,6 +141,7 @@ begin
       V.Vram^[I + 1] := $20;
     end;
   Lines := V.Text;
+  { Count the lines and measure each one. }
   NLines := 1;
   for I2 := 1 to Length(Lines) do
     if Lines[I2] = #10 then
@@ -156,6 +169,8 @@ begin
   V.Free;
 end;
 
+{ The attribute bits: 80 flash, 40 reverse, 10 underline, 08 half
+  brightness. }
 procedure TestAttributes;
 var
   V, V2: TLoresConsole;
@@ -179,6 +194,9 @@ begin
   Check('attr 0x10 decodes as underline', V.AttrFlagsOf($10).Underline, '');
   Check('attr 0x08 decodes as half-brightness',
     V.AttrFlagsOf($08).HalfBright, '');
+  { The ROM writes character, attribute. Coherent writes attribute,
+    character. The card finds out which order is in use from the printable
+    bytes. }
   Base := (2 * 80 + 0) * 2;
   V.Vram^[Base] := Ord('R');
   V.Vram^[Base + 1] := $40;
@@ -198,6 +216,7 @@ begin
   Check('console_text decodes ROM-order text',
     Copy(V.ConsoleTextLine(2), 1, 3) = 'RV ', V.ConsoleTextLine(2));
   V.Free;
+  { The same cells in Coherent's order. }
   V2 := TLoresConsole.Create;
   LoadRomParams(V2);
   Base := (2 * 80 + 0) * 2;
@@ -220,6 +239,7 @@ begin
   V2.Free;
 end;
 
+{ Before anyone programs the controller, the screen has no size. }
 procedure TestUnprogrammedCrtc;
 var
   V: TLoresConsole;
@@ -231,6 +251,7 @@ begin
   V.Free;
 end;
 
+{ Number of lines in a text: line feeds plus one. }
 function CountLines(const S: string): Integer;
 var
   I: Integer;
@@ -241,6 +262,7 @@ begin
       Inc(Result);
 end;
 
+{ Boots the ROM with the text card and reads its messages from the screen. }
 procedure TestLoresGate;
 var
   C: TCore;
@@ -261,7 +283,7 @@ begin
   for Steps := 1 to 9000000 do
   begin
     B.Step;
-    if (Steps mod 100000 = 0) then
+    if (Steps mod 100000 = 0) then  { decoding the screen is slow, so do it rarely }
     begin
       Text := V.TextJoined;
       if Pos('Automatic boot in progress', Text) > 0 then
@@ -304,6 +326,8 @@ begin
   end;
 end;
 
+{ Boots the Low.Res disk of Coherent up to the login prompt on the screen,
+  logs in and types a command. }
 procedure TestCoherentLoresGate;
 var
   C: TCore;
@@ -318,6 +342,8 @@ var
   Text: string;
   Kbd: TZ8036CIO;
 
+  { Types a text with the keyboard events of a person: wait until each key
+    is taken, pause, and give the command time to finish. }
   procedure TypeText(const S: string);
   var
     Ev: TKeyEvents;
@@ -368,6 +394,8 @@ begin
     V.CellOrder);
   Check('cursor sits just past the login prompt',
     V.Crtc.CursorAddress = $60, IntToHex(V.Crtc.CursorAddress, 4));
+  { Look at every cell that is not empty: the kernel always writes
+    attribute 07. }
   V.ScreenGeometry(Cols, Rows, Start);
   Nonblank := 0;
   BadAttr := 0;

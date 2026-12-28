@@ -1,4 +1,18 @@
 {$mode objfpc}{$H+}{$B+}
+{ fbprobe answers a question about the running kernel by experiment. It
+  boots Coherent, saves the screen, runs one shell command (--cmd), and
+  reports how many bytes of the screen memory changed. The default command
+  writes to /dev/mem at the address of the screen and so shows that a
+  program can draw on it.
+
+  With "--inject N TEXT" it also sends text into serial channel N and shows
+  whether the kernel reads it. That is how the port of the serial mouse was
+  found.
+
+  usage: fbprobe [--cmd LINE] [--inject N TEXT] [--boot IMAGE]
+
+  The comment below belongs to mkcoherent.pas, from which this program was
+  made. }
 program fbprobe;
 
 { Headless Coherent filesystem-image factory - Pascal port of the Python
@@ -43,41 +57,41 @@ const
   MOUNT_POINT = '/f0';
 
 type
+  { One emulated Commodore 900 with a hi-res screen, a keyboard, a hard
+    disk and a floppy, driven the way a person would drive it. The methods
+    type lines, watch what comes back, and give up with a clear message
+    when an answer does not come in time.
+
+    Time is always counted in emulated CPU steps, never in seconds, so a
+    run takes the same course on a fast and on a slow computer. }
   TSession = class(TObject)
   public
-    Cpu: TCore;
-    Board: TBoard;
-    Console: array of Byte;
-    Kbd: TZ8036CIO;
-    Hdc: THardDiskController;
-    Verbose: Boolean;
+    Cpu: TCore;  { the Z8001, with its registers and main memory }
+    Board: TBoard;  { the machine around the CPU; Step runs one instruction }
+    Console: array of Byte;  { text caught from the shell's write calls, see TapStep }
+    Kbd: TZ8036CIO;  { the CIO chip that receives the key presses }
+    Hdc: THardDiskController;  { the disk card: both media live in its memory }
+    Verbose: Boolean;  { also log each typed line and each swapped disk }
     constructor Create(const ARomLo, ARomHi, ABoot: string;
       AVerbose: Boolean);
-    procedure TapStep;
-    procedure Run(N: LongWord);
-    procedure BootToShell;
-    procedure TypeLine(const S: string);
+    procedure TapStep;  { one step, listening to the shell's output }
+    procedure Run(N: LongWord);  { N steps }
+    procedure BootToShell;  { from power-on to the first '# ' prompt }
+    procedure TypeLine(const S: string);  { type one line and press Enter }
     function WaitFor(const Needle, What: string): string;
     function WaitScreen(const Needle, What: string): string;
-    function RamContains(const Sub: string): Boolean;
-    function EchoSince(Mark: LongInt): string;
-    function TailText(N: LongInt): string;
-    procedure InsertHardDisk(Blocks: LongInt);
-    function CmdLogText(N: LongInt): string;
+    function RamContains(const Sub: string): Boolean;  { is this text in memory? }
+    function EchoSince(Mark: LongInt): string;  { console text from Mark on }
+    function TailText(N: LongInt): string;  { the last N console characters }
+    procedure InsertHardDisk(Blocks: LongInt);  { put in an empty hard disk }
+    function CmdLogText(N: LongInt): string;  { the last N disk commands }
   end;
 
+{ Print a message and stop with exit code 1. }
 procedure Die(const Msg: string);
 begin
   WriteLn('fbprobe: ', Msg);
   Halt(1);
-end;
-
-procedure Usage;
-begin
-  WriteLn('usage: mkcoherent OUT [--blocks N] [--src FILE] [--verify]');
-  WriteLn('                   [--verbose] [--rom-lo PATH] [--rom-hi PATH]');
-  WriteLn('                   [--boot PATH]');
-  Halt(2);
 end;
 
 { C900 keyboard scan codes (kernel ktab, docs/07 s15.7 of the Python
@@ -86,6 +100,9 @@ end;
 function ScanCode(Ch: Char): Integer;
 begin
   case Ch of
+    { The codes follow the position of the key on the keyboard, row by row,
+      and not the letter: digits first, then the row of Q, of A and of Z.
+      They are the codes of the IBM PC keyboard. }
     '1'..'9': Result := $02 + (Ord(Ch) - Ord('1'));
     '0': Result := $0B;
     '-': Result := $0C;
@@ -102,7 +119,7 @@ begin
     'p': Result := $19;
     '[': Result := $1A;
     ']': Result := $1B;
-    #13: Result := $1C;
+    #13: Result := $1C;  { Enter }
     'a': Result := $1E;
     's': Result := $1F;
     'd': Result := $20;
@@ -127,23 +144,27 @@ begin
     '.': Result := $34;
     '/': Result := $35;
     '*': Result := $36;
-    ' ': Result := $39;
+    ' ': Result := $39;  { the space bar }
   else
     Result := -1;
   end;
 end;
 
+{ FNV-1a hash (32 bit) of the first N bytes of memory. The boot trace
+  prints it, so two runs, or this emulator and the Python one, can be
+  compared by a single number at the same step. }
 function RamHash(Mem: PByteArray; N: LongWord): LongWord;
 var
   I: LongWord;
   H: LongWord;
 begin
-  H := $811C9DC5;
+  H := $811C9DC5;  { the start value that FNV prescribes }
   for I := 0 to N - 1 do
-    H := (H xor Mem^[I]) * $01000193;
+    H := (H xor Mem^[I]) * $01000193;  { the FNV prime; the product wraps at 32 bits }
   Result := H;
 end;
 
+{ Write N bytes from memory to a file, for study after a failure. }
 procedure DumpFile(const Name: string; P: Pointer; N: LongWord);
 var
   Fs: TFileStream;
@@ -157,6 +178,7 @@ begin
   end;
 end;
 
+{ Read a whole file into a byte array. }
 function LoadFileBytes(const Path: string): TByteArr;
 var
   Fs: TFileStream;
@@ -183,7 +205,7 @@ begin
   Verbose := AVerbose;
   { hd AND floppy = Vol 1 image: rootdev doctrine (proven by the 5c
     login suite in this repo) }
-  MakeMachine('hires', Cpu, Board, ABoot, ABoot, ARomLo, ARomHi, 1024);
+  MakeMachine('hires', Cpu, Board, ABoot, ABoot, ARomLo, ARomHi, 1024);  { 1024 = KB of main memory }
   Kbd := TZ8036CIO(Board.Keyboard);
   Hdc := THardDiskController(Board.Hdc);
   if Kbd = nil then
@@ -192,6 +214,8 @@ begin
     Die('PDMAC card not attached');
 end;
 
+{ Search all of memory for a text. It is slow and used only in error
+  messages. }
 function TSession.RamContains(const Sub: string): Boolean;
 var
   J, K, M: LongWord;
@@ -217,6 +241,15 @@ begin
   end;
 end;
 
+{ Run one instruction. When that step is about to carry out the system call
+  write (number 4) made by a user program, keep a copy of a byte of what is
+  being written. Trap request 3 is the SC instruction, and the low byte of
+  its opcode is the number of the system call. The shell writes its prompt
+  one character at a time, and the character is then in the low byte of
+  register R12.
+
+  Programs that write whole blocks (ls, wc, most games) do not show up here
+  in full. Their text has to be read from the screen, see WaitScreen. }
 procedure TSession.TapStep;
 begin
   { tap user-mode write(4) before the step that delivers the trap:
@@ -231,6 +264,7 @@ begin
   Board.Step;
 end;
 
+{ Run N instructions. }
 procedure TSession.Run(N: LongWord);
 var
   I: LongWord;
@@ -239,6 +273,9 @@ begin
     TapStep;
 end;
 
+{ Boot from the floppy and return when the kernel sleeps with the root
+  shell prompt on the screen. Any other result ends the program with as
+  much information as can be collected. }
 procedure TSession.BootToShell;
 var
   Total, LastPc: LongWord;
@@ -251,6 +288,7 @@ begin
   begin
     TapStep;
     Inc(Total);
+    { Count how long the program counter has stood still. }
     if Cpu.Pc = LastPc then
       Inc(Same)
     else
@@ -258,6 +296,7 @@ begin
       LastPc := Cpu.Pc;
       Same := 0;
     end;
+    { A sign of life in the log every half million steps. }
     if (Total mod 500000) = 0 then
       WriteLn('  [trace] step=', Total,
         ' hash=', IntToHex(RamHash(Cpu.Mem, $100000), 8),
@@ -302,6 +341,10 @@ begin
     '; last disk commands: ' + CmdLogText(12));
 end;
 
+{ Type a line and press Enter. Each key is pressed, then the machine runs
+  until the kernel has fetched the code from the keyboard chip, then a
+  little longer so that the kernel can act on it. Pressing the next key too
+  soon would lose it. }
 procedure TSession.TypeLine(const S: string);
 var
   I, Code, N: LongInt;
@@ -320,6 +363,8 @@ begin
       Die('cannot type character ' + IntToStr(Ord(Ch)) +
         ' (no ktab entry; the typed alphabet is lowercase letters, ' +
         'digits and - = [ ] ; apostrophe backslash , . / * space)');
+    { Press the key and run until the CIO reports that the code has been
+      read. }
     Kbd.Press(Char(Code));
     N := 0;
     repeat
@@ -332,6 +377,7 @@ begin
     WriteLn('  typed: ', S);
 end;
 
+{ The console text written since position Mark. }
 function TSession.EchoSince(Mark: LongInt): string;
 var
   I, N: LongInt;
@@ -344,6 +390,7 @@ begin
     Result[I - Mark + 1] := Chr(Console[I]);
 end;
 
+{ The last N characters of the console text, for messages. }
 function TSession.TailText(N: LongInt): string;
 var
   I, Len, Start: LongInt;
@@ -357,6 +404,10 @@ begin
     Result[I + 1] := Chr(Console[Start + I]);
 end;
 
+{ Run until Needle appears in the console text, and return the text that
+  came in the meantime. What names the thing being waited for in the error
+  message. Budget is the largest number of steps to wait; without it
+  PROMPT_TIMEOUT applies. }
 function TSession.WaitFor(const Needle, What: string): string;
 var
   Mark, LastLen, Len, N, L, I: LongInt;
@@ -390,6 +441,9 @@ begin
   Result := EchoSince(Mark);
 end;
 
+{ Run until Needle can be read on the screen. The emulator recognises the
+  characters in the picture by comparing them with the kernel's own font.
+  Return the whole screen as text. }
 function TSession.WaitScreen(const Needle, What: string): string;
 var
   N, I: LongWord;
@@ -415,6 +469,9 @@ begin
     ']; write(4) tail: ' + TailText(160));
 end;
 
+{ The last N commands that the disk card received, as one line: drive,
+  operation code, first block, number of blocks and memory address. It
+  tells in an error message what the kernel was last busy with. }
 function TSession.CmdLogText(N: LongInt): string;
 var
   I, Start: LongInt;
@@ -437,6 +494,7 @@ begin
   end;
 end;
 
+{ Replace the hard disk with an empty one of the given size. }
 procedure TSession.InsertHardDisk(Blocks: LongInt);
 begin
   { blank the HARD-DISK channel mid-session. The kernel roots on the
@@ -463,6 +521,8 @@ procedure LoginRoot(S: TSession);
 var
   Echo: string;
 begin
+  { The boot floppy starts a shell without a login. Starting getty by hand
+    gives the normal login prompt. }
   S.TypeLine('/etc/getty');
   S.WaitScreen('Coherent login: ', 'the login prompt');
   S.TypeLine('root');
@@ -504,6 +564,7 @@ begin
   end;
 end;
 
+{ Count the bytes of the screen memory that differ from the copy Before. }
 function VramDiff(S: TSession; const Before: TByteArr): LongInt;
 var
   I: LongInt;
@@ -516,6 +577,10 @@ begin
       Inc(Result);
 end;
 
+{ Send Txt into channel B of a serial chip, byte by byte. Chip 0 is the one
+  of the console, the others are the additional chips. After each byte,
+  wait until the kernel has read it, or give up after two million steps.
+  The log shows for each byte whether it was read. }
 procedure Inject(S: TSession; Idx: Integer; const Txt: string);
 var
   Scc: TSccConsole;
@@ -547,11 +612,13 @@ var
   Scc0: TSccConsole;
 
 begin
+  { The files that every run needs: the two halves of the boot ROM, and the
+    three Coherent floppies (Vol1 for the hi-res screen). }
   RomLo := 'assets/roms/EPROM_C_900_boot-L_V_1.0.bin';
   RomHi := 'assets/roms/EPROM_C_900_boot-H_V_1.0.bin';
   Boot := 'assets/Coherent.0.7.3.Vol1.Hi.Res.bin';
   Cmd := 'dd if=/bin/sh of=/dev/mem bs=512 seek=7936 count=40';
-  InjIdx := -1;
+  InjIdx := -1;  { no injection unless asked for }
   InjTxt := '';
   I := 1;
   while I <= ParamCount do
@@ -567,7 +634,7 @@ begin
       Inc(I);
       InjIdx := StrToInt(ParamStr(I));
       Inc(I);
-      InjTxt := ParamStr(I) + #10;
+      InjTxt := ParamStr(I) + #10;  { with a line feed at the end }
     end
     else if A = '--boot' then
     begin
@@ -579,7 +646,7 @@ begin
   S := TSession.Create(RomLo, RomHi, Boot, True);
   S.BootToShell;
   DumpPbm(S, 'fb-before.pbm');
-  SetLength(Snap, 1024 * 800 div 8);
+  SetLength(Snap, 1024 * 800 div 8);  { the screen before the command }
   Move(THiResConsole(S.Board.Video).Vram^, Snap[0], Length(Snap));
   S.TypeLine(Cmd);
   S.Run(3000000);
@@ -591,6 +658,8 @@ begin
       Scc0 := TSccConsole(S.Board.SccConsole)
     else
       Scc0 := TSccConsole(S.Board.AuxSccs[InjIdx - 1]);
+    { A kernel that has the port open as a terminal sends back what it
+      reads. Print what the chip sent. }
     Write('  tx echo: ');
     for I := 0 to High(Scc0.Output) do
       Write(IntToHex(Scc0.Output[I], 2), ' ');

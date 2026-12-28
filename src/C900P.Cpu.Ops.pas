@@ -13,19 +13,28 @@ uses
   C900P.Cpu.K;
 
 type
+  { Operand size: byte, word or long. }
   TSize = (szB, szW, szL);
 
+  { The words of the instruction read so far, opcode first. N counts them.
+    Handlers use this because a register number can sit in the second word
+    as well as the first. }
   TWords = record
     W: array[0..7] of Word;
     N: Integer;
   end;
 
+{ Small helpers for reading a layout record; exported for the tests. }
 function HasTrail(const F: TFormRec; K: TTrailKind): Boolean;
 function TrailImm(const F: TFormRec): TTrailKind;
 procedure FetchWords(C: TCore; const F: TFormRec; var Words: TWords);
 function NibOf(const Words: TWords; Pos: Integer): Byte;
 procedure FormOf(FormIdx: Word; var F: TFormRec);
 
+{ One handler per instruction family. Each is entered with the PC just past
+  the opcode word and fetches any further words itself. Op is the opcode
+  word, FormIdx says which operand layout it uses. The suffix gives the
+  size: B for byte, L for long, none for word. }
 procedure OpAddb(C: TCore; Op: Word; FormIdx: Word);
 procedure OpAdd(C: TCore; Op: Word; FormIdx: Word);
 procedure OpAddl(C: TCore; Op: Word; FormIdx: Word);
@@ -186,14 +195,23 @@ implementation
 
 type
   PFormRec = ^TFormRec;
+  { Selects the operation inside the shared routines (Alu, BitOp, the
+    shifts and rotates), so that each family needs only a one-line handler. }
   TOpKind = (okAdd, okAdc, okSub, okSbc, okCp, okAnd, okOr, okXor, okBit, okRes, okSet, okSll, okSrl, okSla, okSra, okSda, okSdl, okRl, okRlc, okRr, okRrc);
   { what the handlers need to know about a form's name; worked out once at
     start-up, because searching the text for every instruction is slow }
+  { The ft... tags mean "the layout's name contains this text", the fe...
+    tags "the name is exactly this", and ftByteBlock marks byte-sized block
+    instructions. The names carry the binary digits of the instruction's
+    fixed fields, so a tag such as ft1001 amounts to testing one of those
+    fields. }
   TFormTag = (ft0000Ssss, ft0100, ft0110, ft1000, ft1001, ft1010, ft1100, ft1110, ftImm16, ftImm32, ftImm4, ftSsss,
     feZ0cDdn00001Imm8, feZ0dDdn00001Imm16, feZ7900000000Addr, feZcDdddImm8,
     ftByteBlock);
 
 const
+  { The text or name behind each tag. InitFormTags at the end of the unit
+    applies them. }
   TagText: array[Low(TFormTag)..ftSsss] of string[16] = (
     '0000_ssss', '_0100_', '_0110_', '_1000_', '_1001_', '_1010_', '_1100_', '_1110_', 'imm16', 'imm32', 'imm4', 'ssss');
   TagName: array[feZ0cDdn00001Imm8..feZcDdddImm8] of string[56] = (
@@ -203,6 +221,7 @@ var
   { indexed by FormIdx (1-based); 0 = reserved opcodes }
   FormTags: array[0..High(Forms) + 1] of set of TFormTag;
 
+{ True if the instruction is followed by an operand of kind K. }
 function HasTrail(const F: TFormRec; K: TTrailKind): Boolean;
 var
   I: Integer;
@@ -213,6 +232,8 @@ begin
       Exit(True);
 end;
 
+{ The size of the instruction's immediate operand, or trNone if it has
+  none. }
 function TrailImm(const F: TFormRec): TTrailKind;
 var
   I: Integer;
@@ -224,15 +245,20 @@ begin
 end;
 
 const
+  { Width of each operand size, as a mask, in bits, and as a "this is a
+    byte" flag. }
   SizeMask: array[TSize] of LongWord = ($FF, $FFFF, $FFFFFFFF);
   SizeBits: array[TSize] of Integer = (8, 16, 32);
   SizeByte: array[TSize] of Boolean = (True, False, False);
 
+{ Look up a layout by its 1-based index. }
 procedure FormOf(FormIdx: Word; var F: TFormRec);
 begin
   F := Forms[FormIdx - 1];
 end;
 
+{ Fetch as many further words as are needed to reach every register field
+  of the layout. }
 procedure FetchWords(C: TCore; const F: TFormRec; var Words: TWords);
 var
   Need: Integer;
@@ -245,11 +271,14 @@ begin
   end;
 end;
 
+{ Digit number Pos of the instruction, counting hex digits from the start
+  of the first word. }
 function NibOf(const Words: TWords; Pos: Integer): Byte;
 begin
   Result := (Words.W[Pos div 4] shr (4 * (3 - Pos mod 4))) and 15;
 end;
 
+{ Memory and register access at a size chosen at run time. }
 function RdSz(C: TCore; Sz: TSize; Addr: LongWord): LongWord;
 begin
   case Sz of
@@ -287,6 +316,10 @@ begin
 end;
 
 { Resolve a two-operand ALU/LD source per the plan. }
+{ A layout with a trailing operand gets its source from the instruction or
+  from an address in it; otherwise the source is a register or what a
+  register points at. When the source is in memory, MemAddr and IsMem
+  report where, which EX needs in order to write back. }
 function SrcValue(C: TCore; const F: TFormRec; var Words: TWords; Sz: TSize;
   out MemAddr: LongWord; out IsMem: Boolean): LongWord;
 var
@@ -303,6 +336,8 @@ begin
       case F.Trail[I] of
         trImm8:
           begin
+            { A byte immediate fills a whole word, with the byte repeated
+              in both halves. Take the low one. }
             Result := C.FetchW and $FF;
             Exit;
           end;
@@ -319,6 +354,8 @@ begin
         trAddr:
           begin
             Addr := C.FetchAddr;
+            { A non-zero register field alongside an address means "indexed
+              by that register". }
             if F.HasS and F.SIsN then
             begin
               Reg := NibOf(Words, F.SPos);
@@ -332,6 +369,8 @@ begin
       end;
   end;
   Reg := NibOf(Words, F.SPos);
+  { A non-zero field with no address means the register points at the
+    operand. }
   if F.SIsN then
   begin
     Addr := C.AddrFromReg(Reg);
@@ -344,6 +383,8 @@ begin
 end;
 
 { MAME CPB/CPW/CPL: CLR_CZSV, set ZS, borrow-C, overflow-V. }
+{ Compare: the flags of D - V, with no result kept. Unlike KSub it leaves
+  DA and H alone even for bytes, because compares do not affect them. }
 procedure KCp(C: TCore; D, V, Mask: LongWord; Bits: Integer);
 var
   R: Int64;
@@ -359,6 +400,10 @@ begin
     C.Fcw := C.Fcw or F_PV;
 end;
 
+{ ADD, ADC, SUB, SBC, CP, AND, OR and XOR at every size. Nearly all of them
+  take "register, source" and share the code at the end. The compares have
+  extra layouts that put an immediate against memory, and those are dealt
+  with first. }
 procedure Alu(C: TCore; Op: Word; FormIdx: Word; Base: TOpKind; Sz: TSize);
 var
   F: PFormRec;
@@ -375,6 +420,7 @@ begin
   Mask := SizeMask[Sz];
   Bits := SizeBits[Sz];
   ByteOp := SizeByte[Sz];
+  { Compare involving an address in the instruction. }
   if (Base = okCp) and (HasTrail(F^, trAddr)) then
   begin
     Words.W[0] := Op; Words.N := 1;
@@ -387,6 +433,7 @@ begin
     if (F^.TrailCount > 0) and
        (TrailImm(F^) in [trImm8, trImm16]) then
     begin
+      { The immediate follows the address: compare memory against it. }
       Src := C.FetchW;
       if TrailImm(F^) = trImm8 then
         Src := Src and $FF;
@@ -394,6 +441,7 @@ begin
     end
     else
     begin
+      { No immediate: compare a register against memory. }
       D := Greg(C, Sz, NibOf(Words, F^.DPos));
       Src := RdSz(C, Sz, Addr);
     end;
@@ -414,10 +462,12 @@ begin
     KCp(C, D, Src, Mask, Bits);
     Exit;
   end;
+  { The ordinary two-operand case: destination register, any source. }
   Words.W[0] := Op; Words.N := 1;
   Src := SrcValue(C, F^, Words, Sz, Addr, IsMem);
   Dst := NibOf(Words, F^.DPos);
   D := Greg(C, Sz, Dst);
+  { ADC and SBC feed the carry flag back in as a 1. }
   if Base = okAdc then
   begin
     if (C.Fcw and F_C) <> 0 then
@@ -450,6 +500,7 @@ begin
   Sreg(C, Sz, Dst, Res);
 end;
 
+{ The handlers. Each names its operation and size. }
 procedure OpAddb(C: TCore; Op: Word; FormIdx: Word); begin Alu(C, Op, FormIdx, okAdd, szB); end;
 procedure OpAdd(C: TCore; Op: Word; FormIdx: Word); begin Alu(C, Op, FormIdx, okAdd, szW); end;
 procedure OpAddl(C: TCore; Op: Word; FormIdx: Word); begin Alu(C, Op, FormIdx, okAdd, szL); end;
@@ -467,6 +518,8 @@ procedure OpOr(C: TCore; Op: Word; FormIdx: Word); begin Alu(C, Op, FormIdx, okO
 procedure OpXorb(C: TCore; Op: Word; FormIdx: Word); begin Alu(C, Op, FormIdx, okXor, szB); end;
 procedure OpXor(C: TCore; Op: Word; FormIdx: Word); begin Alu(C, Op, FormIdx, okXor, szW); end;
 
+{ CPB has one more layout, a register-addressed byte against an immediate,
+  which the general code does not cover. }
 procedure OpCpb(C: TCore; Op: Word; FormIdx: Word);
 var
   F: PFormRec;
@@ -482,6 +535,7 @@ begin
     Alu(C, Op, FormIdx, okCp, szB);
 end;
 
+{ As OpCpb, for words. }
 procedure OpCp(C: TCore; Op: Word; FormIdx: Word);
 var
   F: PFormRec;
@@ -513,10 +567,12 @@ begin
   F := @Forms[FormIdx - 1];
   Mask := SizeMask[Sz];
   Bits := SizeBits[Sz];
+  { The digit holds the count less one, so INC and DEC can step by 1 to 16. }
   Reg := (Op shr 4) and 15;
   Cnt := (Op and 15) + 1;
   Words.W[0] := Op; Words.N := 1;
   FetchWords(C, F^, Words);
+  { Operand at an address, optionally indexed. }
   if HasTrail(F^, trAddr) then
   begin
     Addr := C.FetchAddr;
@@ -531,6 +587,7 @@ begin
       Res := C.KDec(V, Cnt, Mask, Bits);
     WrSz(C, Sz, Addr, Res);
   end
+  { Operand that a register points at. }
   else if F^.DIsN then
   begin
     Addr := C.AddrFromReg(Reg);
@@ -543,6 +600,7 @@ begin
   end
   else
   begin
+    { Operand in a register. }
     V := Greg(C, Sz, Reg);
     if Up then
       Res := C.KInc(V, Cnt, Mask, Bits)
@@ -558,6 +616,9 @@ procedure OpDecb(C: TCore; Op: Word; FormIdx: Word); begin IncDec(C, Op, FormIdx
 procedure OpDec(C: TCore; Op: Word; FormIdx: Word); begin IncDec(C, Op, FormIdx, szW, False); end;
 
 { bit/res/set: LSB bit numbering (MAME GET_BIT: 1 shl (op and 15)) }
+{ BIT tests a bit into the Z flag, RES clears it and SET sets it. The bit
+  number is either in the instruction (static) or in a register (dynamic).
+  Bit 0 is the least significant. }
 procedure BitOp(C: TCore; Op: Word; FormIdx: Word; Base: TOpKind; Sz: TSize);
 var
   F: PFormRec;
@@ -573,6 +634,8 @@ begin
   Mask := SizeMask[Sz];
   Words.W[0] := Op; Words.N := 1;
   FetchWords(C, F^, Words);
+  { Static: the bit number is the last digit of the opcode, and the operand
+    may be in memory. }
   if (HasTrail(F^, trAddr)) or
      ((ftImm4 in FormTags[FormIdx]) and (not (ftSsss in FormTags[FormIdx])) and
       (not (ft0000Ssss in FormTags[FormIdx]))) then
@@ -607,6 +670,8 @@ begin
   end
   else
   begin
+    { Dynamic: the bit number comes from a register, and the operand is
+      always a register. }
     Bit := C.Rw(NibOf(Words, F^.SPos)) and 15;
     Dst := NibOf(Words, F^.DPos);
     V := Greg(C, Sz, Dst);
@@ -615,12 +680,14 @@ begin
   end;
   if Base = okBit then
   begin
+    { BIT only sets Z: 1 if the bit was clear. The operand is unchanged. }
     C.Fcw := C.Fcw and not F_Z;
     if (V and Bm) = 0 then
       C.Fcw := C.Fcw or F_Z;
   end
   else
   begin
+    { RES and SET write the changed operand back where it came from. }
     if Base = okRes then
       R := V and not Bm
     else
@@ -640,6 +707,9 @@ procedure OpSetb(C: TCore; Op: Word; FormIdx: Word); begin BitOp(C, Op, FormIdx,
 procedure OpSet(C: TCore; Op: Word; FormIdx: Word); begin BitOp(C, Op, FormIdx, okSet, szW); end;
 
 { memory-destination ops: com/neg/clr/test/tset, register or memory dst }
+{ Kernel picks the operation; the numbers are explained at the case below.
+  All of them read the operand first, even CLR, so CLR of a memory location
+  does a read cycle as well as a write. }
 procedure MemDst(C: TCore; Op: Word; FormIdx: Word; Sz: TSize; Kernel: Integer);
 var
   F: PFormRec;
@@ -650,6 +720,7 @@ begin
   F := @Forms[FormIdx - 1];
   Words.W[0] := Op; Words.N := 1;
   FetchWords(C, F^, Words);
+  { No register field at all: a plain address. }
   if not F^.HasD then
   begin
     Addr := C.FetchAddr;
@@ -658,21 +729,26 @@ begin
   else
   begin
     Dst := NibOf(Words, F^.DPos);
+    { The operand is a register. }
     if (not F^.DIsN) and (F^.TrailCount = 0) then
     begin
       V := Greg(C, Sz, Dst);
       Addr := 0;
     end
+    { An address indexed by a register. }
     else if F^.DIsN and (F^.TrailCount > 0) then
     begin
       Addr := TCore.AddrAdd(C.FetchAddr, C.Rw(Dst));
       V := RdSz(C, Sz, Addr);
     end
+    { A register points at the operand. }
     else if F^.DIsN then
     begin
       Addr := C.AddrFromReg(Dst);
       V := RdSz(C, Sz, Addr);
     end
+    { Remaining layouts: an address, perhaps with the index in the source
+      field. }
     else
     begin
       Addr := C.FetchAddr;
@@ -687,6 +763,8 @@ begin
     2: R := 0;                                                                          { clr }
     3: begin C.KTest(V, SizeMask[Sz], SizeBits[Sz], SizeByte[Sz]); R := $FFFFFFFF; end; { test (no writeback) }
     4: begin                                                                            { tset }
+      { TSET copies the top bit to S and then fills the operand with ones.
+        It is the Z8001's lock primitive. }
       C.Fcw := C.Fcw and not F_S;
       if (V and (LongWord(1) shl (SizeBits[Sz] - 1))) <> 0 then
         C.Fcw := C.Fcw or F_S;
@@ -695,6 +773,7 @@ begin
   else
     raise EMachineError.Create('MemDst: bad kernel');
   end;
+  { Everything but TEST stores its result back where the operand was. }
   if Kernel <> 3 then
   begin
     if F^.HasD and (not F^.DIsN) and (F^.TrailCount = 0) then
@@ -718,6 +797,9 @@ procedure OpTset(C: TCore; Op: Word; FormIdx: Word); begin MemDst(C, Op, FormIdx
 
 { ================================================================ LD }
 
+{ LD in every addressing mode and size. The layout decides what happens;
+  the branches below each handle one group of layouts and return. LD
+  affects no flags. }
 procedure Ld(C: TCore; Op: Word; FormIdx: Word; Sz: TSize);
 var
   F: PFormRec;
@@ -729,11 +811,15 @@ begin
   F := @Forms[FormIdx - 1];
   Words.W[0] := Op; Words.N := 1;
   FetchWords(C, F^, Words);
+  { The one-word form LDB Rbd,#imm, with the byte in the low half of the
+    opcode. }
   if feZcDdddImm8 in FormTags[FormIdx] then
   begin
     C.SetRb(NibOf(Words, F^.DPos), Op and $FF);
     Exit;
   end;
+  { One trailing operand that is an immediate. It is either a value to load
+    or a displacement to add to a base register. }
   if F^.TrailCount = 1 then
     case F^.Trail[0] of
       trImm8, trImm16, trImm32:
@@ -777,6 +863,7 @@ begin
           Exit;
         end;
     end;
+  { Layouts with an address in the instruction. }
   if HasTrail(F^, trAddr) then
   begin
     Addr := C.FetchAddr;
@@ -858,11 +945,14 @@ procedure OpLdb(C: TCore; Op: Word; FormIdx: Word); begin Ld(C, Op, FormIdx, szB
 procedure OpLd(C: TCore; Op: Word; FormIdx: Word); begin Ld(C, Op, FormIdx, szW); end;
 procedure OpLdl(C: TCore; Op: Word; FormIdx: Word); begin Ld(C, Op, FormIdx, szL); end;
 
+{ LDK: load a constant from 0 to 15 into a word register. }
 procedure OpLdk(C: TCore; Op: Word; FormIdx: Word);
 begin
   C.SetRw((Op shr 4) and 15, Op and 15);
 end;
 
+{ LDAR: load the address PC + displacement. The displacement counts from
+  the end of the instruction. }
 procedure OpLdar(C: TCore; Op: Word; FormIdx: Word);
 var
   Dsp: Integer;
@@ -871,13 +961,18 @@ begin
   C.AddrToReg(Op and 15, TCore.AddrAdd(C.Pc, LongWord(Dsp)));
 end;
 
+{ LDR loads or stores relative to the PC. A layout with a source register
+  field (ssss) is the store direction. }
 procedure OpLdr(C: TCore; Op: Word; FormIdx: Word);
 var
   F: PFormRec;
   A: LongWord;
 begin
   F := @Forms[FormIdx - 1];
-  A := TCore.AddrAdd(C.Pc, LongWord(SmallInt(C.FetchW)));
+  { The displacement counts from the end of the instruction, so FetchW,
+    which moves the PC, has to come before C.Pc is read. }
+  A := LongWord(SmallInt(C.FetchW));
+  A := TCore.AddrAdd(C.Pc, A);
   if ftSsss in FormTags[FormIdx] then
     C.WrW(A, C.Rw(Op and 15))
   else
@@ -890,7 +985,8 @@ var
   A: LongWord;
 begin
   F := @Forms[FormIdx - 1];
-  A := TCore.AddrAdd(C.Pc, LongWord(SmallInt(C.FetchW)));
+  A := LongWord(SmallInt(C.FetchW));
+  A := TCore.AddrAdd(C.Pc, A);
   if ftSsss in FormTags[FormIdx] then
     C.WrB(A, C.Rb(Op and 15))
   else
@@ -903,13 +999,17 @@ var
   A: LongWord;
 begin
   F := @Forms[FormIdx - 1];
-  A := TCore.AddrAdd(C.Pc, LongWord(SmallInt(C.FetchW)));
+  A := LongWord(SmallInt(C.FetchW));
+  A := TCore.AddrAdd(C.Pc, A);
   if ftSsss in FormTags[FormIdx] then
     C.WrL(A, C.Rl(Op and 15))
   else
     C.SetRl(Op and 15, C.RdL(A));
 end;
 
+{ LDA: compute an address and put it in a register (a pair in segmented
+  mode) without touching memory. Three layouts: base plus displacement,
+  base plus index register, and a plain or indexed address. }
 procedure OpLda(C: TCore; Op: Word; FormIdx: Word);
 var
   F: PFormRec;
@@ -950,6 +1050,8 @@ begin
     if F^.SIsN then
     begin
       Base := NibOf(Words, F^.SPos);
+      { The index is read before the destination is written, in case they
+        are the same register. }
       Temp := C.Rw(Base);
     end;
     C.AddrToReg(Dst, Addr);
@@ -960,6 +1062,9 @@ begin
     raise EMachineError.Create('lda form ' + F^.Handler);
 end;
 
+{ LDM: load or store up to 16 consecutive word registers. The second word
+  holds the first register's number and the count less one. SubOp 1 loads
+  from memory, 9 stores to it. }
 procedure OpLdm(C: TCore; Op: Word; FormIdx: Word);
 var
   F: PFormRec;
@@ -992,6 +1097,7 @@ begin
     else
       C.WrW(Addr, C.Rw(Reg));
     Addr := TCore.AddrAdd(Addr, 2);
+    { Register numbers wrap from 15 back to 0. }
     Reg := (Reg + 1) and 15;
     Dec(Cnt);
   end;
@@ -999,6 +1105,7 @@ end;
 
 { ================================================================ EX }
 
+{ EX: exchange a register with another register or with memory. }
 procedure Ex(C: TCore; Op: Word; FormIdx: Word; Sz: TSize);
 var
   F: PFormRec;
@@ -1035,6 +1142,9 @@ procedure OpExb(C: TCore; Op: Word; FormIdx: Word); begin Ex(C, Op, FormIdx, szB
 
 { ============================================================ stack }
 
+{ Push a word through any address register, not only the stack pointer. The
+  address drops first, rounding down if it was odd, and then the store
+  happens. }
 procedure PushPairW(C: TCore; Reg: Integer; V: Word);
 var
   Sp: Word;
@@ -1052,6 +1162,7 @@ begin
   C.WrW(C.AddrFromReg(Reg), V);
 end;
 
+{ The same for a long, which takes 4 bytes. }
 procedure PushPairL(C: TCore; Reg: Integer; V: LongWord);
 var
   Sp: Word;
@@ -1069,6 +1180,7 @@ begin
   C.WrL(C.AddrFromReg(Reg), V);
 end;
 
+{ Pop a word: load, then step the address register up. }
 function PopPairW(C: TCore; Reg: Integer): Word;
 var
   Sp: Word;
@@ -1086,6 +1198,7 @@ begin
   end;
 end;
 
+{ Pop a long. }
 function PopPairL(C: TCore; Reg: Integer): LongWord;
 var
   Sp: Word;
@@ -1103,6 +1216,7 @@ begin
   end;
 end;
 
+{ PUSH: the value can be an immediate, a memory operand or a register. }
 procedure OpPush(C: TCore; Op: Word; FormIdx: Word);
 var
   F: PFormRec;
@@ -1135,6 +1249,7 @@ begin
   PushPairW(C, NibOf(Words, F^.DPos), Val);
 end;
 
+{ PUSHL: as PUSH, for a long. }
 procedure OpPushl(C: TCore; Op: Word; FormIdx: Word);
 var
   F: PFormRec;
@@ -1171,6 +1286,7 @@ begin
   PushPairL(C, NibOf(Words, F^.DPos), Val);
 end;
 
+{ POP: the destination can be a register or a memory operand. }
 procedure OpPop(C: TCore; Op: Word; FormIdx: Word);
 var
   F: PFormRec;
@@ -1181,6 +1297,7 @@ begin
   F := @Forms[FormIdx - 1];
   Words.W[0] := Op; Words.N := 1;
   FetchWords(C, F^, Words);
+  { The value is popped before the destination address is worked out. }
   Val := PopPairW(C, NibOf(Words, F^.SPos));
   if HasTrail(F^, trAddr) then
   begin
@@ -1195,6 +1312,7 @@ begin
     C.SetRw(NibOf(Words, F^.DPos), Val);
 end;
 
+{ POPL: as POP, for a long. }
 procedure OpPopl(C: TCore; Op: Word; FormIdx: Word);
 var
   F: PFormRec;
@@ -1221,6 +1339,8 @@ end;
 
 { ======================================================== mult/div }
 
+{ MULT: signed 16 x 16 to 32 bits. The destination pair's low word is one
+  factor and the whole pair receives the product. }
 procedure OpMult(C: TCore; Op: Word; FormIdx: Word);
 var
   F: PFormRec;
@@ -1242,10 +1362,13 @@ begin
   C.Fcw := C.Fcw and not (F_C or F_Z or F_S or F_PV);
   ZsRes := LongWord(Res) and $FFFFFFFF;
   C.Zs(ZsRes, 32, $FFFFFFFF);
+  { C reports that the product does not fit in 16 bits, so the high word
+    matters. }
   if (Res < -$8000) or (Res >= $8000) then
     C.Fcw := C.Fcw or F_C;
 end;
 
+{ The 64-bit version of TCore.Zs. }
 procedure Zs64(C: TCore; var Res: QWord; Bits: Integer; Mask: QWord);
 begin
   Res := Res and Mask;
@@ -1255,6 +1378,7 @@ begin
     C.Fcw := C.Fcw or F_S;
 end;
 
+{ MULTL: signed 32 x 32 to 64 bits, with the result in a register quad. }
 procedure OpMultl(C: TCore; Op: Word; FormIdx: Word);
 var
   F: PFormRec;
@@ -1278,10 +1402,15 @@ begin
   C.Fcw := C.Fcw and not (F_C or F_Z or F_S or F_PV);
   ZsRes := QWord(Res);
   Zs64(C, ZsRes, 64, QWord($FFFFFFFFFFFFFFFF));
+  { C reports that the product does not fit in 32 bits. }
   if (Res < -$80000000) or (Res >= $80000000) then
     C.Fcw := C.Fcw or F_C;
 end;
 
+{ Signed division for DIV and DIVL. Dest is the dividend, Val the divisor
+  and Bits the quotient's width. SetRes picks the register layout of the
+  result: 0 for a pair (word remainder, word quotient), 1 for a quad (long
+  remainder, long quotient). The remainder is in the high half. }
 procedure DivGeneric(C: TCore; Dest, Val: Int64; Bits: Integer;
   SetRes: Integer; Dst: Byte);
 var
@@ -1291,11 +1420,15 @@ var
   ZsRes: LongWord;
 begin
   C.Fcw := C.Fcw and not (F_C or F_Z or F_S or F_PV);
+  { Dividing by zero does not trap: it sets Z and P/V and leaves the
+    registers as they were. }
   if Val = 0 then
   begin
     C.Fcw := C.Fcw or F_Z or F_PV;
     Exit;
   end;
+  { Divide the magnitudes and then restore the signs. The quotient rounds
+    toward zero and the remainder takes the dividend's sign. }
   QSign := (Dest < 0) <> (Val < 0);
   Q := Abs(Dest) div Abs(Val);
   Rem := Abs(Dest) mod Abs(Val);
@@ -1305,6 +1438,10 @@ begin
     Rem := -Rem;
   Lim := (Int64(1) shl (Bits - 1)) - 1;
   Mask := LongWord((Int64(1) shl Bits) - 1);
+  { The quotient does not fit. P/V says so. When it is over by only one
+    bit, C is set and S holds the sign, which between them give software
+    the missing bit. Note that the registers are still written below, with
+    a truncated quotient. }
   if (Q < -(Int64(1) shl (Bits - 1))) or (Q > Lim) then
   begin
     C.Fcw := C.Fcw or F_PV;
@@ -1331,6 +1468,7 @@ begin
                  (QWord(LongWord(Q)) and $FFFFFFFF));
 end;
 
+{ DIV: 32-bit dividend in a pair, 16-bit divisor. }
 procedure OpDiv(C: TCore; Op: Word; FormIdx: Word);
 var
   F: PFormRec;
@@ -1346,6 +1484,7 @@ begin
              Int64(SmallInt(Src)), 16, 0, NibOf(Words, F^.DPos));
 end;
 
+{ DIVL: 64-bit dividend in a quad, 32-bit divisor. }
 procedure OpDivl(C: TCore; Op: Word; FormIdx: Word);
 var
   F: PFormRec;
@@ -1363,6 +1502,9 @@ end;
 
 { ================================================= shifts/rotates }
 
+{ Shifts by a constant: SLA, SRA, SLL, SRL at each size. The assembler's
+  left and right forms are one instruction, whose count word is positive
+  for left and negative for right. }
 procedure ShiftStatic(C: TCore; Op: Word; KindIn: TOpKind; Sz: TSize);
 var
   Mask: LongWord;
@@ -1380,6 +1522,7 @@ begin
   else
     SigCnt := SmallInt(Raw);
   Kind := KindIn;
+  { A negative count turns the shift into its right-hand version. }
   if SigCnt < 0 then
   begin
     Cnt := LongWord(-SigCnt);
@@ -1396,6 +1539,9 @@ begin
   C.Fcw := C.Fcw and not (F_C or F_Z or F_S or F_PV);
   V := 0;
   CBit := 0;
+  { Shift one place at a time so the flags come out right. CBit ends up as
+    the last bit shifted out. V collects whether the sign bit changed at
+    any step, not just between start and finish. }
   for I := 1 to Cnt do
   begin
     Prev := Res;
@@ -1409,6 +1555,7 @@ begin
       CBit := Res and 1;
       Res := Res shr 1;
     end
+    { Arithmetic right shift: the sign bit is copied back in. }
     else
     begin
       CBit := Res and 1;
@@ -1431,6 +1578,8 @@ procedure OpSla(C: TCore; Op: Word; FormIdx: Word); begin ShiftStatic(C, Op, okS
 procedure OpSlll(C: TCore; Op: Word; FormIdx: Word); begin ShiftStatic(C, Op, okSll, szL); end;
 procedure OpSlal(C: TCore; Op: Word; FormIdx: Word); begin ShiftStatic(C, Op, okSla, szL); end;
 
+{ SDA and SDL: as ShiftStatic, but the count comes from the low byte of a
+  register. A count of 0 changes nothing except the flags. }
 procedure ShiftDyn(C: TCore; Op: Word; FormIdx: Word; Kind: TOpKind; Sz: TSize);
 var
   F: PFormRec;
@@ -1466,6 +1615,8 @@ begin
     else
     begin
       CBit := Res and 1;
+      { Arithmetic keeps the sign on the way right; logical shifts in a 0.
+        Left shifts are the same for both. }
       if Kind = okSda then
         Res := (Res shr 1) or (Res and (LongWord(1) shl (Bits - 1)))
       else
@@ -1488,6 +1639,9 @@ procedure OpSdl(C: TCore; Op: Word; FormIdx: Word); begin ShiftDyn(C, Op, FormId
 procedure OpSdal(C: TCore; Op: Word; FormIdx: Word); begin ShiftDyn(C, Op, FormIdx, okSda, szL); end;
 procedure OpSdll(C: TCore; Op: Word; FormIdx: Word); begin ShiftDyn(C, Op, FormIdx, okSdl, szL); end;
 
+{ Rotates by one or two places. RL and RR rotate the operand by itself; RLC
+  and RRC rotate it through the carry flag, so the carry is an extra bit of
+  the operand. }
 procedure Rot(C: TCore; Op: Word; Kind: TOpKind; Sz: TSize);
 var
   Mask: LongWord;
@@ -1499,9 +1653,12 @@ var
 begin
   Mask := SizeMask[Sz];
   Bits := SizeBits[Sz];
+  { Bit 1 of the opcode selects two places instead of one. }
   Cnt := 1 + ((Op shr 1) and 1);
   Dst := (Op shr 4) and 15;
   Res := Greg(C, Sz, Dst);
+  { The incoming carry is saved because the flags are cleared before the
+    first step uses it. }
   CarryIn := (C.Fcw and F_C) <> 0;
   C.Fcw := C.Fcw and not (F_C or F_Z or F_S or F_PV);
   V := 0;
@@ -1521,6 +1678,8 @@ begin
     else if Kind = okRlc then
     begin
       if First then
+        { The first step takes the original carry, the second the carry
+          that the first produced. }
         Cin := LongWord(Ord(CarryIn))
       else
         Cin := LongWord(Ord((C.Fcw and F_C) <> 0));
@@ -1553,6 +1712,8 @@ begin
     First := False;
   end;
   C.Zs(Res, Bits, Mask);
+  { For RR, the bit that left at the bottom is now the top bit, so C is
+    copied from there. }
   if (Kind = okRr) and ((Res and (LongWord(1) shl (Bits - 1))) <> 0) then
     C.Fcw := C.Fcw or F_C;
   if V <> 0 then
@@ -1569,6 +1730,10 @@ procedure OpRr(C: TCore; Op: Word; FormIdx: Word); begin Rot(C, Op, okRr, szW); 
 procedure OpRrcb(C: TCore; Op: Word; FormIdx: Word); begin Rot(C, Op, okRrc, szB); end;
 procedure OpRrc(C: TCore; Op: Word; FormIdx: Word); begin Rot(C, Op, okRrc, szW); end;
 
+{ RLDB rotates decimal digits left between two byte registers: A's low
+  digit moves to its high digit, B's low digit fills A's low digit, and A's
+  old high digit goes into B's low digit. B's high digit is untouched. A
+  chain of these shifts a multi-digit BCD number. }
 procedure OpRldb(C: TCore; Op: Word; FormIdx: Word);
 var
   A, B, Tmp: Byte;
@@ -1578,6 +1743,7 @@ begin
   Tmp := C.Rb(A);
   C.SetRb(A, ((C.Rb(A) shl 4) or (C.Rb(B) and $0F)) and $FF);
   C.SetRb(B, (C.Rb(B) and $F0) or (Tmp shr 4));
+  { Z and S describe the final value of B. }
   C.Fcw := C.Fcw and not (F_Z or F_S);
   if C.Rb(B) = 0 then
     C.Fcw := C.Fcw or F_Z
@@ -1585,6 +1751,7 @@ begin
     C.Fcw := C.Fcw or F_S;
 end;
 
+{ RRDB: the same rotation in the other direction. }
 procedure OpRrdb(C: TCore; Op: Word; FormIdx: Word);
 var
   A, B, Tmp: Byte;
@@ -1603,6 +1770,8 @@ end;
 
 { ================================================== control flow }
 
+{ JR: a conditional jump of -128 to +127 words, taken from the end of the
+  instruction. }
 procedure OpJr(C: TCore; Op: Word; FormIdx: Word);
 var
   Cond: Integer;
@@ -1614,6 +1783,8 @@ begin
     C.SetPc(TCore.AddrAdd(C.Pc, LongWord(Dsp)));
 end;
 
+{ DJNZ: count a word register down and loop until it is 0. The jump is
+  always backwards, by up to 127 words. }
 procedure OpDjnz(C: TCore; Op: Word; FormIdx: Word);
 var
   D: Integer;
@@ -1627,6 +1798,7 @@ begin
     C.SetPc(TCore.AddrSub(C.Pc, Dsp));
 end;
 
+{ DBJNZ: the same with a byte register. }
 procedure OpDbjnz(C: TCore; Op: Word; FormIdx: Word);
 var
   D: Integer;
@@ -1640,6 +1812,8 @@ begin
     C.SetPc(TCore.AddrSub(C.Pc, Dsp));
 end;
 
+{ CALR: call relative to the PC. The 12-bit displacement is subtracted, so
+  going forward means a negative field, which has bit 11 set. }
 procedure OpCalr(C: TCore; Op: Word; FormIdx: Word);
 var
   D, Dsp: LongWord;
@@ -1653,6 +1827,8 @@ begin
   C.SetPc(TCore.AddrAdd(C.Pc, Dsp));
 end;
 
+{ JP: jump to an address, an indexed address or a register's address if the
+  condition holds. The operand words are consumed either way. }
 procedure OpJp(C: TCore; Op: Word; FormIdx: Word);
 var
   F: PFormRec;
@@ -1676,6 +1852,7 @@ begin
     C.SetPcReg(NibOf(Words, F^.DPos));
 end;
 
+{ CALL: push the address of the next instruction, then jump. }
 procedure OpCall(C: TCore; Op: Word; FormIdx: Word);
 var
   F: PFormRec;
@@ -1700,6 +1877,7 @@ begin
   end;
 end;
 
+{ RET: return if the condition holds. }
 procedure OpRet(C: TCore; Op: Word; FormIdx: Word);
 begin
   if C.Cc(Op and 15) then
@@ -1711,6 +1889,9 @@ begin
   end;
 end;
 
+{ IRET: leave a trap or interrupt handler. It undoes DeliverTrap: drop the
+  identifier word, then restore the FCW and the PC. The FCW is loaded last
+  because it may switch away from the stack in use. }
 procedure OpIret(C: TCore; Op: Word; FormIdx: Word);
 var
   Fcw: Word;
@@ -1726,6 +1907,7 @@ begin
   C.ChangeFcw(Fcw);
 end;
 
+{ HALT: stop until an interrupt arrives. }
 procedure OpHalt(C: TCore; Op: Word; FormIdx: Word);
 begin
   if C.Priv then
@@ -1737,6 +1919,8 @@ procedure OpNop(C: TCore; Op: Word; FormIdx: Word);
 begin
 end;
 
+{ SC and BPT only raise a request here. The trap itself is delivered at the
+  start of the next step, with the PC already past this instruction. }
 procedure OpSc(C: TCore; Op: Word; FormIdx: Word);
 begin
   C.TrapReq := TRAP_SYSCALL;
@@ -1749,6 +1933,14 @@ end;
 
 { ======================================================== block }
 
+{ LDI, LDIR, LDD, LDDR: copy one element from memory to memory, step both
+  pointers and count down.
+
+  The second word holds the count register, the other pointer register and
+  a last digit whose bit 3 is set for the non-repeating forms. A repeating
+  instruction does one element per step and then moves the PC back onto
+  itself. Interrupts can therefore be taken between elements, as on the
+  real chip. }
 procedure BlockMove(C: TCore; Op: Word; FormIdx: Word; Down: Boolean; Sz: TSize);
 var
   W2, SrcReg, Cnt, DstReg, Cc, Step, Sa, Da, NewCnt: LongWord;
@@ -1774,16 +1966,22 @@ begin
   C.AddToAddrReg(DstReg, Step);
   NewCnt := (LongWord(C.Rw(Cnt)) - 1) and $FFFF;
   C.SetRw(Cnt, NewCnt);
+  { P/V is set when the count runs out. }
   if NewCnt <> 0 then
   begin
     C.Fcw := C.Fcw and not F_PV;
     if (Cc and 8) = 0 then
+      { Back over both instruction words, to run the same instruction
+        again. }
       C.Advance(LongWord(-4));
   end
   else
     C.Fcw := C.Fcw or F_PV;
 end;
 
+{ CPI, CPIR, CPD, CPDR: compare a register with successive memory elements.
+  Z is set when the chosen condition holds, and the repeating forms stop
+  there or when the count runs out. }
 procedure BlockCp(C: TCore; Op: Word; FormIdx: Word; Down, Rep: Boolean; Sz: TSize);
 var
   W2, SrcReg, Cnt, Dst, Cc, Step, Sa, NewCnt: LongWord;
@@ -1799,9 +1997,13 @@ begin
     Step := 2;
   Sa := C.AddrFromReg(SrcReg);
   if Sz = szB then
+    { KSub is used for its flags. Passing False for ByteOp keeps it from
+      changing DA and H. }
     C.KSub(C.Rb(Dst), C.RdB(Sa), $FF, 8, False)
   else
     C.KSub(C.Rw(Dst), C.RdW(Sa), $FFFF, 16, False);
+  { Z no longer means "equal"; it means "the condition in the instruction
+    was met". }
   if C.Cc(Cc) then
     C.Fcw := C.Fcw or F_Z
   else
@@ -1821,6 +2023,8 @@ begin
     C.Fcw := C.Fcw or F_PV;
 end;
 
+{ CPSI, CPSIR, CPSD, CPSDR: compare two memory strings element by element,
+  otherwise as BlockCp. }
 procedure BlockString(C: TCore; Op: Word; FormIdx: Word; Down, Rep: Boolean; Sz: TSize);
 var
   W2, SrcReg, Cnt, DstReg, Cc, Step, Sa, Da, NewCnt: LongWord;
@@ -1860,6 +2064,8 @@ begin
     C.Fcw := C.Fcw or F_PV;
 end;
 
+{ TRIB and its relatives: translate a string in place. Each byte is
+  replaced by the entry it selects in a 256-byte table. }
 procedure TrInplace(C: TCore; Op: Word; Down, Rep: Boolean);
 var
   W2, DstReg, Cnt, Tbl, Da, Xlt, NewCnt: LongWord;
@@ -1871,6 +2077,8 @@ begin
   Da := C.AddrFromReg(DstReg);
   Xlt := C.RdB(TCore.AddrAdd(C.AddrFromReg(Tbl), C.RdB(Da)));
   C.WrB(Da, Xlt);
+  { The table entry is also left in RH1. The architecture calls RH1's
+    contents undefined afterwards. }
   C.SetRb(1, Xlt);
   if Down then
     C.SubFromAddrReg(DstReg, 1)
@@ -1888,6 +2096,10 @@ begin
     C.Fcw := C.Fcw or F_PV;
 end;
 
+{ TRTIB and its relatives: look each byte up in a table without changing
+  the string. The entry goes to RH1, and the repeating forms stop at the
+  first non-zero one. This is how a string is scanned for any of a set of
+  characters. }
 procedure TrTest(C: TCore; Op: Word; Down, Rep: Boolean);
 var
   W2, DstReg, Cnt, Tbl, Da, Xlt, NewCnt: LongWord;
@@ -1919,6 +2131,8 @@ begin
     C.Fcw := C.Fcw or F_PV;
 end;
 
+{ Block instructions come in byte (opcode BA hex) and word (BB hex)
+  versions. }
 function BlockSz(FormIdx: Word): TSize; inline;
 begin
   if ftByteBlock in FormTags[FormIdx] then
@@ -1927,6 +2141,10 @@ begin
     Result := szW;
 end;
 
+{ In the block families one opcode word covers several instructions, and a
+  digit of the second word tells them apart. These handlers turn that
+  digit, read from the layout tags, into the direction and repeat
+  arguments. }
 procedure OpLdi(C: TCore; Op: Word; FormIdx: Word);
 var F: PFormRec;
 begin
@@ -1960,13 +2178,14 @@ procedure OpLdirb(C: TCore; Op: Word; FormIdx: Word); begin OpLdir(C, Op, FormId
 procedure OpLddb(C: TCore; Op: Word; FormIdx: Word); begin OpLdd(C, Op, FormIdx); end;
 procedure OpLddrb(C: TCore; Op: Word; FormIdx: Word); begin OpLddr(C, Op, FormIdx); end;
 
+{ All the compare-memory variants arrive here. }
 procedure OpCpi(C: TCore; Op: Word; FormIdx: Word);
 var F: PFormRec;
 begin
   F := @Forms[FormIdx - 1];
   BlockCp(C, Op, FormIdx,
-          (ft1000 in FormTags[FormIdx]) or (ft1100 in FormTags[FormIdx]),
-          (ft0100 in FormTags[FormIdx]) or (ft1100 in FormTags[FormIdx]),
+          (ft1000 in FormTags[FormIdx]) or (ft1100 in FormTags[FormIdx]),  { counting down }
+          (ft0100 in FormTags[FormIdx]) or (ft1100 in FormTags[FormIdx]),  { repeating }
           BlockSz(FormIdx));
 end;
 
@@ -1978,13 +2197,14 @@ procedure OpCpirb(C: TCore; Op: Word; FormIdx: Word); begin OpCpi(C, Op, FormIdx
 procedure OpCpdb(C: TCore; Op: Word; FormIdx: Word); begin OpCpi(C, Op, FormIdx); end;
 procedure OpCpdrb(C: TCore; Op: Word; FormIdx: Word); begin OpCpi(C, Op, FormIdx); end;
 
+{ All the compare-strings variants arrive here. }
 procedure OpCpsi(C: TCore; Op: Word; FormIdx: Word);
 var F: PFormRec;
 begin
   F := @Forms[FormIdx - 1];
   BlockString(C, Op, FormIdx,
-              (ft1010 in FormTags[FormIdx]) or (ft1110 in FormTags[FormIdx]),
-              (ft0110 in FormTags[FormIdx]) or (ft1110 in FormTags[FormIdx]),
+              (ft1010 in FormTags[FormIdx]) or (ft1110 in FormTags[FormIdx]),  { counting down }
+              (ft0110 in FormTags[FormIdx]) or (ft1110 in FormTags[FormIdx]),  { repeating }
               BlockSz(FormIdx));
 end;
 
@@ -1996,6 +2216,7 @@ procedure OpCpsirb(C: TCore; Op: Word; FormIdx: Word); begin OpCpsi(C, Op, FormI
 procedure OpCpsdb(C: TCore; Op: Word; FormIdx: Word); begin OpCpsi(C, Op, FormIdx); end;
 procedure OpCpsdrb(C: TCore; Op: Word; FormIdx: Word); begin OpCpsi(C, Op, FormIdx); end;
 
+{ Translate, in all four variants. }
 procedure OpTrib(C: TCore; Op: Word; FormIdx: Word);
 var F: PFormRec;
 begin
@@ -2014,6 +2235,7 @@ end;
 procedure OpTrdb(C: TCore; Op: Word; FormIdx: Word); begin OpTrib(C, Op, FormIdx); end;
 procedure OpTrdrb(C: TCore; Op: Word; FormIdx: Word); begin OpTrirb(C, Op, FormIdx); end;
 
+{ Translate and test, in all four variants. }
 procedure OpTrtib(C: TCore; Op: Word; FormIdx: Word);
 var F: PFormRec;
 begin
@@ -2034,6 +2256,8 @@ procedure OpTrtdrb(C: TCore; Op: Word; FormIdx: Word); begin OpTrtirb(C, Op, For
 
 { ==================================================== flag ops }
 
+{ TCC: set bit 0 of a register if the condition holds. Otherwise leave the
+  register alone. }
 procedure OpTcc(C: TCore; Op: Word; FormIdx: Word);
 var
   D: Integer;
@@ -2052,6 +2276,8 @@ begin
     C.SetRb(D, C.Rb(D) or 1);
 end;
 
+{ These three name the flags to change with a mask in the opcode, in the
+  same positions as in the FCW. }
 procedure OpSetflg(C: TCore; Op: Word; FormIdx: Word);
 begin
   C.Fcw := C.Fcw or (Op and FLAG_MASK4);
@@ -2069,6 +2295,8 @@ end;
 
 { ==================================================== ldctl }
 
+{ LDCTL: move a word between a register and a control register. Bit 3 of
+  the opcode set means towards the control register. Privileged. }
 procedure OpLdctl(C: TCore; Op: Word; FormIdx: Word);
 var
   Ctrl, Reg: Integer;
@@ -2082,12 +2310,12 @@ begin
   begin
     V := C.Rw(Reg);
     case Ctrl of
-      2: C.ChangeFcw(V);
-      3: C.Refresh := V;
-      4: C.PsapSeg := V;
-      5: C.PsapOff := V;
-      6: C.NspSeg := V;
-      7: C.NspOff := V;
+      2: C.ChangeFcw(V);  { FCW: may switch mode and stacks }
+      3: C.Refresh := V;  { refresh }
+      4: C.PsapSeg := V;  { PSAP segment }
+      5: C.PsapOff := V;  { PSAP offset }
+      6: C.NspSeg := V;  { normal-mode R14 }
+      7: C.NspOff := V;  { normal-mode R15 }
     end;
   end
   else
@@ -2119,6 +2347,9 @@ begin
     C.SetRb(Reg, C.Fcw and $FC);
 end;
 
+{ LDPS: load a new FCW and PC from memory in one step. The segmented block
+  starts with a reserved word, as PSA entries do; the non-segmented one
+  does not. }
 procedure OpLdps(C: TCore; Op: Word; FormIdx: Word);
 var
   F: PFormRec;
@@ -2132,6 +2363,8 @@ begin
     A := C.FetchAddr
   else
     A := C.AddrFromReg((Op shr 4) and 15);
+  { Noted before the FCW is changed, because it decides how the PC is to be
+    read. }
   Seg := C.SegMode;
   if Seg then
   begin
@@ -2152,12 +2385,17 @@ end;
 
 { ============================================ EPU escapes / misc }
 
+{ An opcode meant for an extended processing unit such as a floating point
+  chip. Without one it traps, so that software can emulate the unit. If the
+  FCW claims that a unit is present, nothing is done. }
 procedure OpExt(C: TCore; Op: Word; FormIdx: Word);
 begin
   if (C.Fcw and F_EPU) = 0 then
     C.TrapReq := TRAP_EPU;
 end;
 
+{ MSET, MRES, MBIT and MREQ handle the multi-micro lines, by which several
+  CPUs share a resource. }
 procedure OpMset(C: TCore; Op: Word; FormIdx: Word);
 begin
   if C.Priv then Exit;
@@ -2189,6 +2427,8 @@ begin
     C.Fcw := C.Fcw and not (F_S or F_Z);
 end;
 
+{ DI: a 0 bit in the instruction disables that interrupt; bit 1 is
+  vectored, bit 0 non-vectored. }
 procedure OpDi(C: TCore; Op: Word; FormIdx: Word);
 var
   I2: Integer;
@@ -2198,6 +2438,7 @@ begin
   C.ChangeFcw(C.Fcw and ((I2 shl 11) or $E7FF));
 end;
 
+{ EI: a 0 bit in the instruction enables that interrupt. }
 procedure OpEi(C: TCore; Op: Word; FormIdx: Word);
 var
   I2: Integer;
@@ -2207,6 +2448,7 @@ begin
   C.ChangeFcw(C.Fcw or (((not I2) and 3) shl 11));
 end;
 
+{ Sign extension: byte to word, word to long and long to quad. }
 procedure OpExtsb(C: TCore; Op: Word; FormIdx: Word);
 var
   D: Integer;
@@ -2231,6 +2473,9 @@ begin
   C.SetRq(D, QWord(Int64(LongInt(C.Rl((D and $C) + 2)))));
 end;
 
+{ DAB: correct the result of a byte add or subtract so that it is valid
+  packed BCD. DA says which of the two it was. 6 is added to or taken from
+  each digit that went past 9 or that carried. }
 procedure OpDab(C: TCore; Op: Word; FormIdx: Word);
 var
   D: Integer;
@@ -2267,6 +2512,9 @@ end;
 
 { ==================================================== I/O }
 
+{ IN, OUT and their Special I/O versions. The port number is in the
+  instruction or in a register. Mode tells the board which of the two I/O
+  spaces is meant. }
 procedure IoOp(C: TCore; Op: Word; FormIdx: Word; IsIn: Boolean; Sz: TSize;
   Special: Boolean);
 var
@@ -2283,6 +2531,7 @@ begin
     Mode := 0;
   Words.W[0] := Op; Words.N := 1;
   FetchWords(C, F^, Words);
+  { Direct: the port number follows the opcode. }
   if F^.TrailCount > 0 then
   begin
     Port := C.FetchW;
@@ -2293,6 +2542,7 @@ begin
   end
   else
   begin
+    { Indirect: a register holds the port number. }
     if IsIn then
     begin
       Port := C.Rw(NibOf(Words, F^.SPos));
@@ -2322,6 +2572,7 @@ begin
   end;
 end;
 
+{ All I/O is privileged; Priv requests the trap and the handler gives up. }
 procedure OpIn(C: TCore; Op: Word; FormIdx: Word);
 begin
   if C.Priv then Exit;
@@ -2370,6 +2621,9 @@ begin
   IoOp(C, Op, FormIdx, False, szB, True);
 end;
 
+{ The block I/O instructions: move one element between memory and a port,
+  step the memory pointer and count down. The port number does not change.
+  Repetition works as described at BlockMove. }
 procedure OpBlockIo(C: TCore; Op: Word; FormIdx: Word; IsIn: Boolean;
   Sz: TSize; Special, Down: Boolean);
 var
@@ -2390,6 +2644,8 @@ begin
     Step := 2
   else
     Step := 1;
+  { The first register field is the source and the one in the second word
+    the destination, so the port's place depends on the direction. }
   if IsIn then
   begin
     PortReg := Reg1;
@@ -2444,6 +2700,8 @@ begin
     C.Fcw := C.Fcw or F_PV;
 end;
 
+{ Work out every layout's tags once, at start-up. FormTags is indexed as
+  FormIdx is, one higher than Forms. }
 procedure InitFormTags;
 var
   I: Integer;
@@ -2458,6 +2716,8 @@ begin
     for T := Low(TagName) to High(TagName) do
       if Forms[I].Handler = TagName[T] then
         Include(FormTags[I + 1], T);
+    { The third character of the name is the opcode's second hex digit, so
+      "ZBA..." is a byte instruction. }
     if (Length(Forms[I].Handler) >= 3) and (Forms[I].Handler[3] = 'A') then
       Include(FormTags[I + 1], ftByteBlock);
   end;

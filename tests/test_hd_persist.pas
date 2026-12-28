@@ -15,6 +15,7 @@ implementation
 uses
   SysUtils, Classes, C900P.Hdc, z8001_kit;
 
+{ Makes a file of Size bytes that all have the value Fill. }
 procedure WriteFile(const Path: string; Size: Integer; Fill: Byte);
 var
   Fs: TFileStream;
@@ -32,6 +33,7 @@ begin
   end;
 end;
 
+{ Reads one byte of a file, to see what really reached the disk. }
 function FileByte(const Path: string; Off: Integer): Integer;
 var
   Fs: TFileStream;
@@ -47,6 +49,8 @@ begin
   end;
 end;
 
+{ Everything happens in a private folder under the temp directory, named
+  after the process so that parallel runs do not collide. }
 function RunHdPersist: Integer;
 var
   Dir, Img, Work, Odd: string;
@@ -58,12 +62,14 @@ begin
   Dir := IncludeTrailingPathDelimiter(GetTempDir(False)) +
     'c900p-hdpersist-' + IntToStr(GetProcessID);
   ForceDirectories(Dir);
-  Img := Dir + '/disk.bin';
-  Work := Img + '.work';
-  Odd := Dir + '/odd.bin';
+  Img := Dir + '/disk.bin';  { the original image }
+  Work := Img + '.work';  { the working copy }
+  Odd := Dir + '/odd.bin';  { an image of another size }
   WriteFile(Img, 4 * 512, $00);
   WriteFile(Odd, 3 * 512, $77);
 
+  { First drive: becomes dirty only when written, and saves to the working
+    copy. It must never touch the original. }
   D := TDrive.Create(Img, True);
   Check('fresh drive is clean', not D.Dirty);
   R := D.ReadBlocks(1, 1);
@@ -77,10 +83,12 @@ begin
   Check('save clears dirty', not D.Dirty);
   Check('work copy has the write', FileExists(Work) and
     (FileByte(Work, 2 * 512) = $5A), '');
-  Check('no .tmp left behind', not FileExists(Work + '.tmp'));
+  Check('no .tmp left behind', not FileExists(Work + '.tmp'));  { it writes to a temporary file, then renames it }
   Check('original image untouched', FileByte(Img, 2 * 512) = $00,
     IntToHex(FileByte(Img, 2 * 512), 2));
 
+  { Second drive, as after a restart: starts from the original image and
+    then loads the working copy over it. }
   D2 := TDrive.Create(Img, True);
   Check('new drive starts from the original', D2.ReadBlocks(2, 1)[0] = $00);
   Check('work copy loads over it', D2.LoadContents(Work));
@@ -90,11 +98,12 @@ begin
   Check('refusal leaves bytes alone', D2.ReadBlocks(2, 1)[0] = $5A);
   Check('missing file refused', not D2.LoadContents(Dir + '/none.bin'));
 
+  { Saving again must replace the old working copy. }
   D2.WriteBlocks(0, Blk);
   D2.SaveContents(Work);
   Check('second save replaces the work copy', FileByte(Work, 0) = $5A);
 
-  D.Free;
+  D.Free;  { clean up }
   D2.Free;
   DeleteFile(Img);
   DeleteFile(Work);

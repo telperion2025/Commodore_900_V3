@@ -28,6 +28,7 @@ type /etc/umount /dev/fd1
 prompt 100000000
 type ls /work/um /work/um/src2
 prompt
+# All sources are on the hard disk now; the tests can start.
 dump after-copy
 type cd /work/um
 prompt

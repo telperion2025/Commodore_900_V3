@@ -9,6 +9,8 @@ import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 from cofs_pack import Fs
 
+# Follow a path from the root directory and return the inode number, or
+# None when it does not exist.
 def lookup(fs, path):
     ino = 2
     for part in [p for p in path.split('/') if p]:
@@ -33,7 +35,7 @@ def main():
         if not strings:
             print(raw.decode('latin1')); continue
         cur = b''
-        for b in raw + b'\0':
+        for b in raw + b'\0':  # the added 0 ends a run at the end of the file
             if 32 <= b < 127:
                 cur += bytes([b])
             else:

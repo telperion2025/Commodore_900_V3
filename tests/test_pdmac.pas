@@ -19,6 +19,8 @@ uses
   SysUtils, Classes, C900P.Cpu.K, C900P.Cpu, C900P.Bus, C900P.Board,
   C900P.Machine, C900P.Hdc, C900P.Scc, C900P.Cio, z8001_kit;
 
+{ A disk card with drives made of zeros in memory, so the tests need no
+  image files. A size of 0 means "no disk in this drive". }
 procedure MakeCard(out Card: THardDiskController; out C: TCore;
   HdBytes, FdBytes: LongWord);
 var
@@ -43,6 +45,10 @@ begin
   end;
 end;
 
+{ Fills in a command block at Base, in the form the ROM and the kernel use:
+  opcode, 21-bit block number, block count and the 24-bit memory address.
+  The last byte marks the block as armed; the card overwrites it with the
+  status. }
 procedure Arm(C: TCore; Base, Opcode, Lba: LongWord; Bcnt: Byte;
   Dma: LongWord);
 var
@@ -61,6 +67,7 @@ begin
   C.Mem^[Base + $0C] := ARMED;
 end;
 
+{ The disk size of the original drive. }
 procedure TestGeometryPin;
 begin
   Check('geometry 612 cylinders', GEOM_CYL = 612, '');
@@ -72,6 +79,8 @@ begin
     IntToStr(GEOM_CYL * GEOM_HEADS * GEOM_SPT * GEOM_BPS));
 end;
 
+{ One port write (the "doorbell") starts the card. It looks at both blocks,
+  hard disk and floppy, and serves only those that are armed. }
 procedure TestArmedConvention;
 var
   Card: THardDiskController;
@@ -94,6 +103,8 @@ begin
   C.Free;
 end;
 
+{ Each command with its status byte: 00 = ok, 80 = finished, 81 = bad
+  command, 92 = not ready or outside the disk. }
 procedure TestStatuses;
 var
   Card: THardDiskController;
@@ -104,12 +115,12 @@ var
 begin
   MakeCard(Card, C, 2048, 0);
   for I := 0 to 2047 do
-    Card.Hd.Image[I] := (I * 11 + 5) and $FF;
+    Card.Hd.Image[I] := (I * 11 + 5) and $FF;  { a pattern that shows shifted data }
   Arm(C, CB_DEFAULT, $00, 0, 1, $080400);
   Card.Write(0, PDMAC_PORT, 1);
   Check('TestDriveReady present -> 0x00', C.Mem^[CB_DEFAULT + $0C] = ST_OK,
     Hex8(C.Mem^[CB_DEFAULT + $0C]));
-  Arm(C, CB_DEFAULT, $08, 2, 2, $090000);
+  Arm(C, CB_DEFAULT, $08, 2, 2, $090000);  { 08 = read: block 2, two blocks }
   Card.Write(0, PDMAC_PORT, 1);
   Check('Read completes 0x80', C.Mem^[CB_DEFAULT + $0C] = ST_DONE,
     Hex8(C.Mem^[CB_DEFAULT + $0C]));
@@ -118,14 +129,14 @@ begin
     if C.Mem^[$090000 + I] <> Card.Hd.Image[1024 + I] then
       Ok := False;
   Check('Read data lands verbatim (lba 2, 2 blocks)', Ok, '');
-  Arm(C, CB_DEFAULT, $08, 4, 1, $090000);
+  Arm(C, CB_DEFAULT, $08, 4, 1, $090000);  { block 4 is past the end of a 4-block disk }
   Card.Write(0, PDMAC_PORT, 1);
   Check('Read out of range -> 0x92',
     C.Mem^[CB_DEFAULT + $0C] = ST_NOT_READY,
     Hex8(C.Mem^[CB_DEFAULT + $0C]));
   for I := 0 to 511 do
     C.Mem^[$090000 + I] := ($AA xor I) and $FF;
-  Arm(C, CB_DEFAULT, $0A, 1, 1, $090000);
+  Arm(C, CB_DEFAULT, $0A, 1, 1, $090000);  { 0A = write }
   Card.Write(0, PDMAC_PORT, 1);
   Check('Write completes 0x80', C.Mem^[CB_DEFAULT + $0C] = ST_DONE, '');
   Ok := True;
@@ -133,9 +144,10 @@ begin
     if Card.Hd.Image[512 + I] <> (($AA xor I) and $FF) then
       Ok := False;
   Check('Write round-trips to the image', Ok, '');
-  Arm(C, CB_DEFAULT, $77, 0, 1, $080400);
+  Arm(C, CB_DEFAULT, $77, 0, 1, $080400);  { 77 is no command }
   Card.Write(0, PDMAC_PORT, 1);
   Check('bad opcode -> 0x81', C.Mem^[CB_DEFAULT + $0C] = ST_BAD_OPCODE, '');
+  { A second card without any disk. }
   MakeCard(Card2, C2, 0, 0);
   Arm(C2, CB_DEFAULT, $00, 0, 1, $080400);
   Card2.Write(0, PDMAC_PORT, 1);
@@ -145,6 +157,8 @@ begin
   Card2.Write(0, PDMAC_PORT, 1);
   Check('no image Read -> 0x92', C2.Mem^[CB_DEFAULT + $0C] = ST_NOT_READY,
     '');
+  { The card copies two bytes of the block number next to the status, so
+    the driver can match the answer to its command. }
   Arm(C, CB_DEFAULT, $00, $020304, 1, $080400);
   C.Mem^[CB_DEFAULT + $01] := $12;
   C.Mem^[CB_DEFAULT + $02] := $34;
@@ -157,6 +171,7 @@ begin
   C.Free;
 end;
 
+{ The doorbell answers on a whole range of ports. }
 procedure TestPortRange;
 var
   Card: THardDiskController;
@@ -171,6 +186,8 @@ begin
   C.Free;
 end;
 
+{ The floppy has its own command block, 16 bytes after the one of the hard
+  disk. }
 procedure TestFloppyBlock;
 var
   Card: THardDiskController;
@@ -197,6 +214,8 @@ begin
   C.Free;
 end;
 
+{ Command 0F moves the command blocks to another address. The kernel does
+  this when it takes over from the ROM. }
 procedure TestChangeCmdBlk;
 var
   Card: THardDiskController;
@@ -215,6 +234,7 @@ begin
   C.Free;
 end;
 
+{ Every completed command raises the interrupt request. }
 procedure TestViFlag;
 var
   Card: THardDiskController;
@@ -228,6 +248,8 @@ begin
   C.Free;
 end;
 
+{ The class that holds a disk image: no file, a small file, and a read that
+  runs past the end. }
 procedure TestDriveContainer;
 var
   D, D2: TDrive;
@@ -265,6 +287,9 @@ begin
   D.Free;
 end;
 
+{ An image can have a small text file beside it, name.geom, with cylinders,
+  heads, sectors and bytes per sector. Anything unreadable in it gives the
+  default geometry. }
 procedure TestContainerSidecar;
 var
   D: TDrive;
@@ -337,6 +362,9 @@ begin
   end;
 end;
 
+{ The real ROM boots from a disk made here, whose boot block is only a
+  pattern. That checks the whole path from the ROM through the card into
+  memory. }
 procedure TestBootBlockGate;
 var
   C: TCore;
@@ -373,6 +401,7 @@ begin
     Fs.Free;
   end;
   try
+    { Run until the boot block has arrived. }
     MakeMachine('server', C, B, Path, '', RomLoPath, RomHiPath, 1024);
     Hdc := THardDiskController(B.Hdc);
     Kbd := TZ8036CIO(B.Keyboard);
@@ -386,6 +415,8 @@ begin
     begin
       Inc(Steps);
       B.Step;
+      { The PC is in the ROM's wait-for-a-key loop: press Return (scan code
+        1C) to start the boot. }
       if ((C.Pc = $107A) or (C.Pc = $107C) or (C.Pc = $107E)) and
          (Steps > 5000000) and (Injected < 2) then
       begin
@@ -432,6 +463,7 @@ begin
   end;
 end;
 
+{ Counts how often Sub occurs in S. }
 function CountSub(const S, Sub: string): LongWord;
 var
   I: LongWord;
@@ -446,6 +478,8 @@ begin
   end;
 end;
 
+{ Types a line on the serial port. False when the guest did not take a
+  character in time. }
 function SendLine(Scc: TSccConsole; B: TBoard; const Line: string): Boolean;
 var
   Ch: Char;
@@ -463,6 +497,7 @@ begin
     end;
     if Scc.Ch[CH_B].RxAvail then
       Result := False;
+    { Give the guest time to echo the character before the next one. }
     N := 0;
     while N < 200000 do
     begin
@@ -472,6 +507,9 @@ begin
   end;
 end;
 
+{ A complete session: boot, log in over the serial line, mount the hard
+  disk and list it. The command log of the card shows that the disk was
+  really read. }
 procedure TestFullMachineGate;
 var
   C: TCore;
@@ -515,6 +553,8 @@ begin
   Check('boot-phase hd commands flowed through the card', Mark >= 1,
     IntToStr(Length(Hdc.CommandLog)));
 
+  { Try up to three times, because the login prompt can appear again while
+    a character is under way. }
   LoginOk := False;
   for I := 1 to 3 do
   begin
@@ -546,6 +586,7 @@ begin
   Check('serial login on tty50 reaches the shell', LoginOk,
     Copy(Scc.Text, Length(Scc.Text) - 119, 120));
 
+  { Mounting must read block 1, the superblock of the file system. }
   Mark := Length(Hdc.CommandLog);
   Ok := SendLine(Scc, B, 'mkdir /hd' + #10);
   Ok := SendLine(Scc, B, 'mount /dev/hd0 /hd' + #10) and Ok;
@@ -563,6 +604,8 @@ begin
   Check('mount /dev/hd0 reads the superblock via the hd path',
     Ok and MountOk, '');
 
+  { Listing the root directory must read block 2, where the inodes start,
+    and more. }
   Before := Length(Scc.Output);
   Mark := Length(Hdc.CommandLog);
   LsCmd := SendLine(Scc, B, 'ls /hd' + #10);
@@ -594,6 +637,7 @@ begin
   ListingOk := (Pos('coherent', Tail) > 0) and (Pos('bin', Tail) > 0);
   Check('hd root listing appears on the serial terminal', ListingOk,
     Copy(Tail, 1, 120));
+  { Remove blanks at the end, then look for the prompt. }
   while (Length(Tail) > 0) and
         (Tail[Length(Tail)] in [#9, #10, #13, ' ']) do
     Delete(Tail, Length(Tail), 1);
@@ -602,6 +646,7 @@ begin
   C.Free;
 end;
 
+{ Block count 0 counts as 1. }
 procedure TestBlockCountZeroMeansOne;
 var
   Card: THardDiskController;
@@ -624,6 +669,8 @@ begin
   C.Free;
 end;
 
+{ A read that ends exactly at the end of the disk is legal. One that goes
+  past it must fail and leave memory alone. }
 procedure TestReadRangeBoundary;
 var
   Card: THardDiskController;

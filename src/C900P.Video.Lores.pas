@@ -15,6 +15,7 @@ uses
   Classes, C900P.Cpu.K, C900P.Bus, C900P.Crtc;
 
 const
+  { The card's I/O ports and text memory. }
   LORES_REG_PORT    = $0410;
   LORES_DATA_PORT   = $0412;
   LORES_STROBE_PORT = $0418;
@@ -22,21 +23,30 @@ const
   LORES_VRAM_SIZE   = $4000;
 
 type
+  { The attributes of one character cell. }
   TAttrFlags = record
     Flash, Reverse, Underline, HalfBright: Boolean;
   end;
 
+  { A character with its attributes. }
   TLoresCell = record
     Ch: Char;
     Flags: TAttrFlags;
   end;
 
+  { The card is an 80 x 25 text display: a 6545 CRT controller and 16 KB of
+    text memory, two bytes to a character. Nothing is drawn here; the
+    methods below give the screen as text.
+
+    The boot ROM and the Coherent kernel store the two bytes of a cell in
+    opposite orders. The methods with Console or Cells in their name work
+    out which order is in use. The others assume the ROM's. }
   TLoresConsole = class(TBusDevice)
   public
-    Crtc: TCrtc6545;
-    Vram: PByteArray;
-    Strobe: Byte;
-    StrobeLog: array of Byte;
+    Crtc: TCrtc6545;  { the CRT controller }
+    Vram: PByteArray;  { text memory, mapped into the machine's memory }
+    Strobe: Byte;  { last value written to the strobe port }
+    StrobeLog: array of Byte;  { all of them, for the tests }
     constructor Create;
     destructor Destroy; override;
     { TBusDevice: the CRTC port block 0x0410-0x0418 }
@@ -45,17 +55,25 @@ type
     function Read(Mode, Addr: LongWord): Byte; override;
     procedure Write(Mode, Addr: LongWord; Value: Byte); override;
     { rendering }
+    { Columns, rows and the first cell shown, all from the CRT controller's
+      registers. }
     procedure ScreenGeometry(out Cols, Rows: LongWord; out StartCell: LongWord);
+    { Attributes and character of one cell, in the ROM's byte order. }
     function Cell(Row, Col: LongWord): TAttrFlags;
     function CellChar(Row, Col: LongWord): Byte;
+    { One row or the whole screen as text, in the ROM's byte order. }
     function TextLine(Row: LongWord): string;
     function Text: string;
     function TextJoined: string;
+    { 'rom' or 'coherent', whichever fits the present contents. }
     function CellOrder: string;
+    { The character and attribute of one cell, in the detected order. }
     function CellsChar(Row, Col: LongWord; out Attr: Byte): Byte;
+    { One row or the whole screen as text, in the detected order. }
     function ConsoleTextLine(Row: LongWord): string;
     function ConsoleText: string;
     function ConsoleTextJoined: string;
+    { Split an attribute byte into its flags. }
     function AttrFlagsOf(Attr: Byte): TAttrFlags;
     function RenderCell(Row, Col: LongWord): TLoresCell;
   end;
@@ -93,6 +111,7 @@ begin
   Result := LORES_STROBE_PORT;
 end;
 
+{ The register ports go to the CRT controller. }
 function TLoresConsole.Read(Mode, Addr: LongWord): Byte;
 begin
   if Addr = LORES_REG_PORT then
@@ -110,6 +129,7 @@ begin
     Crtc.SelectRegister(Value)
   else if Addr = LORES_DATA_PORT then
     Crtc.WriteData(Value)
+  { The strobe is only recorded. It is not passed on to the CRT controller. }
   else if Addr = LORES_STROBE_PORT then
   begin
     Strobe := Value;
@@ -173,6 +193,7 @@ begin
   begin
     Idx := (Start + Row * Cols + C) * 2;
     Ch := Vram^[Idx];
+    { Anything unprintable is shown as a space. }
     if (Ch >= $20) and (Ch < $7F) then
       Result[C + 1] := Chr(Ch)
     else
@@ -200,6 +221,9 @@ begin
   Result := Text;
 end;
 
+{ Guess the byte order. The character bytes are nearly all printable and
+  the attribute bytes are not, so count the printable bytes in each half of
+  the cells and take the half with more. }
 function TLoresConsole.CellOrder: string;
 var
   Cols, Rows, Start, Idx, EvenCnt, OddCnt: LongWord;

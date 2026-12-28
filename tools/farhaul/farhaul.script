@@ -19,6 +19,8 @@ prompt 20000000000
 type cat mk.log
 prompt
 dump after-build
+# The permissions of the program (rwx) appear only when the linker has made
+# it, so this is the test that the build succeeded.
 type ls -l farhaul
 prompt
 screen rwx 20000000

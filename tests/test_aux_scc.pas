@@ -19,6 +19,9 @@ uses
   SysUtils, C900P.Cpu.K, C900P.Cpu, C900P.Bus, C900P.Board, C900P.Mmu,
   C900P.Scc, C900P.Cio, C900P.Machine, C900P.Video.Lores, z8001_kit;
 
+{ An auxiliary chip behaves like the console chip, only at another base
+  address. Here the base is 0300, and every port is given as a full
+  address: base + channel (20 for A) + register * 2 + 1. }
 procedure TestRegisterLaw;
 var
   Aux: TSccConsole;
@@ -46,6 +49,8 @@ begin
     Hex8(Aux.Read(2, $0309)));
   Check('outside the block reads 0 (Aux2 block)', Aux.Read(2, $0389) = $00,
     Hex8(Aux.Read(2, $0389)));
+  { Register 2 (vector) and register 9 (master control) exist only once in
+    the chip, so a write through one channel shows up in both. }
   Aux.Write(2, $0305, $20);
   Check('WR2 mirrors to channel A', Aux.Ch[CH_A].Wr[2] = $20,
     Hex8(Aux.Ch[CH_A].Wr[2]));
@@ -63,6 +68,7 @@ begin
   Aux.Free;
 end;
 
+{ How many auxiliary chips each machine type has, and where. }
 procedure TestMachineWiring;
 const
   Cfg: array[0..2] of string = ('server', 'hires', 'lores');
@@ -97,6 +103,8 @@ begin
   Check('main SCC block unchanged by the Aux write',
     (TSccConsole(B.SccConsole).Ch[CH_B].Wr[4] = $77) and
     (TSccConsole(B.AuxSccs[0]).Ch[CH_B].Wr[4] = $4C), '');
+  { Port 03FC lies inside the block of Aux 1, but its low byte FC belongs
+    to the MMU. The MMU must win. }
   Raised := False;
   try
     C.IoWriteB(1, $03FC, $00);
@@ -122,6 +130,8 @@ begin
   C.Free;
 end;
 
+{ When several chips want an interrupt, the one attached first wins, like
+  the daisy chain on the board. }
 procedure TestViChain;
 var
   C: TCore;
@@ -131,6 +141,8 @@ begin
   MakeMachine('hires', C, B);
   MainScc := TSccConsole(B.SccConsole);
   Aux1 := TSccConsole(B.AuxSccs[0]);
+  { Give both chips the same situation: receive interrupt enabled, one
+    character waiting, but different vectors (08 and 30). }
   MainScc.Ch[CH_B].Wr[1] := $08;
   MainScc.Ch[CH_B].Wr[2] := $08;
   MainScc.Ch[CH_B].Wr[9] := $08;
@@ -154,6 +166,7 @@ begin
   C.Free;
 end;
 
+{ Turns the collected console bytes into a string. }
 function ConsoleStr(const Console: array of Byte): string;
 var
   J: Integer;
@@ -163,8 +176,11 @@ begin
     Result[J + 1] := Chr(Console[J]);
 end;
 
+{ Boots Coherent and checks that its driver programmed both extra chips
+  with exactly the values found in the kernel's table. }
 procedure TestAuxBootGate;
 const
+  { Registers and values that the kernel writes to every channel. }
   BodyReg: array[0..8] of Integer = (3, 4, 5, 10, 11, 12, 13, 14, 15);
   BodyVal: array[0..8] of Byte = ($C1, $4C, $68, $00, $56, $11, $00, $03, $00);
 var
@@ -190,6 +206,8 @@ begin
   Same := 0;
   for I := 1 to 17000000 do
   begin
+    { Catch each character that a program writes with the write() system
+      call; the hi-res console never sends it to the serial port. }
     if TapWrite4(C) then
     begin
       SetLength(Console, Length(Console) + 1);
@@ -203,7 +221,7 @@ begin
       Last := C.Pc;
       Same := 0;
     end;
-    if (Same > 300000) and (C.StepCount > 3000000) then
+    if (Same > 300000) and (C.StepCount > 3000000) then  { the idle kernel sits in HALT }
       Break;
   end;
   Check('server config boots Coherent to the idle park',
@@ -253,6 +271,7 @@ begin
   C.Free;
 end;
 
+{ Counts login prompts, so a test can tell a new one from an old one. }
 function CountLogins(const S: string): Integer;
 var
   P: Integer;
@@ -306,6 +325,8 @@ begin
   end;
 end;
 
+{ The longest check here: a user on a serial terminal logs in, runs exit
+  and logs out with Ctrl-D. }
 procedure TestTerminalLoginGate;
 var
   C: TCore;
@@ -375,6 +396,7 @@ begin
       Break;
     end;
   end;
+  { Type "root" and wait after each character until the driver has read it. }
   Consumed := True;
   for Ch in 'root' + #10 do
   begin
@@ -389,6 +411,7 @@ begin
       Consumed := False;
   end;
   Check('injected serial chars consumed via the Rx interrupt', Consumed, '');
+  { Wait for the shell prompt of root, a "#". }
   Logged := False;
   for I := 1 to 10000000 do
   begin
@@ -445,6 +468,8 @@ begin
   C.Free;
 end;
 
+{ Register 0 holds a command as well as a pointer. Command 1 adds 8 to the
+  register number. }
 procedure TestSccPointerCommand;
 var
   Aux: TSccConsole;
@@ -460,6 +485,8 @@ begin
   Aux.Free;
 end;
 
+{ The chip mixes the interrupt reason into the vector: into bits 3 to 1,
+  or, with the status-high bit set, into bits 6 to 4. }
 procedure TestSccVectorEncoding;
 var
   Aux: TSccConsole;
@@ -482,6 +509,8 @@ begin
   Aux.Free;
 end;
 
+{ An unknown machine name gives a machine without extra chips and video,
+  not an error. }
 procedure TestMachineConfigEdges;
 var
   C: TCore;
@@ -507,6 +536,8 @@ begin
   C.Free;
 end;
 
+{ Only channel B is connected to anything that shows output. Also checks
+  the last port of the block and the first one after it. }
 procedure TestSccChannelEdges;
 var
   Aux: TSccConsole;
