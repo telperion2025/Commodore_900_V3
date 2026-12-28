@@ -18,6 +18,14 @@ uses
   SysUtils,
   C900P.Cpu.K, C900P.Cpu, z8001_kit;
 
+{ How to read these tests. Each case takes a fresh CPU, loads registers,
+  runs one instruction with Step1 and checks the result and the flags.
+  AsmWord builds the instruction: first the layout name, then the register
+  numbers for its fields. The order of its arguments is source,
+  destination, immediate, condition, index, 8-bit immediate, a, r, b,
+  distance; -1 marks a field the layout does not have.
+
+  Register to register arithmetic: ADD, ADDB, SUB, ADC and SBC. }
 procedure TestAluReg;
 var
   C: TCore;
@@ -29,6 +37,8 @@ begin
   Check('add rd,rs', C.Rw(5) = $1236, Hex16(C.Rw(5)));
   C.Free;
 
+  { Byte registers 0 to 7 are the high halves RH0 to RH7, and 8 to 15 are
+    the low halves RL0 to RL7. F0 + 10 wraps to 00 with carry. }
   C := Fresh;
   C.SetRb(1, $F0);
   C.SetRb(9, $10);
@@ -37,6 +47,7 @@ begin
   Check('addb C', (C.Fcw and F_C) <> 0, Hex16(C.Fcw));
   C.Free;
 
+  { SUB sets carry when it borrows. }
   C := Fresh;
   C.SetRw(3, 7);
   C.SetRw(4, 5);
@@ -45,6 +56,7 @@ begin
   Check('sub C', (C.Fcw and F_C) <> 0, Hex16(C.Fcw));
   C.Free;
 
+  { 7FFF + 1 leaves the signed range, so the overflow flag is set. }
   C := Fresh;
   C.SetRw(3, $7FFF);
   C.SetRw(4, 1);
@@ -53,6 +65,7 @@ begin
   Check('adc PV', (C.Fcw and F_PV) <> 0, Hex16(C.Fcw));
   C.Free;
 
+  { SBC also subtracts the carry flag: 0 - 0 - 1. }
   C := Fresh;
   C.Fcw := C.Fcw or F_C;
   C.SetRw(3, 0);
@@ -62,6 +75,7 @@ begin
   C.Free;
 end;
 
+{ Arithmetic with a 16-bit immediate in the second word. }
 procedure TestAluImm;
 var
   C: TCore;
@@ -72,6 +86,7 @@ begin
   Check('add rd,imm16', C.Rw(2) = $30, Hex16(C.Rw(2)));
   C.Free;
 
+  { CP subtracts only to set the flags and does not store the result. }
   C := Fresh;
   C.SetRw(2, $1234);
   Step1(C, [AsmWord('Z0B_0000_dddd_imm16', -1, 2, -1, -1, -1, 0, -1, -1, -1), $1234]);
@@ -80,6 +95,7 @@ begin
   C.Free;
 end;
 
+{ OR, AND and XOR. }
 procedure TestLogic;
 var
   C: TCore;
@@ -91,10 +107,12 @@ begin
   Step1(C, [AsmWord('Z87_ssss_dddd', 3, 4, -1, -1, -1, 0, -1, -1, -1)]);
   Check('or+and', C.Rw(4) = $000F, Hex16(C.Rw(4)));
   Step1(C, [AsmWord('Z89_ssss_dddd', 4, 4, -1, -1, -1, 0, -1, -1, -1)]);
-  Check('xor self', (C.Rw(4) = 0) and ((C.Fcw and F_Z) <> 0), Hex16(C.Rw(4)));
+  Check('xor self', (C.Rw(4) = 0) and ((C.Fcw and F_Z) <> 0), Hex16(C.Rw(4)));  { xor with itself gives 0 and sets Z }
   C.Free;
 end;
 
+{ Operand read through a register pointer. SegPair puts segment 3, offset
+  0040 in the pair, which is linear address 030040 here. }
 procedure TestAluIr;
 var
   C: TCore;
@@ -108,6 +126,7 @@ begin
   C.Free;
 end;
 
+{ Compare memory with an immediate. }
 procedure TestAluMemImm;
 var
   C: TCore;
@@ -120,6 +139,8 @@ begin
   C.Free;
 end;
 
+{ INC and DEC by 1 to 16. The instruction stores the amount minus one, so
+  field value 2 means "add 3". They leave the carry flag alone. }
 procedure TestIncDec;
 var
   C: TCore;
@@ -144,6 +165,7 @@ begin
   C.Free;
 end;
 
+{ Negate, complement and clear. }
 procedure TestNegComClr;
 var
   C: TCore;
@@ -167,6 +189,8 @@ begin
   C.Free;
 end;
 
+{ TEST sets flags from a value. TSET copies the sign bit into S and then
+  fills the operand with ones, which is how the Z8000 does locks. }
 procedure TestTestTset;
 var
   C: TCore;
@@ -186,6 +210,7 @@ begin
   C.Free;
 end;
 
+{ Plain register loads, in each encoding. }
 procedure TestLd;
 var
   C: TCore;
@@ -201,6 +226,7 @@ begin
   Check('ld rd,imm16', C.Rw(7) = $BEEF, Hex16(C.Rw(7)));
   C.Free;
 
+  { The one-word form: the byte immediate is inside the opcode. }
   C := Fresh;
   Step1(C, [AsmWord('ZC_dddd_imm8', -1, 10, -1, -1, -1, $5A, -1, -1, -1)]);
   Check('ldb rbd,imm8 (ZC)', C.Rb(10) = $5A, Hex16(C.Rb(10)));
@@ -212,12 +238,14 @@ begin
   Check('ldb rbd,rbs', C.Rb(10) = $77, Hex16(C.Rb(10)));
   C.Free;
 
+  { LDK loads a 4-bit constant. }
   C := Fresh;
   Step1(C, [AsmWord('ZBD_dddd_imm4', -1, 5, 9, -1, -1, 0, -1, -1, -1)]);
   Check('ldk rd,imm4', C.Rw(5) = 9, Hex16(C.Rw(5)));
   C.Free;
 end;
 
+{ Load and store through a register pointer. }
 procedure TestLdIr;
 var
   C: TCore;
@@ -237,6 +265,9 @@ begin
   C.Free;
 end;
 
+{ Direct addresses. In segmented code a short address packs segment and
+  8-bit offset in one word ($0340 = segment 3, offset 40), and a long
+  address has bit 15 set and a second word for the offset. }
 procedure TestLdDa;
 var
   C: TCore;
@@ -260,6 +291,7 @@ begin
   C.Free;
 end;
 
+{ Direct address plus index register. }
 procedure TestLdX;
 var
   C: TCore;
@@ -272,6 +304,7 @@ begin
   C.Free;
 end;
 
+{ Base pair plus index register. }
 procedure TestLdRx;
 var
   C: TCore;
@@ -286,6 +319,7 @@ begin
   C.Free;
 end;
 
+{ Base pair plus a 16-bit displacement. }
 procedure TestLdIdx16;
 var
   C: TCore;
@@ -298,6 +332,8 @@ begin
   C.Free;
 end;
 
+{ Long load, and LDM, which loads several registers at once. LDM stores the
+  register count minus one. }
 procedure TestLdlLdm;
 var
   C: TCore;
@@ -323,6 +359,7 @@ begin
   C.Free;
 end;
 
+{ LDA computes the address without reading memory. }
 procedure TestLda;
 var
   C: TCore;
@@ -334,6 +371,7 @@ begin
   C.Free;
 end;
 
+{ EX swaps two registers. }
 procedure TestEx;
 var
   C: TCore;
@@ -347,6 +385,8 @@ begin
   C.Free;
 end;
 
+{ The stack grows downwards: PUSH decrements the pointer first, POP
+  increments it afterwards. }
 procedure TestPushPop;
 var
   C: TCore;
@@ -368,6 +408,7 @@ begin
   C.Free;
 end;
 
+{ Bit test, set and reset. BIT sets Z when the bit is 0. }
 procedure TestBits;
 var
   C: TCore;
@@ -391,6 +432,8 @@ begin
   Check('res rd,imm4', C.Rw(2) = 0, Hex16(C.Rw(2)));
   C.Free;
 
+  { The bit number can also come from a register; that form has a second
+    word. }
   C := Fresh;
   C.SetRw(3, 7);
   C.SetRw(2, $0080);
@@ -399,6 +442,8 @@ begin
   C.Free;
 end;
 
+{ MULT and DIV use a register pair as the 32-bit operand. After DIV the odd
+  register holds the quotient and the even one the remainder. }
 procedure TestMultDiv;
 var
   C: TCore;
@@ -419,6 +464,8 @@ begin
   C.Free;
 end;
 
+{ Shifts by a constant. The count is a signed second word: positive shifts
+  left, negative shifts right ($FFFF is one place to the right). }
 procedure TestShifts;
 var
   C: TCore;
@@ -436,6 +483,7 @@ begin
   Check('srl C out (LSB)', (C.Fcw and F_C) = 0, Hex16(C.Fcw));
   C.Free;
 
+  { An arithmetic right shift copies the sign bit. }
   C := Fresh;
   C.SetRw(2, $8000);
   Step1(C, [AsmWord('ZB3_dddd_1001_imm8', -1, 2, -1, -1, -1, 0, -1, -1, -1), $FFFF]);
@@ -461,6 +509,7 @@ begin
   C.Free;
 end;
 
+{ Shifts by a count in a register, with the same sign rule. }
 procedure TestShiftDyn;
 var
   C: TCore;
@@ -483,6 +532,7 @@ begin
   C.Free;
 end;
 
+{ Rotates through the word (RL) and through the carry flag (RRC). }
 procedure TestRotates;
 var
   C: TCore;
@@ -502,6 +552,8 @@ begin
   C.Free;
 end;
 
+{ RLDB and RRDB rotate 4-bit digits through two byte registers. They are
+  meant for packed decimal numbers. }
 procedure TestRldbRrdb;
 var
   C: TCore;
@@ -523,6 +575,8 @@ begin
   C.Free;
 end;
 
+{ JR counts its distance in words from the next instruction: 2 + 2 * 4 =
+  10. Condition 8 is "always", condition 0 is "never". }
 procedure TestJr;
 var
   C: TCore;
@@ -542,6 +596,7 @@ begin
   C.Free;
 end;
 
+{ DJNZ decrements and jumps backwards. Its distance is always subtracted. }
 procedure TestDjnz;
 var
   C: TCore;
@@ -557,6 +612,7 @@ begin
   C.Free;
 end;
 
+{ JP, CALL and RET. CALL pushes the address of the next instruction. }
 procedure TestJpCallRet;
 var
   C: TCore;
@@ -581,6 +637,8 @@ begin
   C.Free;
 end;
 
+{ CALR subtracts its 12-bit distance, so the value $804 (negative when read
+  as signed) goes forward. }
 procedure TestCalr;
 var
   C: TCore;
@@ -595,6 +653,7 @@ begin
   C.Free;
 end;
 
+{ A translate table in which every byte maps to itself plus one. }
 procedure FillTable(C: TCore);
 var
   I: Integer;
@@ -603,6 +662,8 @@ begin
     C.Mem^[$030000 + I] := (I + 1) and $FF;
 end;
 
+{ LDI moves one word from memory to memory, advances both pointers and
+  counts down in R3. The V flag means that the count reached 0. }
 procedure TestBlockLdi;
 var
   C: TCore;
@@ -612,6 +673,8 @@ begin
   SegPair(C, 12, 3, $0200);
   C.SetRw(3, 1);
   C.WrW($030100, $7777);
+  { The second word of a block instruction holds the count register, the
+    destination pair and the "do not repeat" bit (8). }
   Step1(C, [AsmWord('ZBB_ssN0_0001_0000_rrrr_ddN0_x000', 10, -1, -1, -1, -1, 0, -1, -1, -1, 0),
             (3 shl 8) or (12 shl 4) or 8]);
   Check('ldi move', C.RdW($030200) = $7777, Hex16(C.RdW($030200)));
@@ -622,6 +685,7 @@ begin
   C.Free;
 end;
 
+{ LDIR repeats until the count is 0. One Step is one repetition. }
 procedure TestBlockLdir;
 var
   C: TCore;
@@ -643,6 +707,8 @@ begin
   C.Free;
 end;
 
+{ CPIR searches for the value in R4. It finds it in the last word, so both
+  the match flag (Z) and the end flag (V) are set. }
 procedure TestBlockCp;
 var
   C: TCore;
@@ -666,6 +732,8 @@ begin
   C.Free;
 end;
 
+{ TRIB replaces a byte by its entry in the table that R12 points to. A copy
+  of the new byte goes to RH1. }
 procedure TestTranslateTrib;
 var
   C: TCore;
@@ -686,6 +754,7 @@ begin
   C.Free;
 end;
 
+{ The repeating form over four bytes. }
 procedure TestTranslateTrirb;
 var
   C: TCore;
@@ -714,6 +783,7 @@ begin
   C.Free;
 end;
 
+{ The decrementing form: the pointer moves down. }
 procedure TestTranslateTrdb;
 var
   C: TCore;
@@ -731,6 +801,8 @@ begin
   C.Free;
 end;
 
+{ TRTIB only tests: memory keeps its value, RH1 gets the table entry, and Z
+  shows whether that entry is 0. }
 procedure TestTranslateTrtib;
 var
   C: TCore;
@@ -748,6 +820,8 @@ begin
   Check('trtib no writeback', C.RdB($030100) = $40, Hex16(C.RdB($030100)));
   Check('trtib Z set on zero xlt', (C.Fcw and F_Z) <> 0, Hex16(C.Fcw));
   Check('trtib RH1', C.Rb(1) = 0, Hex16(C.Rb(1)));
+  { The pointer already moved to the next byte, so the second run tests the
+    byte at offset 0101. }
   C.WrB($030101, $41);
   C.SetRw(3, 1);
   Step1(C, [AsmWord('ZB8_ddN0_0010_0000_rrrr_ssN0_0000', -1, 10, -1, -1, -1, 0, -1, -1, -1, 0),
@@ -757,6 +831,8 @@ begin
   C.Free;
 end;
 
+{ The repeating test goes on while the table entry is 0 and stops at the
+  first one that is not. This is how a scanner skips blanks. }
 procedure TestTranslateTrtirb;
 var
   C: TCore;
@@ -784,6 +860,7 @@ begin
   C.Free;
 end;
 
+{ The decrementing test form. }
 procedure TestTranslateTrtdb;
 var
   C: TCore;
@@ -802,6 +879,8 @@ begin
   C.Free;
 end;
 
+{ TCC sets bit 0 of the register when the condition holds. Condition 7 is
+  "carry set". }
 procedure TestTcc;
 var
   C: TCore;
@@ -819,6 +898,8 @@ begin
   C.Free;
 end;
 
+{ SETFLG, RESFLG and COMFLG choose flags with a 4-bit mask: 8 = C, 4 = Z, 2
+  = S, 1 = P/V. Mask $C is C and Z. }
 procedure TestFlagOps;
 var
   C: TCore;
@@ -839,6 +920,8 @@ begin
   C.Free;
 end;
 
+{ LDCTL reads the whole FCW; LDCTLB reads only the flags byte, whose two
+  lowest bits do not exist. }
 procedure TestLdctl;
 var
   C: TCore;
@@ -952,6 +1035,8 @@ begin
   C.Free;
 end;
 
+{ LDPS loads FCW and PC together from memory. The kernel uses it to start a
+  program. }
 procedure TestLdps;
 var
   C: TCore;
@@ -968,6 +1053,9 @@ begin
   C.Free;
 end;
 
+{ Saves and reloads all 16 registers with one LDM each, as an interrupt
+  handler does. R12 and R13 hold the pointer itself, so they are checked
+  separately. }
 procedure TestLdmFrame;
 var
   C: TCore;
@@ -981,6 +1069,8 @@ begin
   SegPair(C, 12, 0, $1000);
   Step1(C, [AsmWord('Z1C_ddN0_1001_0000_ssss_0000_nmin1', 0, 12, -1, -1, -1, 0, -1, -1, -1, 0),
             15]);
+  { R12 is the segment word (0) and R13 the offset ($1000), so these two
+    memory words differ from the pattern. }
   SavedOk := True;
   for I := 0 to 15 do
   begin
@@ -1028,6 +1118,8 @@ begin
   C.Free;
 end;
 
+{ Every opcode that the table assigns must have an implementation. Any that
+  has none is listed in the failure message. }
 procedure TestCoverage;
 var
   Op: LongWord;
@@ -1040,6 +1132,7 @@ begin
   Check('coverage', Unknown = '', Unknown);
 end;
 
+{ Division without a remainder. }
 procedure TestDivExact;
 var
   C: TCore;
@@ -1053,6 +1146,7 @@ begin
   C.Free;
 end;
 
+{ Smallest and largest constant that fits LDK. }
 procedure TestLdkBounds;
 var
   C: TCore;
@@ -1068,6 +1162,8 @@ begin
   C.Free;
 end;
 
+{ Runs all groups. It prints its own summary line because the text also
+  names the Python revision that gave the same result. }
 function RunConformance: Integer;
 begin
   PassCount := 0;

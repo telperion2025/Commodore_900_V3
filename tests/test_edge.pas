@@ -17,6 +17,8 @@ uses
   SysUtils,
   C900P.Cpu.K, C900P.Cpu, z8001_kit;
 
+{ Limits of the signed and unsigned ranges: overflow without carry, and
+  carry without overflow. }
 procedure TestAddFlagBoundaries;
 var
   C: TCore;
@@ -36,6 +38,8 @@ begin
   Check('add 0xFFFF+1 Z', (C.Fcw and F_Z) <> 0, Hex16(C.Fcw));
   C.Free;
 
+  { Byte addition also keeps the half carry (H, out of bit 3) and the DA
+    flag, which tells DAB whether the last operation was a subtraction. }
   C := FreshEdge;
   C.Fcw := F_DA;
   C.SetRw(2, $0800);
@@ -45,6 +49,7 @@ begin
   Check('addb clears DA', (C.Fcw and F_DA) = 0, Hex16(C.Fcw));
   C.Free;
 
+  { 0 - 1 borrows out of both digits. }
   C := FreshEdge;
   C.SetRb(2, $00);
   Step1(C, [AsmWord('Z02_0000_dddd_imm8', -1, 2, -1, -1, -1, 0, -1, -1, -1, 0), $0001]);
@@ -54,6 +59,8 @@ begin
   C.Free;
 end;
 
+{ INC and DEC set overflow but never touch carry, so a loop can count while
+  it adds numbers of several words. }
 procedure TestIncDecLeaveC;
 var
   C: TCore;
@@ -74,6 +81,7 @@ begin
   Check('dec 0-1 no V (fits)', (C.Fcw and F_PV) = 0, Hex16(C.Fcw));
   C.Free;
 
+  { 8000 - 1 leaves the signed range. }
   C := FreshEdge;
   C.SetRw(2, $8000);
   Step1(C, [AsmWord('ZAB_dddd_imm4m1', -1, 2, 0, -1, -1, 0, -1, -1, -1, 0)]);
@@ -82,6 +90,7 @@ begin
   C.Free;
 end;
 
+{ NEG is 0 - x: it borrows for everything except 0. }
 procedure TestNegCarryRule;
 var
   C: TCore;
@@ -101,6 +110,8 @@ begin
   C.Free;
 end;
 
+{ Logical operations keep carry. The word forms also keep P/V, while the
+  byte forms put parity there. }
 procedure TestLogicalFlagConventions;
 var
   C: TCore;
@@ -130,6 +141,7 @@ begin
   C.Free;
 end;
 
+{ CP must not change H and DA: a later DAB still needs them. }
 procedure TestCpLeavesHDa;
 var
   C: TCore;
@@ -154,10 +166,13 @@ begin
   C.Free;
 end;
 
+{ DAB corrects a byte after decimal arithmetic. The expected values are
+  those of the Z8000 core in MAME. }
 procedure TestDabMameExact;
 var
   C: TCore;
 begin
+  { 9A needs both corrections: +06 for the low digit, +60 for the high one. }
   C := FreshEdge;
   C.SetRb(2, $9A);
   Step1(C, [AsmWord('ZB0_dddd_0000', -1, 2, -1, -1, -1, 0, -1, -1, -1, 0)]);
@@ -166,6 +181,7 @@ begin
   Check('dab 0x9A Z', (C.Fcw and F_Z) <> 0, Hex16(C.Fcw));
   C.Free;
 
+  { After a subtraction with borrow, 60 is subtracted instead. }
   C := FreshEdge;
   C.Fcw := F_DA or F_C;
   C.SetRb(2, $86);
@@ -173,6 +189,7 @@ begin
   Check('dab sub 0x86 -> 0x26', C.Rb(2) = $26, Hex8(C.Rb(2)));
   C.Free;
 
+  { A value that is already decimal stays as it is. }
   C := FreshEdge;
   C.SetRb(2, $25);
   Step1(C, [AsmWord('ZB0_dddd_0000', -1, 2, -1, -1, -1, 0, -1, -1, -1, 0)]);
@@ -181,6 +198,7 @@ begin
   C.Free;
 end;
 
+{ Shift counts at their limits. }
 procedure TestShiftCorners;
 var
   C: TCore;
@@ -192,6 +210,7 @@ begin
   Check('sll 0x8000,#1 C', (C.Fcw and F_C) <> 0, Hex16(C.Fcw));
   C.Free;
 
+  { All 16 bits leave the register. }
   C := FreshEdge;
   C.SetRw(2, $FFFF);
   Step1(C, [AsmWord('ZB3_dddd_0001_imm8', -1, 2, -1, -1, -1, 0, -1, -1, -1, 0), $0010]);
@@ -199,12 +218,14 @@ begin
   Check('sll #16 Z', (C.Fcw and F_Z) <> 0, Hex16(C.Fcw));
   C.Free;
 
+  { Count 0 changes nothing. }
   C := FreshEdge;
   C.SetRw(2, $1234);
   Step1(C, [AsmWord('ZB3_dddd_0001_imm8', -1, 2, -1, -1, -1, 0, -1, -1, -1, 0), $0000]);
   Check('sll #0 unchanged', C.Rw(2) = $1234, Hex16(C.Rw(2)));
   C.Free;
 
+  { A negative count turns the left shift into a right shift. }
   C := FreshEdge;
   C.SetRw(2, $0001);
   Step1(C, [AsmWord('ZB3_dddd_0001_imm8', -1, 2, -1, -1, -1, 0, -1, -1, -1, 0), $FFFF]);
@@ -213,6 +234,8 @@ begin
   C.Free;
 end;
 
+{ RR copies the bit that wraps around into the carry flag, so C and S agree
+  after a rotation by one. }
 procedure TestRrCarryConvention;
 var
   C: TCore;
@@ -232,6 +255,7 @@ begin
         Hex16(C.Fcw));
   C.Free;
 
+  { Rotation by two places. }
   C := FreshEdge;
   C.SetRw(2, $0003);
   Step1(C, [AsmWord('ZB3_dddd_01I0', -1, 2, 1, -1, -1, 0, -1, -1, -1, 0)]);
@@ -240,6 +264,7 @@ begin
   C.Free;
 end;
 
+{ RLC shifts the old carry in before it stores the new one. }
 procedure TestRlcCarryInOrder;
 var
   C: TCore;
@@ -253,6 +278,8 @@ begin
   C.Free;
 end;
 
+{ MULT uses only the low word of the destination pair. The high word
+  ($DEAD) is overwritten by the product. }
 procedure TestMultTruncation;
 var
   C: TCore;
@@ -266,10 +293,13 @@ begin
   C.Free;
 end;
 
+{ DIV has several failure cases, told apart by the flags. }
 procedure TestDivCase4AndZero;
 var
   C: TCore;
 begin
+  { "Case 4": the quotient fits in 17 bits but not in 16. S, V and C are
+    set. }
   C := FreshEdge;
   C.SetRw(6, $FFFF);
   C.SetRw(7, $0000);
@@ -282,6 +312,7 @@ begin
   Check('div case4 low word', C.Rw(7) = $0000, Hex16(C.Rw(7)));
   C.Free;
 
+  { A normal division, for comparison. }
   C := FreshEdge;
   C.SetRw(6, $0000);
   C.SetRw(7, 100);
@@ -291,6 +322,7 @@ begin
   Check('div rem', C.Rw(6) = 2, Hex16(C.Rw(6)));
   C.Free;
 
+  { Division by zero sets Z and V and leaves the operand alone. }
   C := FreshEdge;
   C.SetRw(6, $1234);
   C.SetRw(7, $5678);
@@ -303,6 +335,8 @@ begin
   C.Free;
 end;
 
+{ How registers and memory overlap: byte registers inside word registers,
+  bytes in memory high byte first, and word registers inside a long. }
 procedure TestWidthPacking;
 var
   C: TCore;
@@ -328,6 +362,8 @@ begin
   C.Free;
 end;
 
+{ EXTS spreads the sign of the low half over the high half. The byte form
+  is encoded with sub-operation 0, the word form with 1010. }
 procedure TestExtsWordSelection;
 var
   C: TCore;
@@ -360,6 +396,7 @@ begin
   C.Free;
 end;
 
+{ The short LDB is one word long, so the PC moves by 2 only. }
 procedure TestLdbZcSingleWord;
 var
   C: TCore;
@@ -371,6 +408,8 @@ begin
   C.Free;
 end;
 
+{ Source and destination are the same register: the address must be
+  computed before the register is written. }
 procedure TestLdaAddrRsOrdering;
 var
   C: TCore;
@@ -382,6 +421,8 @@ begin
   C.Free;
 end;
 
+{ Direct address plus index with CP, SET and INC. All must read their
+  address words in the right order and leave the PC after the last one. }
 procedure TestBaseOffsetAddrForms;
 var
   C: TCore;
@@ -410,6 +451,8 @@ begin
   C.Free;
 end;
 
+{ An odd stack pointer is not legal. The core drops the lowest bit in the
+  bus address, and these checks pin what is left in the register. }
 procedure TestPushPopOddSp;
 var
   C: TCore;
@@ -431,6 +474,7 @@ begin
   C.Free;
 end;
 
+{ Long pushes and pops from memory to memory. }
 procedure TestPushlPoplIndirect;
 var
   C: TCore;
@@ -454,10 +498,13 @@ begin
   C.Free;
 end;
 
+{ JR distances at both ends of the 8-bit range. All start at 1000, so the
+  next instruction is at 1002. }
 procedure TestJrDisp8Boundaries;
 var
   C: TCore;
 begin
+  { Condition 0 is "never", even with a distance. }
   C := FreshEdge;
   Step1(C, [AsmWord('ZE_cccc_dsp8', -1, -1, -1, 0, -1, 0, -1, -1, -1, $7F)], $1000);
   Check('jr cc=0 never jumps', C.Pc = $1002, IntToHex(C.Pc, 4));
@@ -479,6 +526,8 @@ begin
   C.Free;
 end;
 
+{ CALR distances at both ends of the 12-bit range. The distance is
+  subtracted, which makes the backward and forward ranges unequal. }
 procedure TestCalrEncodingEdges;
 var
   C: TCore;
@@ -501,6 +550,7 @@ begin
   C.Free;
 end;
 
+{ The last pass of a DJNZ loop falls through to the next instruction. }
 procedure TestDjnzNoJumpOnZero;
 var
   C: TCore;
@@ -519,6 +569,9 @@ begin
   C.Free;
 end;
 
+{ DI and EI choose the interrupts with two bits that are active low: 0
+  selects both kinds, 1 only the vectored one, 2 only the non-vectored one,
+  and 3 neither. }
 procedure TestDiEiBits;
 var
   C: TCore;
@@ -548,6 +601,7 @@ begin
   Check('ei 0 sets both', (C.Fcw and (F_VIE or F_NVIE)) <> 0, Hex16(C.Fcw));
   C.Free;
 
+  { DI is privileged: in normal mode the FCW must not change. }
   C := FreshEdge;
   C.Fcw := F_VIE or F_NVIE;
   Step1(C, [AsmWord('Z7C_0000_00ii', -1, -1, 0, -1, -1, 0, -1, -1, -1, 0)]);
@@ -555,12 +609,16 @@ begin
   C.Free;
 end;
 
+{ An opcode that means nothing must trap, and the PC must point back at it
+  so that the handler can report it. }
 procedure TestReservedTrapRollback;
 var
   W: LongWord;
   Found: Boolean;
   C: TCore;
 begin
+  { Take the first free code instead of a fixed one, so the test survives
+    changes in the opcode table. }
   Found := False;
   for W := $0E00 to $FFFF do
     if OpMnem[W] = 0 then
@@ -576,6 +634,9 @@ begin
   C.Free;
 end;
 
+{ The multi-micro instructions, for several CPUs on one bus. They are
+  privileged. The C900 has one CPU, and its input line is tied to
+  "granted". }
 procedure TestMultibusPrivileged;
 var
   C: TCore;
@@ -620,6 +681,8 @@ begin
   C.Free;
 end;
 
+{ SBC with and without an incoming borrow, as in long subtraction. Unused
+  AsmWord arguments are left to their defaults here. }
 procedure TestSbcBorrowChain;
 var
   C: TCore;
@@ -653,6 +716,8 @@ begin
   C.Free;
 end;
 
+{ The flag instructions must not disturb the mode bits and the decimal
+  flags beside them. }
 procedure TestFlagOpsPreserveOthers;
 var
   C: TCore;
@@ -683,6 +748,7 @@ begin
   C.Free;
 end;
 
+{ Runs the suite; returns 0 when every check passed. }
 function RunEdge: Integer;
 begin
   ResetCounts;

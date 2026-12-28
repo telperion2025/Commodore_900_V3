@@ -16,12 +16,14 @@ implementation
 uses
   SysUtils, C900P.Cpu.K, C900P.Mmu, z8001_kit;
 
+{ An MMU that is switched on: master enable and translation. }
 function FreshMmu: TZ8010;
 begin
   Result := TZ8010.Create;
   MmuCmdWrite(Result, $00, M_MSEN or M_TRNS);
 end;
 
+{ Writes descriptor Seg through the command interface, as a program would. }
 procedure SetDesc(Z: TZ8010; Seg: Integer; Base: Word; Limit, Attr: Byte);
 begin
   MmuCmdWrite(Z, $01, Seg);
@@ -32,6 +34,9 @@ begin
   MmuCmdWrite(Z, $0B, Attr);
 end;
 
+{ Three small wrappers around Translate. Each returns only one of its
+  results, which keeps the checks short: Tr the physical address, TrFlags
+  the violation flags and TrSup whether the access is suppressed. }
 function Tr(Z: TZ8010; Seg, Off: LongWord; NsNormal: Boolean = False;
   IsWrite: Boolean = False; IsFetch: Boolean = False; IsDma: Boolean = False;
   Status: Byte = 0): LongWord;
@@ -60,6 +65,8 @@ begin
   Z.Translate(Seg, Off, False, IsWrite, False, IsDma, 0, Fl, Result);
 end;
 
+{ Physical address = base * 256 + offset. The low 8 bits of the offset
+  never pass through the adder of the chip. }
 procedure TestTranslationArithmetic;
 var
   Z: TZ8010;
@@ -69,6 +76,7 @@ begin
   Check('base only', Tr(Z, 5, $0000) = $123400, IntToHex(Tr(Z, 5, 0), 6));
   Check('base + offset carry into hi', Tr(Z, 5, $0201) = $123601, '');
   Check('low byte bypasses', Tr(Z, 5, $00FF) = $1234FF, '');
+  { The result has 24 bits; a carry out of them is lost. }
   SetDesc(Z, 6, $FFFF, 255, 0);
   Check('bit-24 carry dropped', Tr(Z, 6, $0100) = $000000, '');
   SetDesc(Z, 7, $FFFF, 255, 0);
@@ -76,6 +84,8 @@ begin
   Z.Free;
 end;
 
+{ A normal segment allows blocks 0 to N. A stack segment (DIRW) grows
+  downwards, so it allows blocks N to 255. }
 procedure TestLimitRanges;
 var
   Z: TZ8010;
@@ -85,7 +95,7 @@ begin
   Check('N=0 last legal offset ok', TrFlags(Z, 2, $00FF) = 0, '');
   Check('N=0 one past legal -> SLV', TrFlags(Z, 2, $0100) = V_SLV, '');
   Check('SLV suppresses', TrSup(Z, 2, $0100), 'no suppress');
-  MmuCmdWrite(Z, $11, 0);
+  MmuCmdWrite(Z, $11, 0);  { clear the violation register before the next case }
   SetDesc(Z, 3, $0100, 255, 0);
   Check('N=255 offset FFFF ok', TrFlags(Z, 3, $FFFF) = 0, '');
   SetDesc(Z, 4, $0100, 1, A_DIRW);
@@ -95,25 +105,27 @@ begin
   Z.Free;
 end;
 
+{ Each protection attribute with an access that breaks it and one that does
+  not. }
 procedure TestAttributeMatrix;
 var
   Z: TZ8010;
 begin
   Z := FreshMmu;
-  SetDesc(Z, 1, $0000, 255, A_RD);
+  SetDesc(Z, 1, $0000, 255, A_RD);  { read only }
   Check('RD write -> RDV + suppress',
         (TrFlags(Z, 1, 0, False, True) = V_RDV) and TrSup(Z, 1, 0, True), '');
   Check('RD read ok', TrFlags(Z, 1, 0) = 0, '');
   Z.Free;
 
   Z := FreshMmu;
-  SetDesc(Z, 1, 0, 255, A_SYS);
+  SetDesc(Z, 1, 0, 255, A_SYS);  { system mode only }
   Check('SYS normal access -> SYSV', TrFlags(Z, 1, 0, True) = V_SYSV, '');
   Check('SYS system access ok', TrFlags(Z, 1, 0) = 0, '');
   Z.Free;
 
   Z := FreshMmu;
-  SetDesc(Z, 1, 0, 255, A_CPUI);
+  SetDesc(Z, 1, 0, 255, A_CPUI);  { closed to the CPU }
   Check('CPUI CPU access -> CPUIV', TrFlags(Z, 1, 0) = V_CPUIV, '');
   Check('CPUI DMA access ok, no suppress',
         (TrFlags(Z, 1, 0, False, False, False, True) = 0) and
@@ -121,7 +133,7 @@ begin
   Z.Free;
 
   Z := FreshMmu;
-  SetDesc(Z, 1, 0, 255, A_DMAI);
+  SetDesc(Z, 1, 0, 255, A_DMAI);  { closed to DMA }
   Check('DMAI DMA -> suppress only, no VTR',
         TrSup(Z, 1, 0, False, True) and (TrFlags(Z, 1, 0, False, False, False, True) = 0)
         and (Z.Vtr = 0), Hex8(Z.Vtr));
@@ -129,7 +141,7 @@ begin
   Z.Free;
 
   Z := FreshMmu;
-  SetDesc(Z, 1, 0, 255, A_EXC);
+  SetDesc(Z, 1, 0, 255, A_EXC);  { execute only }
   Check('EXC data access -> EXCV', TrFlags(Z, 1, 0) = V_EXCV, '');
   Check('EXC fetch access ok', TrFlags(Z, 1, 0, False, False, True) = 0, '');
   Check('EXC fetch/rel cycle legal regardless of R/W [C]',
@@ -137,6 +149,8 @@ begin
   Z.Free;
 end;
 
+{ REF is set by any legal access, CHG by any legal write. An operating
+  system uses them to choose what to swap out. }
 procedure TestRefChg;
 var
   Z: TZ8010;
@@ -158,6 +172,8 @@ begin
         Hex8(Z.Desc[1].Attr));
   Z.Free;
 
+  { A write to the last block of a stack segment only warns, so it counts
+    as a legal write. }
   Z := FreshMmu;
   SetDesc(Z, 1, $0100, 1, A_DIRW);
   MmuCmdWrite(Z, $11, 0);
@@ -168,10 +184,12 @@ begin
   Z.Free;
 end;
 
+{ The conditions under which the chip leaves an address alone. }
 procedure TestPassthroughGating;
 var
   Z: TZ8010;
 begin
+  { Enabled without translation: addresses pass through unchecked. }
   Z := TZ8010.Create;
   MmuCmdWrite(Z, $00, M_MSEN);
   SetDesc(Z, 1, $BEEF, 0, A_RD or A_SYS);
@@ -181,11 +199,14 @@ begin
   Check('pass-through no REF', (Z.Desc[1].Attr and A_REF) = 0, '');
   Z.Free;
 
+  { Fully disabled. }
   Z := TZ8010.Create;
   Check('disabled MMU bypass', (Tr(Z, 2, $BEEF) = $2BEEF) and
         (TrFlags(Z, 2, $BEEF) = 0), '');
   Z.Free;
 
+  { One chip handles 64 of the 128 segments; the URS bit says which half.
+    The other half belongs to the second chip. }
   Z := FreshMmu;
   SetDesc(Z, 1, $1000, 255, 0);
   Check('URS=0 translates low half', Tr(Z, 1, 0) = $100000, '');
@@ -194,6 +215,8 @@ begin
         (TrFlags(Z, 65, 0) = 0), '');
   Z.Free;
 
+  { With MST set, the chip reacts only to accesses in the mode chosen by
+    the NMS bit. That allows separate maps for system and normal mode. }
   Z := FreshMmu;
   MmuCmdWrite(Z, $00, M_MSEN or M_TRNS or M_MST);
   SetDesc(Z, 1, $3000, 255, 0);
@@ -202,12 +225,17 @@ begin
   Z.Free;
 end;
 
+{ The first violation freezes everything the trap handler needs: the type,
+  the data address and the instruction address. Later violations set only
+  FAIL. }
 procedure TestVtrLatching;
 var
   Z: TZ8010;
 begin
   Z := FreshMmu;
   SetDesc(Z, 1, 0, 255, A_RD);
+  { The board reports each instruction address before the instruction runs.
+    Here: segment 0A, offset 1234. }
   Z.NoteInstruction($0A, $1234);
   Tr(Z, 1, $0055, False, True);
   Check('RDV latched', (Z.Vtr and V_RDV) <> 0, Hex8(Z.Vtr));
@@ -223,31 +251,35 @@ begin
   Z.SegmentTrap := False;
   Tr(Z, 2, $0012, False, True);
   Check('FAIL blocks further traps', not Z.SegmentTrap, 'trap raised');
-  MmuCmdWrite(Z, $11, 0);
+  MmuCmdWrite(Z, $11, 0);  { command 11: clear all violation flags }
   Check('VTR reset clears', Z.Vtr = 0, Hex8(Z.Vtr));
   Check('VTR reset re-arms trap', not Z.SegmentTrap, 'trap stuck');
   Tr(Z, 2, $0012, False, True);
   Check('trap re-raised after reset', Z.SegmentTrap, 'no trap');
   Z.Vtr := Z.Vtr or V_SWW or V_FAIL;
-  MmuCmdWrite(Z, $13, 0);
+  MmuCmdWrite(Z, $13, 0);  { command 13: clear the second-warning flag }
   Check('SWW reset', (Z.Vtr and V_SWW) = 0, Hex8(Z.Vtr));
-  MmuCmdWrite(Z, $14, 0);
+  MmuCmdWrite(Z, $14, 0);  { command 14: clear the FAIL flag }
   Check('FAIL reset', (Z.Vtr and V_FAIL) = 0, Hex8(Z.Vtr));
   Z.Free;
 end;
 
+{ Write warnings. A write into the last block of a stack still succeeds but
+  traps, so the kernel can make the stack bigger in time. }
 procedure TestWriteWarningFlow;
 var
   Z: TZ8010;
 begin
   Z := FreshMmu;
   SetDesc(Z, 4, $0100, 1, A_DIRW);
-  Check('PWW warning flags', TrFlags(Z, 4, $0100, False, True) = V_PWW, '');
+  Check('PWW warning flags', TrFlags(Z, 4, $0100, False, True) = V_PWW, '');  { primary write warning }
   Check('PWW does not suppress', not TrSup(Z, 4, $0100, True), 'suppressed');
   Check('PWW traps', Z.SegmentTrap, 'no trap');
   Check('PWW physical still translated', Tr(Z, 4, $0100) = $010100, '');
   Check('write above warning block ok', TrFlags(Z, 4, $0200, False, True) = 0, '');
   MmuCmdWrite(Z, $11, 0);
+  { Now make another violation first. A warning that comes while a
+    violation is still recorded gives SWW (secondary warning). }
   SetDesc(Z, 2, $0100, 255, A_SYS);
   Tr(Z, 2, 0, True);
   Check('SWW on flagged VTR', TrFlags(Z, 4, $0100, False, True) = V_SWW, '');
@@ -261,6 +293,8 @@ begin
   Z.Free;
 end;
 
+{ The bus status register keeps the kind of access that failed: the CPU
+  status code, bit 3 for a read, bit 4 for normal mode. }
 procedure TestBusStatus;
 var
   Z: TZ8010;
@@ -278,6 +312,8 @@ begin
   Z.Free;
 end;
 
+{ The command set: registers, and the different ways to read and write
+  descriptors. }
 procedure TestCommandInterface;
 const
   ExpLimit: array[0..3] of Word = (4, 8, 1, 2);
@@ -296,7 +332,7 @@ begin
   Check('DSC readback', MmuCmdRead(Z, $20) = 3, '');
   MmuCmdWrite(Z, $01, 7);
   MmuCmdWrite(Z, $20, 0);
-  MmuCmdWrite(Z, $08, $12);
+  MmuCmdWrite(Z, $08, $12);  { command 08: base byte chosen by the pointer }
   MmuCmdWrite(Z, $20, 1);
   MmuCmdWrite(Z, $08, $34);
   Check('base via DSC', Z.Desc[7].Base = $1234, '');
@@ -304,7 +340,7 @@ begin
   Check('BAH read', MmuCmdRead(Z, $08) = $12, '');
   MmuCmdWrite(Z, $01, 9);
   MmuCmdWrite(Z, $20, 0);
-  MmuCmdWrite(Z, $0B, $AA);
+  MmuCmdWrite(Z, $0B, $AA);  { command 0B: walk through the four bytes }
   MmuCmdWrite(Z, $0B, $BB);
   MmuCmdWrite(Z, $0B, 3);
   MmuCmdWrite(Z, $0B, $C7);
@@ -316,7 +352,7 @@ begin
         (MmuCmdRead(Z, $0B) = 3) and (MmuCmdRead(Z, $0B) = $C7);
   Check('descriptor walk reads back', Ok, 'walk mismatch');
   MmuCmdWrite(Z, $01, 0);
-  MmuCmdWrite(Z, $0D, $11);
+  MmuCmdWrite(Z, $0D, $11);  { command 0D: limit byte, then next descriptor }
   MmuCmdWrite(Z, $0D, $22);
   Check('auto-inc wrote descriptors 0 and 1',
         (Z.Desc[0].Limit = $11) and (Z.Desc[1].Limit = $22), '');
@@ -327,6 +363,7 @@ begin
 
   Z.Free;
   Z := FreshMmu;
+  { Command 0F again, for four descriptors in a row. }
   MmuCmdWrite(Z, $01, 12);
   MmuCmdWrite(Z, $20, 0);
   MmuCmdWrite(Z, $0F, $01);
@@ -357,13 +394,13 @@ begin
 
   Z.Free;
   Z := FreshMmu;
-  MmuCmdWrite(Z, $15, 0);
+  MmuCmdWrite(Z, $15, 0);  { command 15: CPU-inhibit in all descriptors }
   Ok := True;
   for I := 0 to 63 do
     if (Z.Desc[I].Attr and A_CPUI) = 0 then
       Ok := False;
   Check('set all CPUI', Ok, 'not all');
-  MmuCmdWrite(Z, $16, 0);
+  MmuCmdWrite(Z, $16, 0);  { command 16: DMA-inhibit in all descriptors }
   Ok := True;
   for I := 0 to 63 do
     if (Z.Desc[I].Attr and A_DMAI) = 0 then
@@ -377,6 +414,7 @@ begin
   Z.Free;
 end;
 
+{ An unknown command must raise. }
 procedure TestUnknownCommand;
 var
   Z: TZ8010;
@@ -391,6 +429,8 @@ begin
   Z.Free;
 end;
 
+{ If an access breaks two rules, the execute-only violation is not reported
+  beside the other one. }
 procedure TestExcSuppressedByOtherViolation;
 var
   Z: TZ8010;
@@ -409,6 +449,8 @@ begin
   Z.Free;
 end;
 
+{ The emulator caches translations inside the MMU. Rewriting a descriptor
+  must throw the cached result away. }
 procedure TestDescriptorRewriteInvalidatesCache;
 var
   Z: TZ8010;

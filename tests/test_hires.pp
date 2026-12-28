@@ -16,13 +16,15 @@ uses
   z8001_kit;
 
 const
-  TEST_ROM_SIZE = $8000;
-  PLANT_BASE    = $100000;
-  TEST_MEM_SIZE = $200000;
+  TEST_ROM_SIZE = $8000;  { size of the boot ROM image }
+  PLANT_BASE    = $100000;  { where the tests put the fake kernel font }
+  TEST_MEM_SIZE = $200000;  { size of the fake RAM }
 
 var
   Con: THiResConsole;   { global: the record carries the 100 KB VRAM }
 
+{ A ROM image with nothing but a font: every printable character gets a
+  glyph that is different from all others. }
 procedure BuildSyntheticRom(var Rom: array of Byte);
 var
   Code, I: Integer;
@@ -42,6 +44,8 @@ begin
   end;
 end;
 
+{ A RAM image that contains a kernel font at Base. The rest is FF, which
+  can never look like a font, so the scan has exactly one place to find. }
 procedure BuildFontMem(var Mem: array of Byte; Base: LongInt);
 var
   Code, R: Integer;
@@ -66,6 +70,9 @@ begin
   end;
 end;
 
+{ Draws one letter as the kernel does. Its cells are 12 pixels wide and do
+  not start at byte boundaries, so this works pixel by pixel. The kernel
+  shows ink as 0 bits. }
 procedure StampKernelGlyph(Row, Col: Byte; Code: Byte);
 var
   RI, I: LongWord;
@@ -90,6 +97,8 @@ begin
   end;
 end;
 
+{ Loads the font from the fake ROM, then checks that a short image and a
+  damaged record are refused. }
 procedure TestChargenLoad;
 var
   Rom: array[0..TEST_ROM_SIZE - 1] of Byte;
@@ -123,6 +132,7 @@ begin
   Check('bad record header raises EHiRes', Raised, '');
 end;
 
+{ Text size in the ROM's font. }
 procedure TestGeometry;
 var
   P: TPoint;
@@ -132,6 +142,7 @@ begin
     IntToStr(P.X) + 'x' + IntToStr(P.Y));
 end;
 
+{ Draw, read back, and damage one cell. }
 procedure TestStampDecode;
 var
   Rom: array[0..TEST_ROM_SIZE - 1] of Byte;
@@ -152,6 +163,8 @@ begin
   Check('unmatched non-empty cell decodes as ?', S[0][4] = '?', S[0][4]);
 end;
 
+{ The kernel's font is found by its shape, because its address differs
+  between kernels. Each case breaks one of the rules that the scan uses. }
 procedure TestKernelFontScan;
 var
   Mem: array[0..TEST_MEM_SIZE - 1] of Byte;
@@ -181,6 +194,7 @@ begin
     HiResLoadKernelFont(Con, Mem, 0) = -1, '');
 end;
 
+{ Reads a screen in the kernel's font: 85 columns by 32 rows. }
 procedure TestKernelDecode;
 var
   Mem: array[0..TEST_MEM_SIZE - 1] of Byte;
@@ -203,6 +217,8 @@ begin
   Check('unmatched non-blank cell decodes as ?', S[0][1] = '?', S[0][1]);
 end;
 
+{ The two ways to get the picture out: raw bytes, and a PBM file with a
+  12-byte header. }
 procedure TestRender;
 var
   Rom: array[0..TEST_ROM_SIZE - 1] of Byte;
@@ -246,6 +262,7 @@ begin
   DeleteFile('test_hires_tmp.pbm');
 end;
 
+{ The same round trip with the font of the real boot ROM. }
 procedure TestRealRomChargen;
 var
   Img: TByteDyn;

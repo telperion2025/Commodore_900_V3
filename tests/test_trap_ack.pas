@@ -19,16 +19,23 @@ uses
   SysUtils, C900P.Cpu.K, C900P.Cpu, C900P.Bus, C900P.Board, C900P.Mmu,
   C900P.Loader, z8001_kit;
 
+{ A machine small enough to follow by hand: 1 MB of RAM from address 0 and
+  one MMU with four segments. ModeExtra adds bits to the MMU mode register;
+  the chip returns them in the acknowledge cycle. }
 procedure SegTrapMachine(out C: TCore; out B: TBoard; out Mmu: TZ8010;
   ModeExtra: Byte);
 begin
   C := TCore.Create;
   B := TBoard.Create(C, TBus.Create);
+  { RAM normally starts at segment 8. Moving it to 0 puts the test programs
+    and the vector table in plain RAM. }
   B.Mem.RamSegLo := 0;
   B.Mem.RamSegHi := $0F;
   Mmu := TZ8010.Create;
   B.AttachMmu(Mmu, $FC, 'MMU_U2');
   Mmu.Mode := M_MSEN or M_TRNS or ModeExtra;
+  { Segment 0: code and vectors, mapped to itself. Segment 1: stack.
+    Segment 2: read only. Segment 3: system mode only. }
   Mmu.Desc[0].Base := $0000;
   Mmu.Desc[0].Limit := $3F;
   Mmu.Desc[0].Attr := $00;
@@ -43,19 +50,27 @@ begin
   Mmu.Desc[3].Attr := A_SYS;
 end;
 
+{ A privileged instruction in normal mode. The trap pushes four words on
+  the system stack (PC segment, PC offset, FCW, opcode) and loads a new FCW
+  and PC from the vector table. }
 procedure TestPrivilegedTrapCycle;
 var
   C: TCore;
   Sp: LongWord;
 begin
   C := TCore.Create;
+  { The handler is LD R9,#BEEF, so R9 shows that it ran. }
   PsaEntry(C.Mem, PSA_TRAP, $C000, 0, $1000);
   WordsAt(C.Mem, $1000, [$2109, $BEEF]);
-  WordsAt(C.Mem, $2000, [$7A00, $8D00]);
+  WordsAt(C.Mem, $2000, [$7A00, $8D00]);  { HALT, which is privileged }
   C.ChangeFcw(F_SEG);
+  { The system stack pointer while the CPU is in normal mode: segment 1,
+    offset 8000. }
   C.NspSeg := $0100;
   C.NspOff := $8000;
   C.SetPc($2000);
+  { The first Step finds the trap and only records it. The second one
+    delivers it and runs the first instruction of the handler. }
   Step(C);
   Check('privileged trap requested', C.TrapReq = TRAP_PRIVILEGED,
     IntToStr(C.TrapReq));
@@ -70,7 +85,7 @@ begin
   Check('request cleared', C.TrapReq = 0, IntToStr(C.TrapReq));
   Check('last trap recorded', C.LastTrap = TRAP_PRIVILEGED,
     IntToStr(C.LastTrap));
-  Check('SP after 4 pushed words', C.Rw(15) = $7FF8, Hex16(C.Rw(15)));
+  Check('SP after 4 pushed words', C.Rw(15) = $7FF8, Hex16(C.Rw(15)));  { 8000 minus 8 bytes }
   Sp := (1 shl 16) or C.Rw(15);
   Check('stack: opcode word on top', C.RdW(Sp) = $7A00, Hex16(C.RdW(Sp)));
   Check('stack: old FCW', C.RdW(Sp + 2) = F_SEG, Hex16(C.RdW(Sp + 2)));
@@ -80,6 +95,8 @@ begin
   C.Free;
 end;
 
+{ The same for an opcode that does not exist. The test looks one up in the
+  opcode table. }
 procedure TestReservedTrapCycle;
 var
   C: TCore;
@@ -115,18 +132,20 @@ begin
   C.Free;
 end;
 
+{ SC, the system call. The pushed PC points after the instruction, because
+  the call must not be repeated. }
 procedure TestSyscallTrapCycle;
 var
   C: TCore;
   Sp: LongWord;
 begin
   C := TCore.Create;
-  PsaEntry(C.Mem, PSA_SYSCALL, $C000, 0, $1400);
+  PsaEntry(C.Mem, PSA_SYSCALL, $C000, 0, $1400);  { LD R8,#CAFE at 1400 }
   WordsAt(C.Mem, $1400, [$2108, $CAFE]);
   C.ChangeFcw(F_SEG or F_SN);
   C.SetRw(14, $0100);
   C.SetRw(15, $8000);
-  WordsAt(C.Mem, $2000, [$7F00, $8D00]);
+  WordsAt(C.Mem, $2000, [$7F00, $8D00]);  { SC #0 }
   C.SetPc($2000);
   Step(C);
   Check('syscall trap requested', C.TrapReq = TRAP_SYSCALL,
@@ -141,6 +160,9 @@ begin
   C.Free;
 end;
 
+{ The whole life of a segment trap: the MMU refuses a write, the
+  instruction still ends, the CPU then runs an acknowledge cycle in which
+  the chip identifies itself, and the handler starts. }
 procedure TestSegmentTrapAck;
 var
   C: TCore;
@@ -154,6 +176,8 @@ begin
   C.ChangeFcw(F_SEG or F_SN);
   C.SetRw(14, $0100);
   C.SetRw(15, $8000);
+  { LDB to segment 2, offset 0100, with the constant AA. That segment is
+    read only. }
   WordsAt(C.Mem, $2000, [$4C05, $8200, $0100, $00AA, $8D00]);
   C.SetPc($2000);
   B.Step;
@@ -177,10 +201,14 @@ begin
   Check('last trap recorded', C.LastTrap = TRAP_SEGMENT,
     IntToStr(C.LastTrap));
   Sp := (1 shl 16) or C.Rw(15);
+  { The word on top is what the MMU answered in the acknowledge cycle, not
+    an opcode. }
   Check('stack: ack data on top', C.RdW(Sp) = (M_MSEN or M_TRNS or $03),
     Hex16(C.RdW(Sp)));
   Check('stack: old FCW', C.RdW(Sp + 2) = (F_SEG or F_SN),
     Hex16(C.RdW(Sp + 2)));
+  { The write itself was finished (without effect), so the pushed PC is
+    that of the next instruction. }
   Check('stack: pushed PC = next instruction (faulting one completed)',
     (C.RdW(Sp + 4) = $0000) and (C.RdW(Sp + 6) = $2008),
     Hex16(C.RdW(Sp + 4)) + ' ' + Hex16(C.RdW(Sp + 6)));
@@ -190,6 +218,8 @@ begin
   C.Free;
 end;
 
+{ A program in normal mode reads a segment that only the kernel may use.
+  The read gives 0 and then the trap follows. }
 procedure TestSystemOnlyViolationNormalMode;
 var
   C: TCore;
@@ -214,6 +244,8 @@ begin
   C.Free;
 end;
 
+{ After a reset the MMU is off and must pass addresses through unchanged.
+  Otherwise the ROM could never start. }
 procedure TestTranslationPassthrough;
 var
   C: TCore;
@@ -229,6 +261,8 @@ begin
   SetLength(Img, $8000);
   for I := 0 to $7FFF do
     Img[I] := 0;
+  { A reset record (FCW C000, PC 0020) and the instruction LD R0,#1234,
+    byte by byte. }
   Img[2] := $C0;
   Img[3] := $00;
   Img[4] := $80;
@@ -248,6 +282,7 @@ begin
   C.Free;
 end;
 
+{ The same program with translation on and segment 0 mapped to itself. }
 procedure TestMmuTranslatedBoot;
 var
   C: TCore;
@@ -265,6 +300,8 @@ begin
   C.Free;
 end;
 
+{ Runs 400,000 instructions of the real ROM: it must reach its memory test,
+  switch the MMU on and cause no violation. }
 procedure TestRealRomSegmentTrap;
 var
   C: TCore;
@@ -316,6 +353,9 @@ begin
   C.Free;
 end;
 
+{ Opcode 0Exx asks for an arithmetic coprocessor (EPU), which the C900 does
+  not have. With the EPU bit clear in the FCW the CPU traps. The PC then
+  points at the second word. }
 procedure TestExtEpuTrapCycle;
 var
   C: TCore;
@@ -348,6 +388,8 @@ begin
   C.Free;
 end;
 
+{ With the EPU bit set, the CPU assumes that the coprocessor takes the
+  instruction, and goes on. }
 procedure TestExtEpuEnabledNoop;
 var
   C: TCore;
@@ -363,6 +405,8 @@ begin
   C.Free;
 end;
 
+{ BPT, the breakpoint instruction. It uses the same vector as the other
+  traps. }
 procedure TestBptTrapCycle;
 var
   C: TCore;
@@ -389,6 +433,8 @@ begin
   C.Free;
 end;
 
+{ IRET must undo the trap completely: PC, FCW, stack pointer and the user's
+  own registers. }
 procedure TestIretRoundTrip;
 var
   C: TCore;
@@ -415,6 +461,7 @@ begin
   C.Free;
 end;
 
+{ HALT stops the CPU in system mode and traps in normal mode. }
 procedure TestHaltPrivilegeEdge;
 var
   C: TCore;

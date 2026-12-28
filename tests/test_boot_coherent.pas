@@ -21,12 +21,16 @@ uses
   C900P.Machine, C900P.Scc, C900P.Hdc, z8001_kit;
 
 const
+  { The exact size and content hash of the Vol 1 image, and the addresses
+    that this version of the kernel uses. }
   IMAGE_SIZE = 1184768;
   IMAGE_FNV = QWord($48D25AB71E441410);
   KERNEL_PARK_PC = $300FC2;
   KERNEL_FD_DMA = $00099600;
   KERNEL_HD_DMA = $00080400;
 
+{ Makes sure the disk image in the repository is the known one, so the boot
+  tests below cannot fail because of a changed file. }
 procedure TestImage;
 var
   Fs: TFileStream;
@@ -58,6 +62,9 @@ begin
   SetLength(Buf, 0);
 end;
 
+{ Boots ROM and kernel on the serial machine and follows the traces:
+  messages on the console, commands in the disk log, and the address where
+  the kernel ends up waiting. }
 procedure TestKernelBoot;
 var
   C: TCore;
@@ -82,6 +89,8 @@ begin
   Hdc := THardDiskController(B.Hdc);
   Steps := 0;
   T0 := GetTickCount64;
+  { Twelve million steps are more than enough. The kernel halts earlier
+    because it waits for an interrupt. }
   for I := 1 to 12000000 do
   begin
     B.Step;
@@ -100,6 +109,8 @@ begin
     (Pos('CIO2 (U66) register test: OK', Text) > 0), '');
   Check('Coherent kernel banner on console',
     Pos('Coherent (914K, 10752) Version 0.7.2', Text) > 0, Copy(Text, 1, 200));
+  { The last two disk commands before the halt come from the kernel's
+    drivers. }
   Log := Hdc.CommandLog;
   ChainOk := False;
   for I := 0 to High(Log) do
@@ -142,6 +153,8 @@ begin
   C.Free;
 end;
 
+{ Checks the checks: the hash must notice one changed byte, and the
+  signature test must refuse zeros. }
 procedure TestImageEdges;
 var
   Fs: TFileStream;
