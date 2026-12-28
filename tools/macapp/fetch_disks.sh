@@ -5,14 +5,17 @@
 # for make_app.sh --disks.
 #
 # Needs the GitHub CLI signed in with read access to the repo (`gh auth
-# login`; in Actions, GH_TOKEN=${{ github.token }}).  An entry whose
-# artifact has expired or is missing is skipped with a warning, so the
-# app still builds with whatever is available.
+# login`; in Actions, GH_TOKEN=${{ github.token }}).  Artifacts expire
+# after 14 days, so a disk with no artifact left comes from the repo's
+# "disks" release, which .github/workflows/storedisks.yml keeps.  A disk
+# found in neither is skipped with a warning, so the app still builds
+# with whatever is available.
 set -euo pipefail
 
 OUT="${1:?usage: fetch_disks.sh OUTDIR}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="${C900_REPO:-telperion2025/Commodore_900_V3}"
+RELEASE="${C900_DISKS_RELEASE:-disks}"
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
 : > "$OUT/disks.txt"
@@ -73,7 +76,18 @@ fetch_file() {   # fetch_file SOURCES FILE
     return 0
    done
   done
-  echo "fetch_disks: no unexpired artifact ($sources) has $file" >&2
+  # the permanent copy
+  id="$(gh api "repos/$REPO/releases/tags/$RELEASE" \
+    --jq ".assets[] | select(.name == \"${file%.gz}.gz\") | .id" 2>/dev/null)" || id=""
+  if [ -n "$id" ] &&
+     gh api -H "Accept: application/octet-stream" \
+       "repos/$REPO/releases/assets/$id" > "$OUT/${file%.gz}.gz" &&
+     gzip -t "$OUT/${file%.gz}.gz"; then
+    echo "fetch_disks: $file <- release $RELEASE"
+    return 0
+  fi
+  rm -f "$OUT/${file%.gz}.gz"
+  echo "fetch_disks: no unexpired artifact ($sources) and no release $RELEASE has $file" >&2
   return 1
 }
 

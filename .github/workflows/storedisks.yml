@@ -1,0 +1,62 @@
+name: storedisks
+
+# Keeps a permanent copy of the game disks. Workflow artifacts expire
+# after 14 days; this gathers the disks in tools/macapp/disks.catalog the
+# way the Mac app build does (fetch_disks.sh) and uploads them to the
+# "disks" release, where fetch_disks.sh finds them once the artifacts are
+# gone. Run it by hand after rebuilding a game disk. A disk that cannot be
+# fetched is left as it is in the release.
+# NOTE: step names must never contain an unquoted 'colon+space'.
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ['tools/macapp/disks.catalog', 'tools/macapp/fetch_disks.sh',
+            '.github/workflows/storedisks.yml']
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency: storedisks
+
+jobs:
+  store:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      C900_REPO: ${{ github.repository }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Gather the disks
+        run: bash tools/macapp/fetch_disks.sh disks
+      - name: Upload them to the release
+        run: |
+          cat > notes.md <<'EOF'
+          Hard-disk and floppy images for the Commodore 900 emulator, each
+          with a game or program built by Coherent itself. The Mac app
+          build uses these when the workflow artifacts have expired.
+
+          The disks hold Coherent 0.7.3 and third-party programs, some
+          under the GPL (Umoria, GEM). See THIRD_PARTY_NOTICES.md in this
+          repository; the sources are in telperion2025/Commodore_900_software.
+          EOF
+          gh release view disks >/dev/null 2>&1 ||
+            gh release create disks --prerelease --target "$GITHUB_SHA" \
+              --title "Game disks" --notes-file notes.md
+          gh release upload disks disks/*.gz --clobber
+          gh release view disks --json assets \
+            --jq '.assets[] | "\(.name)  \(.size)"'
+          # every disk the catalog names must now be in the release
+          gh release view disks --json assets --jq '.assets[].name' > have.txt
+          fail=0
+          while IFS='|' read -r src hd fd _; do
+            case "$src" in ''|\#*) continue ;; esac
+            for f in "$hd" "$fd"; do
+              [ "$f" = "-" ] && continue
+              grep -qx "${f%.gz}.gz" have.txt || { echo "not stored: $f"; fail=1; }
+            done
+          done < tools/macapp/disks.catalog
+          exit $fail

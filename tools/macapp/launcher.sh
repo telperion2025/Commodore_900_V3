@@ -222,7 +222,7 @@ esac
 # games: a held key repeats at once and steadily (the Mac's own repeat
 # waits about half a second first, which stutters a held move)
 case "$TARGET" in
-  bundled:farhaul-hd*|bundled:brick-hd*|bundled:firebreak-hd*|\
+  bundled:farhaul-hd*|bundled:farhauls-hd*|bundled:brick-hd*|bundled:firebreak-hd*|\
   bundled:lifts-hd*|bundled:coldrelay-hd*|bundled:tidewatch-*|\
   "bundled:zm-hd.img.gz|lantern-disk.img.gz"|"bundled:-|undertow-boot.img.gz")
     ARGS+=(--game-keys) ;;

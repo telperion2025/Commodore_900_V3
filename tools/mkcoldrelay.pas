@@ -1182,7 +1182,9 @@ begin
   S.WaitFor('# ', 'ls -l', 200000000);
   DumpScreen(S, 'C-ls');
   I := Length(S.Marks);
-  S.TypeLine('cc ' + Files);
+  { -i: separate code and data (code, data and bss no longer fit the
+    small model's one 64 KB segment) [S: own/coldrelay README] }
+  S.TypeLine('cc -i ' + Files);
   S.WaitFor('# ', 'the Coherent cc compile of Cold Relay', CC_TIMEOUT);
   DumpScreen(S, 'C-cc');
   S.TypeLine('mv l.out /bin/coldrelay');
@@ -1212,6 +1214,36 @@ begin
   S.WaitFor('# ', 'sync', 200000000);
   DumpScreen(S, 'C-asm');
   FlushFloppy(S, 'src-after.img');
+  { the HD view (256x80, for turbo machines): the same sources with
+    crhdcfg.h as crcfg.h, installed as /bin/coldrelayhd; plain
+    coldrelay hands over to it on turbo 3 or faster [S: own/coldrelay
+    README, mkhd] }
+  WriteLn('[3b] the HD build as /bin/coldrelayhd');
+  S.TypeLine('mkdir /crhd');
+  S.WaitFor('# ', 'mkdir /crhd', 200000000);
+  TypeAny(S, 'cp *.c *.h *.s /crhd');
+  S.WaitFor('# ', 'copy to /crhd', 600000000);
+  S.TypeLine('cp crhdcfg.h /crhd/crcfg.h');
+  S.WaitFor('# ', 'crhdcfg.h', 200000000);
+  S.TypeLine('cd /crhd');
+  S.WaitFor('# ', 'cd /crhd', 200000000);
+  S.TypeLine('cc -i ' + Files);
+  S.WaitFor('# ', 'the Coherent cc compile of the HD build', CC_TIMEOUT);
+  DumpScreen(S, 'H-cc');
+  S.TypeLine('mv l.out /bin/coldrelayhd');
+  S.WaitFor('# ', 'mv l.out (HD)', 200000000);
+  if Pos('mv: l.out', THiResConsole(S.Board.Video).KernelText) > 0 then
+  begin
+    DumpScreen(S, 'FAIL-cc-hd');
+    Die('the HD build produced no l.out (see the cc output above)');
+  end;
+  S.TypeLine('cd /cr');
+  S.WaitFor('# ', 'cd /cr', 200000000);
+  S.TypeLine('ls -l /bin/coldrelay /bin/coldrelayhd');
+  S.WaitFor('# ', 'ls coldrelayhd', 200000000);
+  DumpScreen(S, 'H-size');
+  S.TypeLine('sync');
+  S.WaitFor('# ', 'sync', 200000000);
   { the playable disk (the Mac app's Cold Relay entry): the built system
     with /bin/coldrelay, before the benchmarks run }
   FlushHd(S, 'coldrelay-hd.img');

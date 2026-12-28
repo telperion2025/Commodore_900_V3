@@ -77,6 +77,10 @@ var
     gets this many times the instructions per clock tick (per guest
     second). 1 is the real machine; set by c900p --turbo N. }
   CioTickScale: LongWord = 1;
+  { The CPU clock against the C900's 6 MHz, in thousandths: at 10 MHz
+    (1667) the CPU runs 10/6 the instructions per clock tick.  1000 is
+    the shipped machine; set by c900p --cpu-clock MHZ. }
+  CioClockPermille: LongWord = 1000;
 
 type
   { One Z8036. The C900 has two; only the first has the keyboard. Only what
@@ -92,6 +96,9 @@ type
     InReset: Boolean;  { held in reset until MICR is written }
     Ct3Running: Boolean;  { counter/timer 3 has been triggered }
     Ct3Accum: LongWord;  { steps since the last tick }
+    { the last period worked out, and what it was worked out from (one
+      compare per step instead of a multiply and divide) }
+    FPerTc, FPerScale, FPerClock, FPeriod: LongWord;
     constructor Create(const AName: string; AKeyboard: Boolean);
     { Queue key events. The "characters" are scan codes, not ASCII; see
       C900P.Keyboard. }
@@ -256,14 +263,26 @@ begin
   if not (Ct3Running and ((Regs[REG_CT3MODE] and MODE_CONT) <> 0)) then
     Exit;
   Tc := (LongWord(Regs[REG_TC_MSB]) shl 8) or Regs[REG_TC_LSB];
-  { The timer counts at a different rate from CPU steps. Half the time
-    constant is the approximation used here. }
-  Period := Tc shr 1;
-  if Period < TICK_MIN then
-    Period := TICK_MIN
-  else if Period > TICK_MAX then
-    Period := TICK_MAX;
-  Period := Period * CioTickScale;
+  if (Tc <> FPerTc) or (CioTickScale <> FPerScale) or
+     (CioClockPermille <> FPerClock) or (FPeriod = 0) then
+  begin
+    { The timer counts at a different rate from CPU steps. Half the time
+      constant is the approximation used here. }
+    Period := Tc shr 1;
+    if Period < TICK_MIN then
+      Period := TICK_MIN
+    else if Period > TICK_MAX then
+      Period := TICK_MAX;
+    Period := Period * CioTickScale;
+    if CioClockPermille <> 1000 then
+      Period := (QWord(Period) * CioClockPermille + 500) div 1000;
+    FPerTc := Tc;
+    FPerScale := CioTickScale;
+    FPerClock := CioClockPermille;
+    FPeriod := Period;
+  end
+  else
+    Period := FPeriod;
   Ct3Accum := Ct3Accum + N;
   if Ct3Accum >= Period then
   begin

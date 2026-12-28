@@ -91,16 +91,19 @@ log is in `~/Library/Logs/Commodore 900/`.
 
 A note at the bottom of the screen says where the menu is when the
 window opens.  F10 (or Cmd-E) opens the emulator menu, which pauses the
-machine: speed, full screen, white-on-black text and diagnostics
+machine: speed, CPU clock, full screen, white-on-black text and diagnostics
 (these keep the menu open so the new setting shows), change or eject
 the floppy, change the hard disk, reboot, restore (asks first), a
 keys-and-help page, quit.  Click an entry or press its key; Esc or a
 click outside closes it.  The window can be resized (the screen keeps
 its shape, letterboxed, and starts shrunk to fit a small desktop), and
-Cmd-F, Cmd-Return, Alt-Return or F11 toggle full screen.  The machine boots flat out, then runs at a real C900's
-speed (1.5M steps a second, Coherent's 100 Hz tick every 15,000 steps),
-so games keep their designed pace; menu T steps through turbo 2x, 4x,
-8x, 16x (the clock tick scaled with it, `--turbo`) and no limit.  Game
+Cmd-F, Cmd-Return, Alt-Return or F11 toggle full screen.  The machine
+boots flat out, then runs at the speed of its CPU clock, so games keep
+their designed pace.  The Z8001 runs at 10 MHz by default (the C900 as
+announced; `--cpu-clock`, menu C switches to the shipped machine's
+6 MHz: 1.5M steps a second, Coherent's 100 Hz tick every 15,000 steps);
+menu T steps through turbo 2x, 4x, 8x, 16x (the clock tick scaled with
+it, `--turbo`) and no limit.  Game
 disks get `--game-keys`: a held key repeats at once, 20 a second,
 instead of after the Mac's repeat delay.  The app bundles `LICENSE`
 and `THIRD_PARTY_NOTICES.md` in `Contents/Resources`.

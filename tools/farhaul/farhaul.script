@@ -1,6 +1,7 @@
 # Farhaul: copy the sources off the floppy, build them with Coherent's
 # own as and cc (src/mk), check the binary, then run the three benchmark
-# scenes and save screenshots.
+# scenes and save screenshots.  Then the same for farhauls, the small-
+# window version (src/mks), which must run or the script fails.
 # After each benchmark, "expr 9000 - N" prints 8999, 8998 or 8997, which
 # the typed command line itself never shows (no shifted keys to type).
 mark farhaul: mount the source floppy
@@ -39,6 +40,15 @@ type farhaul -b 30 2; expr 9000 - 3
 run 150000000
 pbm farhaul-bench2.pbm
 screen 8997 6000000000
+mark farhaul: build and run the small-window version (farhauls)
+type sh mks
+prompt 20000000000
+type cat mk.log
+prompt
+type if farhauls -b 30 1; then expr 9000 - 4; fi
+run 150000000
+pbm farhauls-bench1.pbm
+screen 8996 6000000000
 dump after-bench
 type cd /
 prompt

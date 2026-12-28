@@ -8,6 +8,7 @@ name: farhaul
 #    Vol2 + Vol3) and tools/farhaul/farhaul.script: copy the sources to
 #    the hard disk, build them with Coherent's as and cc (src/mk), then
 #    run the three benchmark scenes (farhaul -b 30 N) and save screenshots.
+#    The small-window version (farhauls, src/mks) is built and run too.
 # Runs when the emulator (src/), farrun, the script or this workflow
 # changes, and on demand (software_ref) for Farhaul source changes.
 # Boot EPROMs are fetched at runtime with pinned MD5s and never published.
@@ -86,12 +87,15 @@ jobs:
         if: always()
         run: |
           mkdir -p out
-          for f in farhaul-*.pbm; do
+          for f in farhaul-*.pbm farhauls-*.pbm; do
             [ -f "$f" ] || continue
             cp "$f" out/
             python3 -c "import sys;from PIL import Image;Image.open(sys.argv[1]).save(sys.argv[2])" "$f" "out/${f%.pbm}.png" 2>/dev/null || true
           done
           [ -f farhaul-hd.img ] && gzip -9c farhaul-hd.img > out/farhaul-hd.img.gz
+          # the same disk under a second name: the Mac app unpacks a disk only
+          # once, so farhauls needs its own file to reach existing users
+          [ -f out/farhaul-hd.img.gz ] && cp out/farhaul-hd.img.gz out/farhauls-hd.img.gz
           # memory dumps contain the boot-ROM window: never exported here
           cp "$LOG" out/ 2>/dev/null || true
       # Keep the results with the run for two weeks.
