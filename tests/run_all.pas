@@ -12,24 +12,26 @@ program run_all;
 
 uses
   SysUtils, C900P.Cpu.K, C900P.Cpu, z8001_kit,
-  test_conformance in 'test_conformance.pas',
-  test_edge in 'test_edge.pas',
-  test_block_io in 'test_block_io.pas',
-  test_mmu_wiring in 'test_mmu_wiring.pas',
-  test_z8010 in 'test_z8010.pas',
-  test_board_reset in 'test_board_reset.pas',
-  test_trap_ack in 'test_trap_ack.pas',
-  test_cio in 'test_cio.pas',
-  test_crtc in 'test_crtc.pas',
-  test_aux_scc in 'test_aux_scc.pas',
-  test_pdmac in 'test_pdmac.pas',
-  test_boot_coherent in 'test_boot_coherent.pas',
-  test_login_shell in 'test_login_shell.pas',
-  test_video_lores in 'test_video_lores.pas',
-  test_video_hires in 'test_video_hires.pas',
-  test_hires in 'test_hires.pp',
-  test_hd_persist in 'test_hd_persist.pas';
+  test_conformance in 'test_conformance.pas',  { instruction set, group by group }
+  test_edge in 'test_edge.pas',  { flag corners and limits }
+  test_block_io in 'test_block_io.pas',  { INIB, OUTIB and their repeat forms }
+  test_mmu_wiring in 'test_mmu_wiring.pas',  { MMU ports seen from the CPU }
+  test_z8010 in 'test_z8010.pas',  { the MMU chip by itself }
+  test_board_reset in 'test_board_reset.pas',  { ROM, RAM and reset }
+  test_trap_ack in 'test_trap_ack.pas',  { trap entry and return }
+  test_cio in 'test_cio.pas',  { keyboard, timer and serial chips }
+  test_crtc in 'test_crtc.pas',  { text-screen controller chip }
+  test_aux_scc in 'test_aux_scc.pas',  { extra serial chips }
+  test_pdmac in 'test_pdmac.pas',  { hard disk and floppy card }
+  test_boot_coherent in 'test_boot_coherent.pas',  { ROM and kernel boot }
+  test_login_shell in 'test_login_shell.pas',  { typing at a real shell }
+  test_video_lores in 'test_video_lores.pas',  { text screen }
+  test_video_hires in 'test_video_hires.pas',  { bitmap screen }
+  test_hires in 'test_hires.pp',  { stand-alone bitmap screen unit }
+  test_hd_persist in 'test_hd_persist.pas';  { --persist and --restore }
 
+{ Names accepted on the command line. A suite is added in three places: the
+  uses list above, this array and the main program below. }
 const
   SuiteNames: array[0..16] of string = ('conformance', 'edge', 'block-io',
     'mmu-wiring', 'mmu', 'board', 'trap-ack', 'cio', 'crtc', 'aux-scc',
@@ -37,8 +39,9 @@ const
     'hires', 'hd-persist');
 
 var
-  Worst: Integer;
+  Worst: Integer;  { exit code: 1 as soon as one suite fails }
 
+{ True when the suite Name must run: no arguments select every suite. }
 function Want(const Name: string): Boolean;
 var
   I: Integer;
@@ -51,6 +54,7 @@ begin
   Result := False;
 end;
 
+{ Rejects misspelt suite names before anything runs. }
 procedure CheckArgs;
 var
   I, J: Integer;
@@ -81,6 +85,8 @@ var
   I: LongWord;
   Rate: Double;
 begin
+  { JR with condition 8 ("always") and distance -2 words jumps to itself,
+    so the CPU spins on one instruction. }
   C := Fresh;
   Load(C, [AsmWord('ZE_cccc_dsp8', -1, -1, -1, 8, -1, 0, -1, -1, -1, $FE)],
     $1000);
@@ -99,6 +105,8 @@ begin
 end;
 
 begin
+  { Order matters only for reading the log: quick chip tests come first,
+    and the ones that boot a whole system come last. }
   CheckArgs;
   Worst := 0;
   // nested ifs: under complete boolean evaluation (B+) an 'and' would
@@ -154,7 +162,7 @@ begin
   if Want('hires') then
     if RunHires <> 0 then
       Worst := 1;
-  if ParamCount = 0 then
+  if ParamCount = 0 then  { the timing means little in a partial run }
     PerfSmoke;
   WriteLn;
   WriteLn('=== c900p test summary ===');
@@ -162,5 +170,5 @@ begin
     WriteLn('ALL SUITES GREEN')
   else
     WriteLn('SUITES RED');
-  Halt(Worst);
+  Halt(Worst);  { a failure must reach the shell and CI }
 end.

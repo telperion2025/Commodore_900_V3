@@ -18,19 +18,24 @@ uses
   Classes, C900P.Cpu.K, C900P.Bus, C900P.Vi;
 
 const
+  { Any port in this range is the doorbell. }
   PDMAC_PORT    = $0500;
   PDMAC_PORT_HI = $05FF;
-  CB_DEFAULT    = $080000;
-  FLOPPY_OFFSET = $10;
-  ARMED = $FF;
+  CB_DEFAULT    = $080000;  { default address of the hard disk's command block }
+  FLOPPY_OFFSET = $10;  { the floppy's follows it }
+  ARMED = $FF;  { status value that marks a command as waiting }
 
-  ST_OK         = $00;
-  ST_DONE       = $80;
-  ST_BAD_OPCODE = $81;
-  ST_NOT_READY  = $92;
+  { Status codes, as the guest finds them in the command block. }
+  ST_OK         = $00;  { done, for commands that move no data }
+  ST_DONE       = $80;  { done, data transferred }
+  ST_BAD_OPCODE = $81;  { unknown command }
+  ST_NOT_READY  = $92;  { no disk, or address out of range }
 
+  { The interrupt vector for "command finished". }
   DISK_VI_VECTOR = $80;
 
+  { The nominal hard disk: 612 cylinders, 4 heads, 17 sectors of 512 bytes,
+    about 20 MB. }
   GEOM_CYL   = 612;
   GEOM_HEADS = 4;
   GEOM_SPT   = 17;
@@ -43,22 +48,27 @@ type
     Cyl, Heads, Spt, Bps: LongWord;
   end;
 
+  { One command, as kept in CommandLog for the tests. }
   TCmdLogEntry = record
-    Ctrl: string[2];
+    Ctrl: string[2];  { 'hd' or 'fd' }
     Opcode: Byte;
-    Lba, N, Dma: LongWord;
+    Lba, N, Dma: LongWord;  { first block, number of blocks, memory address }
   end;
 
+  { One disk image, held whole in memory. Changes stay in memory unless the
+    program calls SaveContents. }
   TDrive = class(TObject)
   public
-    Image: TByteArr;
+    Image: TByteArr;  { the contents; empty = no disk }
     ImagePath: string;
-    Sectors: LongWord;
+    Sectors: LongWord;  { size in 512-byte blocks }
     Geometry: TGeometry;
-    HasGeometry: Boolean;
+    HasGeometry: Boolean;  { Geometry means something for this drive }
     { set by WriteBlocks, cleared by Load/LoadContents/SaveContents }
     Dirty: Boolean;
     constructor Create(const APath: string; ANominalGeom: Boolean);
+    { Insert the image file APath. An empty or missing name leaves the
+      drive empty. }
     procedure Load(const APath: string);
     { Swap in the bytes of another file of the same size (a saved working
       copy of this disk), keeping the geometry Load found.  False, and
@@ -66,22 +76,29 @@ type
     function LoadContents(const APath: string): Boolean;
     { Write the image to APath (via APath.tmp, then a rename). }
     procedure SaveContents(const APath: string);
+    { True if a disk is in the drive. }
     function Present: Boolean;
     function ReadBlocks(Lba, Count: LongWord): TByteArr;
     procedure WriteBlocks(Lba: LongWord; const Data: array of Byte);
   private
-    FDefaultGeom: TGeometry;
+    FDefaultGeom: TGeometry;  { geometry to use when there is no sidecar file }
+    { Read APath.geom, if there is one: four numbers, for cylinders, heads,
+      sectors and bytes. }
     procedure ReadSidecar(const APath: string);
   end;
 
+  { The controller. The guest fills in a command block in memory, sets its
+    status byte to ARMED and writes to the doorbell port. The command is
+    carried out at once, inside that write. }
   THardDiskController = class(TBusDevice, IViSource)
   public
     Hd, Floppy: TDrive;
-    CbAddr: LongWord;
-    ViFlag: Boolean;
-    CommandLog: array of TCmdLogEntry;
-    Cpu: TCore;
+    CbAddr: LongWord;  { address of the hard disk's command block }
+    ViFlag: Boolean;  { a finished command wants an interrupt }
+    CommandLog: array of TCmdLogEntry;  { every command so far }
+    Cpu: TCore;  { for access to memory }
     constructor Create(const HdImage, FloppyImage: string);
+    { Look at both command blocks and run whichever is armed. }
     procedure Doorbell;
     { IViSource }
     function PaInterrupt: Integer;
@@ -99,7 +116,9 @@ type
     function Read(Mode, Addr: LongWord): Byte; override;
     procedure Write(Mode, Addr: LongWord; Value: Byte); override;
   private
+    { Run one command block. }
     procedure Process(Cb: LongWord; Drive: TDrive; IsFloppy: Boolean);
+    { Direct memory access, by physical address. }
     function RdAt(A: LongWord): Byte;
     procedure WrAt(A: LongWord; V: Byte);
   end;
@@ -111,6 +130,7 @@ uses
 
 { ------------------------------------------------------------- TDrive }
 
+{ ANominalGeom gives the drive a geometry even without a sidecar file. }
 constructor TDrive.Create(const APath: string; ANominalGeom: Boolean);
 begin
   inherited Create;
@@ -169,6 +189,8 @@ begin
   finally
     Fs.Free;
   end;
+  { Split the file into words, by hand to match the reference's whitespace
+    rules. }
   NTok := 0;
   P := 1;
   while (P <= Length(S)) and (NTok < 8) do
@@ -187,6 +209,7 @@ begin
       Inc(NTok);
     end;
   end;
+  { Use it only if it holds exactly four positive numbers. }
   Ok := NTok = 4;
   if Ok then
     for I := 0 to 3 do
@@ -219,6 +242,7 @@ begin
     Exit;
   Fs := TFileStream.Create(APath, fmOpenRead);
   try
+    { A copy of a different size is some other disk. }
     if Fs.Size <> Length(Image) then
       Exit;
     Fs.ReadBuffer(Image[0], Length(Image));
@@ -233,6 +257,8 @@ procedure TDrive.SaveContents(const APath: string);
 var
   Fs: TFileStream;
 begin
+  { Write a temporary file first, so that a crash part way cannot damage
+    the last good copy. }
   Fs := TFileStream.Create(APath + '.tmp', fmCreate);
   try
     if Length(Image) > 0 then
@@ -247,6 +273,8 @@ begin
   Dirty := False;
 end;
 
+{ Read Count blocks. Anything past the end of the image, or all of it if
+  there is no disk, reads as zeros. }
 function TDrive.ReadBlocks(Lba, Count: LongWord): TByteArr;
 var
   N, Off, Avail, CopyN, I: LongWord;
@@ -268,6 +296,7 @@ begin
     Result[I] := Image[Off + I];
 end;
 
+{ Write whole blocks. Whatever goes past the end of the image is dropped. }
 procedure TDrive.WriteBlocks(Lba: LongWord; const Data: array of Byte);
 var
   Off, EndAddr, CopyN, I: LongWord;
@@ -300,6 +329,9 @@ begin
   Cpu := nil;
 end;
 
+{ These go straight to the 8 MB array. The transfer does not pass through
+  the MMU or the ROM and device regions, so DMA into video memory would not
+  reach the card's buffer. }
 function THardDiskController.RdAt(A: LongWord): Byte;
 begin
   if Cpu <> nil then
@@ -332,6 +364,13 @@ begin
     Exit;
   if RdAt(Cb + $0C) <> ARMED then
     Exit;
+  { The command block:
+      0      opcode
+      1-3    block number, 21 bits, high byte first
+      4      block count (0 means 1 here)
+      6-8    memory address, 24 bits, high byte first
+      12     status, ARMED on entry
+      13,14  copies of bytes 1 and 2, written on completion }
   Opcode := RdAt(Cb + $00);
   Lunhi := RdAt(Cb + $01);
   Mid := RdAt(Cb + $02);
@@ -354,22 +393,28 @@ begin
   CommandLog[High(CommandLog)].N := N;
   CommandLog[High(CommandLog)].Dma := Dma;
   case Opcode of
+    { Commands with nothing to do on an image, such as "test ready"; they
+      only need a disk to be there. }
     $00, $01, $03, $05, $0C:
       if Drive.Present then
         Status := ST_OK
       else
         Status := ST_NOT_READY;
+    { Format: accepted, but the image is not touched. }
     $04:
       if Drive.Present then
         Status := ST_DONE
       else
         Status := ST_NOT_READY;
+    { Set the address of the command blocks. Only the hard disk's block can
+      do this. }
     $0F:
       begin
         if not IsFloppy then
           CbAddr := Dma;
         Status := ST_OK;
       end;
+    { Read blocks from disk to memory. }
     $08:
       begin
         if (not Drive.Present) or (Lba + N > Drive.Sectors) then
@@ -382,6 +427,7 @@ begin
           Status := ST_DONE;
         end;
       end;
+    { Write blocks from memory to disk. }
     $0A:
       begin
         if (not Drive.Present) or (Lba + N > Drive.Sectors) then
@@ -398,12 +444,15 @@ begin
   else
     Status := ST_BAD_OPCODE;
   end;
+  { Report completion. Writing the status over ARMED also keeps the command
+    from running twice. }
   WrAt(Cb + $0C, Status);
   WrAt(Cb + $0D, Lunhi);
   WrAt(Cb + $0E, Mid);
   ViFlag := True;
 end;
 
+{ Interrupt sources this device does not have. }
 function THardDiskController.PaInterrupt: Integer;
 begin
   Result := -1;
@@ -424,6 +473,7 @@ begin
   Result := -1;
 end;
 
+{ The completion interrupt. The board clears it once the CPU has taken it. }
 function THardDiskController.ViPending: Boolean;
 begin
   Result := ViFlag;
@@ -460,6 +510,7 @@ begin
   Result := PDMAC_PORT_HI;
 end;
 
+{ The doorbell cannot be read back. }
 function THardDiskController.Read(Mode, Addr: LongWord): Byte;
 begin
   Result := 0;
@@ -467,6 +518,7 @@ end;
 
 procedure THardDiskController.Write(Mode, Addr: LongWord; Value: Byte);
 begin
+  { A write of 0 is ignored; any other value rings the bell. }
   if ((Addr and $0FFF) >= PDMAC_PORT) and ((Addr and $0FFF) <= PDMAC_PORT_HI) and
      (Value <> 0) then
     Doorbell;

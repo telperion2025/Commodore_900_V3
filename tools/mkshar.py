@@ -15,6 +15,8 @@ import sys
 DELIM = 'SHAR_EOF'
 
 
+# Join the files into archives, one after the other, and start a new
+# archive when the next file would make the present one too long.
 def main():
     prefix, maxb, files = sys.argv[1], int(sys.argv[2]), sys.argv[3:]
     parts, cur, size = [], [], 0
@@ -22,9 +24,11 @@ def main():
         body = open(f, 'rb').read().decode('latin-1')
         if not body.endswith('\n'):
             raise SystemExit(f'{f}: no final newline (here-documents need one)')
+        # A line equal to the delimiter would end the file too early on the
+        # C900.
         if ('\n' + DELIM + '\n') in ('\n' + body):
             raise SystemExit(f'{f}: contains the delimiter line')
-        chunk = f'echo x - {os.path.basename(f)}\ncat >{os.path.basename(f)} <<\\{DELIM}\n{body}{DELIM}\n'
+        chunk = f'echo x - {os.path.basename(f)}\ncat >{os.path.basename(f)} <<\\{DELIM}\n{body}{DELIM}\n'  # print the name, then write the file
         if cur and size + len(chunk) > maxb:
             parts.append(cur)
             cur, size = [], 0
@@ -35,7 +39,7 @@ def main():
     for i, p in enumerate(parts, 1):
         name = f'{prefix}{i}.sh'
         with open(name, 'w', encoding='latin-1', newline='\n') as fh:
-            fh.write(': shell archive part %d of %d\n' % (i, len(parts)))
+            fh.write(': shell archive part %d of %d\n' % (i, len(parts)))  # ":" because the shell of Coherent does not know "#" comments
             fh.write(''.join(p))
         print(name, sum(len(c) for c in p), 'bytes')
 

@@ -14,12 +14,13 @@ uses
   Classes, C900P.Bus;
 
 const
-  NUM_REGS = 32;
-  LAST_MODELLED_REG = 17;
+  NUM_REGS = 32;  { size of the register file, all that the 5-bit address can reach }
+  LAST_MODELLED_REG = 17;  { registers above this do nothing }
 
-  ST_VBLANK = $40;
-  ST_LPEN   = $20;
+  ST_VBLANK = $40;  { status: vertical blanking }
+  ST_LPEN   = $20;  { status: light pen registers hold a new position }
 
+  { Mode register (R8) and cursor register (R10) bits. }
   R8_ADDR_RC  = $04;
   R8_DE_SKEW  = $10;
   R8_CUR_SKEW = $20;
@@ -27,30 +28,38 @@ const
   R10_BLINK_ENABLE = $20;
   R10_BLINK_32     = $40;
 
+  { Where the lo-res card puts the chip on the I/O bus. }
   LORES_REG_PORT    = $0410;
   LORES_DATA_PORT   = $0412;
   LORES_STROBE_PORT = $0418;
 
+  { The values the boot ROM loads, one register each: number in the high
+    byte, value in the low. They describe an 80 x 25 text screen. }
   ROM_HD6845_PARAMS: array[0..15] of Word = (
     $0061, $0150, $0252, $030F, $0419, $0506, $0619, $0719,
     $0802, $090D, $0A0B, $0B0C, $0C00, $0D00, $0E00, $0F00);
 
 type
+  { The chip has two parts here: the register file, which the emulated
+    screen is drawn from, and a character-clock model of the counters,
+    which the tests exercise through Tick. }
   TCrtc6545 = class(TBusDevice)
   public
-    Regs: array[0..NUM_REGS - 1] of Byte;
-    Addr: Byte;
-    AddrPort, DataPort, StrobePort: LongWord;
-    Wired: Boolean;
-    LpStrobeSeen: Boolean;
-    HCount, Row, Ra, Ma: LongWord;
-    RowStartMa: LongWord;
-    DisplayEnable, Hsync, Vsync, InVblank: Boolean;
+    Regs: array[0..NUM_REGS - 1] of Byte;  { R0..R31 }
+    Addr: Byte;  { register selected for the next data access }
+    AddrPort, DataPort, StrobePort: LongWord;  { its ports; 0 = not connected }
+    Wired: Boolean;  { has ports }
+    LpStrobeSeen: Boolean;  { light pen position not read yet }
+    HCount, Row, Ra, Ma: LongWord;  { character column, row, scan line in the row, memory address }
+    RowStartMa: LongWord;  { memory address at the start of the row }
+    DisplayEnable, Hsync, Vsync, InVblank: Boolean;  { output signals }
     constructor Create(AAddrPort: LongWord = 0; ADataPort: LongWord = 0;
       AStrobePort: LongWord = 0);
+    { The address registers, each 14 bits. }
     function StartAddress: LongWord;
     function CursorAddress: LongWord;
     function LightPen: LongWord;
+    { Load ROM_HD6845_PARAMS. }
     procedure LoadRomParams;
     procedure SelectRegister(Value: Byte);
     procedure WriteData(Value: Byte);
@@ -58,6 +67,7 @@ type
     function ReadStatus: Byte;
     procedure ResetCounters;
     procedure LpStrobe;
+    { Advance by one character clock. }
     procedure Tick;
     { TBusDevice }
     function RangeLo: LongWord; override;
@@ -127,6 +137,8 @@ begin
   Addr := Value and $1F;
 end;
 
+{ Write the selected register, dropping bits that do not exist. The masks
+  are for R0 to R17. }
 procedure TCrtc6545.WriteData(Value: Byte);
 const
   Masks: array[0..17] of Byte = (
@@ -145,6 +157,8 @@ begin
   Regs[N] := Value and Masks[N];
 end;
 
+{ Only R12 to R17 can be read. Reading the light pen position clears its
+  status flag. }
 function TCrtc6545.ReadData: Byte;
 var
   N: Integer;
@@ -169,6 +183,8 @@ begin
     Result := Result or ST_LPEN;
 end;
 
+{ The /RES pin: the counters start again but the registers keep their
+  contents. }
 procedure TCrtc6545.ResetCounters;
 begin
   HCount := 0;
@@ -183,6 +199,7 @@ begin
   LpStrobeSeen := False;
 end;
 
+{ The light pen saw the beam: capture the current memory address. }
 procedure TCrtc6545.LpStrobe;
 begin
   Regs[16] := (Ma shr 8) and $3F;
@@ -190,6 +207,8 @@ begin
   LpStrobeSeen := True;
 end;
 
+{ Vertical sync lasts as many scan lines as the high half of R3 says; 0
+  means 16. }
 function TCrtc6545.VsyncLineWindow: Boolean;
 var
   Width: LongWord;
@@ -200,6 +219,9 @@ begin
   Result := Ra < Width;
 end;
 
+{ One character clock: work out the output signals for this position, then
+  move on, to the next line if this one is finished. The registers hold
+  most totals less one. }
 procedure TCrtc6545.Tick;
 var
   HTotal, HDisp, ScanLines, RowsTotal: LongWord;
@@ -223,20 +245,25 @@ begin
   end;
 end;
 
+{ A scan line is finished. R4 full rows may be followed by R5 extra lines,
+  which make up the exact field height. }
 procedure TCrtc6545.EndOfLine(ScanLines, RowsTotal: LongWord);
 begin
   Ra := Ra + 1;
+  { In the extra lines at the bottom. }
   if Row >= RowsTotal then
   begin
     if Ra >= Regs[5] then
       EndOfField;
     Exit;
   end;
+  { More lines of the same character row: go over the same memory again. }
   if Ra < ScanLines then
   begin
     Ma := RowStartMa;
     Exit;
   end;
+  { Next character row. }
   Ra := 0;
   Row := Row + 1;
   if Row >= Regs[6] then
@@ -250,6 +277,8 @@ begin
     EndOfField;
 end;
 
+{ Back to the top. The start address is taken up here, so a change to it
+  takes effect on the next field. }
 procedure TCrtc6545.EndOfField;
 begin
   Row := 0;
@@ -272,6 +301,8 @@ begin
     Result := DataPort;
 end;
 
+{ Port decoding. Writing the address port selects a register; reading it
+  gives the status. }
 function TCrtc6545.Read(Mode, AAddr: LongWord): Byte;
 begin
   if not Wired then

@@ -16,11 +16,17 @@ Everything is K&R C: Coherent's cc has no prototypes.
 """
 import os, random, re, shutil, subprocess, sys
 
+# Write a text file, and make its directory when needed.
 def w(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, 'w', newline='\n') as f:
         f.write(text)
 
+# Write the small test programs into directory d. Each asks one question
+# about the C compiler or the memory of a process: how large the types are,
+# whether 90 KB of variables fit, whether one array can exceed 64 KB, how
+# much initialised data the linker takes, how much malloc gives, and how
+# much code a program can have.
 def synthetic(d):
     w(f'{d}/sizes.c', r'''#include <stdio.h>
 int g;
@@ -53,6 +59,8 @@ main()
 	exit(0);
 }
 ''')
+    # The source of an array with n random numbers, and the numbers. The
+    # last one is compared when the test runs.
     def table(name, n, seed):
         r = random.Random(seed)
         vals = [str(r.randrange(1, 32000)) for _ in range(n)]
@@ -119,6 +127,8 @@ main()
             out.append(f'\ts += {m}f{fi}(a);\n')
         out.append('\treturn s;\n}\n')
         w(f'{d}/{m}.c', ''.join(out))
+    # Main programs that link 1, 2, ... 6 of these modules. The first one
+    # that fails shows how much code fits.
     for n in range(1, 7):
         used = mods[:n]
         decl = ''.join(f'int {m}all();\n' for m in used)
@@ -269,6 +279,8 @@ def runsyn():
     o = [': Umoria probe part 1, synthetic tests', 'L=/work/um/syn.log', 'cd /work/um',
          'echo "== ccx" > $L', '/bin/ccx < /dev/null >> $L 2>&1',
          'echo "== sizes" >> $L', 'cc sizes.c >> $L 2>&1', './l.out >> $L 2>&1']
+    # Append the commands that compile one test, show its size, run it, and
+    # write everything into the log.
     def build(tag, cmd):
         o.extend([f'echo "== {tag}" >> $L', 'rm l.out', f'{cmd} >> $L 2>&1',
                   'echo "cc $?" >> $L', 'size l.out >> $L 2>&1',
@@ -290,6 +302,9 @@ def runsyn():
     o.extend(['sync', 'echo SYN DONE'])
     return '\n'.join(o) + '\n'
 
+# The shell script that compiles the difficult Umoria files, each with
+# three different settings of the compiler, and writes the first messages
+# of each into the log.
 def runum(parts, label):
     o = [': Umoria probe part 2, compile the failing files', 'L=/work/um/um.log', 'echo "== umoria" > $L']
     for p in (1, 2, 3):
@@ -305,6 +320,8 @@ def runum(parts, label):
     return '\n'.join(o) + '\n'
 
 
+# Headers that Umoria includes and Coherent does not have. They hold just
+# enough for the compiler to go on.
 STUBS = {
     'string.h': 'char *strcpy(), *strncpy(), *strcat(), *strncat(), *strchr(), *strrchr();\n'
                 'char *index(), *rindex();\nint strcmp(), strncmp(), strlen();\n',
@@ -339,6 +356,7 @@ extern int LINES, COLS;
 ''',
 }
 
+# Constants that Umoria expects from the headers of other systems.
 COMPAT = """#define O_CREAT 0x100
 #define O_EXCL 0x200
 #define O_TRUNC 0x400
@@ -368,7 +386,7 @@ def bodies(text):
     i, n, depth = 0, len(text), 0
     while i < n:
         c = text[i]
-        if c in '"\'':
+        if c in '"\'':  # skip a string or character constant, braces in it do not count
             q = c; i += 1
             while i < n and text[i] != q:
                 i += 2 if text[i] == '\\' else 1
@@ -428,6 +446,9 @@ def sources(src, d, sysroot):
     w(f'{stubs}/c900compat.h', COMPAT)
     bad = []
     outs = []
+    # Run each source file through the preprocessor of the host. The
+    # options hide everything that belongs to the host, so that only the
+    # headers of Coherent count.
     for name in sorted(os.listdir(src)):
         if not name.endswith('.c'):
             continue
@@ -467,6 +488,7 @@ def sources(src, d, sysroot):
                 todo.append(('r' + u, re.sub(r'\bregister\b', '', t)))
                 label['r' + u] = f'{name[:-2]}:{fn} no-register'
     shutil.rmtree(tmpd, ignore_errors=True)
+    # Spread the files over three floppies of about equal size.
     parts = {1: [], 2: [], 3: []}
     third = sum(len(t) for _, t in todo) / 3
     acc = 0
@@ -477,6 +499,8 @@ def sources(src, d, sysroot):
         parts[part].append(name)
     w(os.path.join(os.path.dirname(d), 'umsyn', 'runum'), runum(parts, label))
 
+# Remove the results of an earlier run, write the trees, and print their
+# sizes, which must fit on a floppy.
 def main():
     if len(sys.argv) not in (4, 5):
         raise SystemExit(__doc__)

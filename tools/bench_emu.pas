@@ -14,6 +14,8 @@ program bench_emu;
 uses
   SysUtils, C900P.Cpu.K, C900P.Cpu, C900P.Board, z8001_kit;
 
+{ Boot Coherent Runs times and print the speed of each run. This is a mix
+  of all kinds of instructions, with memory management and devices. }
 procedure BenchBoot(Runs: Integer);
 var
   R, I: Integer;
@@ -29,6 +31,8 @@ begin
     MakeServerRoms(C, B);
     Steps := 0;
     T0 := GetTickCount64;
+    { The kernel reaches its first HALT after about seven million steps.
+      The limit only stops a boot that went wrong. }
     for I := 1 to 12000000 do
     begin
       B.Step;
@@ -52,6 +56,8 @@ begin
   end;
 end;
 
+{ Run five million cheap instructions on a processor without a board around
+  it, to show how fast the emulator can fetch and dispatch at best. }
 procedure BenchJr(Runs: Integer);
 var
   R, I: Integer;
@@ -63,7 +69,10 @@ begin
   for R := 1 to Runs do
   begin
     C := Fresh;
-    Load(C, [AsmWord('ZE_cccc_dsp8', -1, -1, -1, 8, -1, 0, -1, -1, -1, $FE)],
+    { JR with the condition "always" (8) and the distance FF, which is -1.
+      The distance counts words from the next instruction, so this is a jump
+      to itself. }
+    Load(C, [AsmWord('ZE_cccc_dsp8', -1, -1, -1, 8, -1, 0, -1, -1, -1, $FF)],
       $1000);
     C.Pc := $1000;
     T0 := GetTickCount64;

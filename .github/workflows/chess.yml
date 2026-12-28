@@ -60,15 +60,24 @@ jobs:
           git checkout -q FETCH_HEAD
           echo "chess source: Commodore_900_software $ref $(git rev-parse --short HEAD)" | tee -a "../$LOG"
           test -f own/chess900/chess.c
+      # Free Pascal, the compiler for the emulator and its tools.
+      # Everything that the steps print also goes into one log file;
+      # "pipefail" keeps tee from hiding a failure.
       - name: Install FPC >= 3.2.2
         run: |
           set -o pipefail
           { sudo apt-get update; sudo apt-get install -y fp-compiler-3.2.2; fpc -iV; } 2>&1 | tee -a "$LOG"
+      # The two boot ROM chips. They are under copyright, so they are
+      # fetched for each run and never stored in the repository or in the
+      # results.
       - name: Fetch boot EPROMs (runtime only, pinned MD5, never published)
         timeout-minutes: 10
         run: |
           set -o pipefail
           bash tools/fetch_roms.sh 2>&1 | tee -a "$LOG"
+      # The third Coherent floppy, with the C compiler. There are two
+      # servers, in case one does not answer. The checksum makes sure that
+      # the file is the right one.
       - name: Fetch Coherent Vol3 (pinned MD5, fatal on mismatch)
         timeout-minutes: 5
         run: |
@@ -94,6 +103,8 @@ jobs:
       # 1800 blocks, not 2300: the sources are appended past the end of
       # the filesystem and the C900 floppy driver cannot read past block
       # 2399, so a 2300-block base leaves room for only ~100 blocks
+      # An empty floppy, formatted by Coherent itself. The sources are
+      # added to it in the next step.
       - name: Build the base Coherent filesystem image
         timeout-minutes: 30
         run: |
@@ -110,6 +121,8 @@ jobs:
         run: |
           set -o pipefail
           ./bin/mkchess chess-src.img --verbose --bench "$(cat bench-host.txt)" 2>&1 | tee -a "$LOG"
+      # "always()" collects the results after a failure too, because they
+      # are needed most then.
       - name: Prepare outputs
         if: always()
         run: |
@@ -123,6 +136,7 @@ jobs:
           cp "$LOG" out/ 2>/dev/null || true
           # the playable hard disk (filesystem only, no ROM bytes)
           [ -f chess-hd.img ] && gzip -9c chess-hd.img > out/chess-hd.img.gz || true
+      # Keep the results with the run for two weeks.
       - name: Upload outputs
         if: always()
         uses: actions/upload-artifact@v4

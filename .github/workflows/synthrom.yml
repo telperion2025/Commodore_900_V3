@@ -23,6 +23,9 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      # Free Pascal, the compiler for the emulator and its tools.
+      # Everything that the steps print also goes into one log file;
+      # "pipefail" keeps tee from hiding a failure.
       - name: Install FPC >= 3.2.2
         run: |
           sudo apt-get update

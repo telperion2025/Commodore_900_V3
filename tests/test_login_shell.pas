@@ -25,13 +25,17 @@ uses
   C900P.Machine, C900P.Cio, C900P.Keyboard, C900P.Video.Hires, z8001_kit;
 
 const
+  { Where the kernel idles, and how long the test waits for things, in
+    instructions. }
   KERNEL_PARK_PC = $300FC2;
-  PARK_STABLE = 300000;
-  BOOT_STEPS = 17000000;
-  SETTLE_STEPS = 100000;
-  CONSUME_STEPS = 600000;
-  PHASE_STEPS = 6000000;
+  PARK_STABLE = 300000;  { steps at one address that count as "idle" }
+  BOOT_STEPS = 17000000;  { upper limit for the boot }
+  SETTLE_STEPS = 100000;  { pause after every key }
+  CONSUME_STEPS = 600000;  { longest wait until a key is taken }
+  PHASE_STEPS = 6000000;  { pause after a whole command }
 
+  { Keyboard scan codes for "/etc/getty" and "root", each with Return (1C)
+    at the end. }
   GettyLine: array[0..10] of Byte =
     ($35, $12, $14, $2E, $35, $22, $12, $14, $14, $15, $1C);
   RootLine: array[0..4] of Byte = ($13, $18, $18, $14, $1C);
@@ -54,6 +58,8 @@ begin
   end;
 end;
 
+{ One long session on the machine with the bitmap screen: boot, start
+  getty, log in, then type two command lines. }
 procedure TestLoginShell;
 var
   C: TCore;
@@ -67,6 +73,8 @@ var
   FontBase: LongWord;
   Nonblank, LastNonblank: Integer;
 
+  { Collects the characters that programs print with write(). It must run
+    before each step, while the call is still pending. }
   procedure Tap;
   begin
     if TapWrite4(C) then
@@ -76,6 +84,7 @@ var
     end;
   end;
 
+  { One instruction with the tap. }
   procedure DoStep;
   begin
     Tap;
@@ -105,6 +114,8 @@ var
       (Copy(S, Length(S) - Length(Sub) + 1, Length(Sub)) = Sub);
   end;
 
+  { Looks for a text anywhere in RAM; returns FFFFFFFF when it is not
+    there. }
   function RamFind(const Sub: string): LongWord;
   var
     J, K, M: LongWord;
@@ -131,6 +142,8 @@ var
     end;
   end;
 
+  { Types raw scan codes: press, wait until the interrupt handler has taken
+    the key, then pause. }
   procedure TypeCodes(const Codes: array of Byte);
   var
     CI: Integer;
@@ -173,6 +186,7 @@ var
     end;
   end;
 
+  { Line N (from 0) of a text with line feeds. }
   function ScreenLine(const S: string; N: Integer): string;
   var
     I, Cur, Start, Len: Integer;
@@ -196,6 +210,7 @@ var
     Result := '';
   end;
 
+  { Text without its leading blanks. }
   function LStrip(const S: string): string;
   var
     I: Integer;
@@ -212,6 +227,7 @@ begin
     Skip('login/shell gate');
     Exit;
   end;
+  { Boot until the PC has stayed at one address for PARK_STABLE steps. }
   MakeMachine('hires', C, B, ImageHiRes, ImageHiRes, RomLoPath, RomHiPath,
     1024);
   Kbd := TZ8036CIO(B.Keyboard);
@@ -237,6 +253,8 @@ begin
     Contains('load: kv: device busy'), Copy(ConsoleStr, Length(ConsoleStr) - 79, 80));
   Check('single-user root shell prompt "# "', EndsWith('# '),
     Copy(ConsoleStr, Length(ConsoleStr) - 79, 80));
+  { The kernel draws its own letters into the bitmap. To read the screen,
+    the renderer first needs the kernel's font, which it finds in RAM. }
   FontBase := THiResConsole(B.Video).LoadKernelFont(C.Mem, $A3AE6);
   Check('kernel font table located in RAM by signature scan',
     FontBase <> $FFFFFFFF, 'font table not found in RAM');
@@ -254,6 +272,7 @@ begin
     (Copy(LStrip(ScreenLine(Screen, 31)), 1, 1) = '#'),
     IntToStr(Nonblank) + ' rows');
 
+  { Phase 2: start getty by hand, as in single-user mode. }
   N0 := Length(Console);
   TypeCodes(GettyLine);
   for I := 1 to PHASE_STEPS do
@@ -269,6 +288,7 @@ begin
   Check('typed line ''/etc/getty'' echoed on the SCREEN',
     Pos('/etc/getty', Screen) > 0, '');
 
+  { Phase 3: log in as root. }
   N0 := Length(Console);
   TypeCodes(RootLine);
   for I := 1 to PHASE_STEPS do

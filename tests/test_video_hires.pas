@@ -20,6 +20,9 @@ uses
   SysUtils, C900P.Cpu.K, C900P.Cpu, C900P.Bus, C900P.Board, C900P.Loader,
   C900P.Machine, C900P.Video.Hires, z8001_kit;
 
+{ A console with an invented font of two glyphs: "#" is solid and "|" is
+  half a cell. Rev is the list that the decoder searches from picture to
+  character code. }
 procedure MakeSynthetic(var V: THiResConsole);
 var
   I: Integer;
@@ -39,6 +42,7 @@ begin
   V.Rev[1].Words := V.Templates[Ord('|')];
 end;
 
+{ Number of lines in a text: line feeds plus one. }
 function CountLines(const S: string): Integer;
 var
   I: Integer;
@@ -49,6 +53,7 @@ begin
       Inc(Result);
 end;
 
+{ Line N (from 0) of a text. }
 function LineN(const S: string; N: Integer): string;
 var
   I, Cur, Start, Len: Integer;
@@ -75,6 +80,8 @@ begin
   Result := '';
 end;
 
+{ The layout of the bitmap as the boot ROM uses it, and as the tests below
+  assume it. }
 procedure TestConstants;
 var
   Fit24: Boolean;
@@ -96,6 +103,7 @@ begin
     IntToHex(CHARGEN, 4));
   Check('chargen record 66 bytes', GLYPH_BYTES = 66, IntToStr(GLYPH_BYTES));
   Check('64 cells tile the scanline', HCOLS * 2 = SCANLINE, '');
+  { 24 rows must fit, and a 25th must not. }
   Fit24 := (ROW_BASE + 23 * ROW_PITCH + ROW_SCANLINES * SCANLINE
             <= HIRES_VRAM_SIZE) and
            (HIRES_VRAM_SIZE <
@@ -103,6 +111,7 @@ begin
   Check('24 rows fit the window', Fit24, '');
 end;
 
+{ Text size in the ROM's font. }
 procedure TestGeometry;
 var
   V: THiResConsole;
@@ -115,6 +124,7 @@ begin
   V.Free;
 end;
 
+{ The bitmap is device memory that the CPU sees at 3E0000. }
 procedure TestVramWindow;
 var
   C: TCore;
@@ -147,6 +157,7 @@ begin
   C.Free;
 end;
 
+{ True when a glyph has no pixels at all. }
 function TemplateBlank(const W: TGlyphWords): Boolean;
 var
   I: Integer;
@@ -157,6 +168,8 @@ begin
       Result := False;
 end;
 
+{ True when no two glyphs look the same. Otherwise the screen could not be
+  read back reliably. }
 function TemplatesDistinct(V: THiResConsole): Boolean;
 var
   A, B, I: Integer;
@@ -175,6 +188,7 @@ begin
     end;
 end;
 
+{ Takes the font out of the boot ROM. }
 procedure TestChargen;
 var
   Img, Bad, Short: TByteDyn;
@@ -208,6 +222,8 @@ begin
     { Commodore EPROM pins: chargen at 0x45FE, 'a' as in the dump }
     Check('EPROM chargen found at 0x45FE', V.ChargenBase = CHARGEN,
       IntToHex(V.ChargenBase, 4));
+    { The pixels of the letter "a" in the real ROM, one word for each scan
+      line. Every line of the letter occurs twice. }
     Want[0] := $0FF0; Want[1] := $0FF0; Want[2] := $003C; Want[3] := $003C;
     Want[4] := $0FFC; Want[5] := $0FFC; Want[6] := $3C3C; Want[7] := $3C3C;
     Want[8] := $3C3C; Want[9] := $3C3C; Want[10] := $0FCF; Want[11] := $0FCF;
@@ -229,6 +245,8 @@ begin
   Check('space template is blank', TemplateBlank(V.Templates[$20]), '');
   Check('95 templates pairwise distinct (decodable)',
     TemplatesDistinct(V), '');
+  { Damage the header of one glyph record: the loader must refuse the
+    image. }
   SetLength(Bad, Length(Img));
   for I := 0 to High(Img) do
     Bad[I] := Img[I];
@@ -256,13 +274,14 @@ begin
   V.Free;
 end;
 
+{ Draws glyphs into an empty bitmap and reads them back as text. }
 procedure TestRenderer;
 var
   V, V2: THiResConsole;
   Lines, L0, L1, L23, L2: string;
   W: TGlyphWords;
   AllWide: Boolean;
-  I, LineLen: Integer;
+  I, LineLen, P: Integer;
   Same: Boolean;
 begin
   MakeSynthetic(V);
@@ -295,9 +314,19 @@ begin
   Check('stamped glyph decodes by template match', L0[1] = '#', L0);
   Check('glyph at row 1 col 3 decodes', L1[4] = '|', L1);
   Check('last cell (row 23 col 63) decodes', L23[64] = '#', L23);
+  { Turn all 16 pixels of each row of a cell round: inverse video. }
+  V.Stamp(1, 7, Ord('|'));
+  for I := 0 to ROW_SCANLINES - 1 do
+  begin
+    P := ROW_BASE + ROW_PITCH + 7 * 2 + I * SCANLINE;
+    V.Vram^[P] := not V.Vram^[P];
+    V.Vram^[P + 1] := not V.Vram^[P + 1];
+  end;
+  L1 := LineN(V.Text, 1);
+  Check('inverse-video cell decodes', L1[8] = '|', L1);
   Check('other cells stay blank', L0[2] = ' ', L0);
   Check('joined text carries the row', Pos('#', V.TextJoined) > 0, '');
-  V.Vram^[ROW_BASE + 2 * ROW_PITCH + 0] := $12;
+  V.Vram^[ROW_BASE + 2 * ROW_PITCH + 0] := $12;  { a byte that belongs to no glyph }
   L2 := LineN(V.Text, 2);
   Check('unmatched cell decodes to ?', L2[1] = '?', L2);
   V.Free;
@@ -312,6 +341,8 @@ begin
   V2.Free;
 end;
 
+{ Boots the ROM on the hi-res machine and reads its messages from the
+  bitmap. }
 procedure TestHiresGate;
 var
   C: TCore;
@@ -368,6 +399,8 @@ begin
   C.Free;
 end;
 
+{ A code that is not in the font draws nothing, and drawing over a cell
+  replaces it. }
 procedure TestRendererEdges;
 var
   V: THiResConsole;

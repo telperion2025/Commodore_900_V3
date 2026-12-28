@@ -45,6 +45,7 @@ const
   SCREEN_H    = 800;
 
 type
+  { Raised for an unusable boot image. }
   EHiRes = class(Exception);
 
   TVRAM  = array[0..VRAM_SIZE - 1] of Byte;
@@ -52,8 +53,12 @@ type
   KGlyph = array[0..KGLYPH_ROWS - 1] of Word;    { 12-bit kernel rows }
   TScreen = array of string;                     { decoded text lines }
 
+  { A hi-res screen with the fonts needed to read text from it. This unit
+    duplicates C900P.Video.Hires in a form that needs nothing else from the
+    emulator, and only the test_hires suite uses it; the emulator uses the
+    other one. }
   THiResConsole = record
-    VRAM: TVRAM;
+    VRAM: TVRAM;  { the bitmap }
     Templates: array[$20..$7E] of TGlyph;        { ROM chargen }
     TemplateValid: array[$20..$7E] of Boolean;
     KernelTemplates: array[$20..$7F] of KGlyph;  { kernel font }
@@ -62,6 +67,7 @@ type
     HasRom, HasKernelFont: Boolean;
   end;
 
+{ Clear the screen and forget both fonts. }
 procedure HiResInit(var C: THiResConsole);
 procedure HiResLoadChargen(var C: THiResConsole; const RomImage: array of Byte);
   { glyph records at 0x45FE (Commodore EPROMs) or wherever the 95 record
@@ -101,6 +107,8 @@ begin
   C.HasKernelFont := False;
 end;
 
+{ True if all 95 printable characters have a tagged glyph record, counting
+  from Base. }
 function ChargenAt(const Rom: array of Byte; Base: LongWord): Boolean;
 var
   Code: Integer;
@@ -118,6 +126,7 @@ begin
   Result := True;
 end;
 
+{ Try the known place first, then every offset. }
 function HiResFindChargen(const RomImage: array of Byte): LongInt;
 var
   B: LongWord;
@@ -134,6 +143,7 @@ begin
   Result := -1;
 end;
 
+{ Copy the pixel words of each glyph record. }
 procedure HiResLoadChargen(var C: THiResConsole; const RomImage: array of Byte);
 var
   Code, I: Integer;
@@ -158,6 +168,9 @@ begin
   C.HasRom := True;
 end;
 
+{ The kernel font has no marker, so it is recognised by its shape: the
+  space is blank, the letter l is not, and characters 46 to 127 leave their
+  last 5 lines empty. }
 function KernelFontValid(const Mem: array of Byte; Base: LongInt): Boolean;
 var
   Code, R: Integer;
@@ -190,6 +203,8 @@ begin
   Result := True;
 end;
 
+{ The font's space is 50 zero bytes, so each such run in memory is a
+  candidate. Work back from it to where character 0 would be and test that. }
 function KernelFontScan(const Mem: array of Byte; Hint: LongInt): LongInt;
 var
   Pos, Run: LongWord;
@@ -218,6 +233,8 @@ begin
   Result := -1;
 end;
 
+{ Load the glyphs from printable characters up. Each line is 12 bits, at
+  the top of a word. }
 function HiResLoadKernelFont(var C: THiResConsole; const Mem: array of Byte;
   Hint: LongInt): LongInt;
 var
@@ -244,6 +261,7 @@ begin
   Result := Point(COLS, ROWS);
 end;
 
+{ The pixels of one 16 x 22 cell of the ROM's screen. }
 procedure CellWords(const C: THiResConsole; Row, Col: LongWord;
   out W: TGlyph);
 var
@@ -255,6 +273,7 @@ begin
             C.VRAM[Base + S * SCANLINE + 1];
 end;
 
+{ The character these pixels are, or -1. }
 function TemplateCode(const C: THiResConsole; const W: TGlyph): Integer;
 var
   Code, J: Integer;
@@ -279,6 +298,7 @@ begin
   Result := -1;
 end;
 
+{ Decode the ROM's screen a cell at a time. }
 function HiResText(const C: THiResConsole): TScreen;
 var
   R, Cc, S: LongWord;
@@ -313,6 +333,8 @@ begin
   end;
 end;
 
+{ The pixels of one 12 x 20 cell of the kernel's screen. They are collected
+  bit by bit because the cells do not start on byte boundaries. }
 procedure KernelCellRows(const C: THiResConsole; Row, Col: LongWord;
   out R: KGlyph);
 var
@@ -334,6 +356,7 @@ begin
   end;
 end;
 
+{ The character these pixels are in the kernel's font, or -1. }
 function KernelCode(const C: THiResConsole; const R: KGlyph): Integer;
 var
   Code, J: Integer;
@@ -356,6 +379,7 @@ begin
   Result := -1;
 end;
 
+{ Decode the kernel's screen a cell at a time. }
 function HiResKernelText(const C: THiResConsole): TScreen;
 var
   R, Cc, RI: LongWord;
@@ -373,7 +397,7 @@ begin
       KernelCellRows(C, R, Cc, Rows);
       AllBlank := True;
       for RI := 0 to KGLYPH_ROWS - 1 do
-        if Rows[RI] <> $FFF then
+        if Rows[RI] <> $FFF then  { an empty cell is all ones after the inversion }
           AllBlank := False;
       if AllBlank then
         Line := Line + ' '
@@ -390,6 +414,7 @@ begin
   end;
 end;
 
+{ Copy a glyph into the bitmap. }
 procedure HiResStamp(var C: THiResConsole; Row, Col: Byte; Code: Byte);
 var
   Base, S: LongWord;
@@ -402,6 +427,8 @@ begin
   end;
 end;
 
+{ The bitmap is already in PBM's pixel order, so it is written as it
+  stands. }
 procedure HiResRenderPBM(const C: THiResConsole; const FileName: string);
 var
   Fs: TFileStream;

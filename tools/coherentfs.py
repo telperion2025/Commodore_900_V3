@@ -18,6 +18,13 @@ BLK = 512
 SB_FSIZE = 2   # superblock offset of s_fsize (canonical long)
 SB_NFREE = 6   # superblock offset of s_nfree (u16 LE)
 
+# A Coherent file system in memory. Reading works on any image; the writing
+# part is deliberately small and covers only what the tests and
+# inject_wump.py need.
+#
+# Numbers with 16 bits are stored with the low byte first, those with 32
+# bits as on the PDP-11: high word first, each word with its low byte
+# first.
 class CoherentFs:
     def __init__(self, data: bytearray):
         self.data = bytearray(data)
@@ -49,6 +56,7 @@ class CoherentFs:
         # scan inode table for used inodes to derive the real extent
 
     # ---- primitives ----
+    # A copy of block n.
     def read_block(self, n):
         return self.data[n*BLK:(n+1)*BLK]
 
@@ -88,19 +96,26 @@ class CoherentFs:
     # Inode i (1-based) lives at block 2 + (i-1)//8, offset ((i-1) % 8) * 64.
     INO_PER_BLK = 8
 
+    # Where inode ino is stored: its block, and its offset in that block.
     def inode_block(self, ino):
         return 2 + (ino - 1) // self.INO_PER_BLK
 
     def inode_off(self, ino):
         return ((ino - 1) % self.INO_PER_BLK) * 64
 
+    # All 64 bytes of an inode.
     def inode_raw(self, ino):
         blk = self.read_block(self.inode_block(ino))
         return memoryview(blk)[self.inode_off(ino):self.inode_off(ino)+64]
 
+    # The type of the file and its access rights; 0 means that the inode is
+    # free.
     def inode_mode(self, ino):
         return self._u16(self.data, (self.inode_block(ino)*BLK) + self.inode_off(ino))
 
+    # The length in bytes. Only the low 16 bits of the 32-bit field are
+    # read, so files of 64 KB and more are not supported here (cofs_pack.py
+    # can read them).
     def inode_size(self, ino):
         return self._u16(self.data, (self.inode_block(ino)*BLK) + self.inode_off(ino) + 10)
 
@@ -109,6 +124,7 @@ class CoherentFs:
         base = self.inode_block(ino)*BLK + self.inode_off(ino) + 13
         return [self._u16(self.data, base + k*3) for k in range(10)]
 
+    # The number of the block that holds the further addresses, or 0.
     def inode_indirect_ptr(self, ino):
         base = self.inode_block(ino)*BLK + self.inode_off(ino) + 13
         return self._u16(self.data, base + 10*3)
@@ -128,6 +144,9 @@ class CoherentFs:
         ip = self.inode_indirect_ptr(ino)
         if ip and n > 0:
             ib = self.read_block(ip)
+            # Each address is a long in PDP-11 order. Reading four bytes
+            # from offset 2 on takes the low word of one entry and the high
+            # word of the next, which is 0 on disks of this size.
             off = 2
             while n > 0 and off + 4 <= BLK:
                 v = self._u32(ib, off)
@@ -135,6 +154,7 @@ class CoherentFs:
                 off += 4
                 n -= 1
 
+    # The contents of a file.
     def read_file(self, ino):
         out = bytearray()
         for b in self.inode_blocks(ino):
@@ -145,6 +165,7 @@ class CoherentFs:
         return out[:self.inode_size(ino)]
 
     # ---- directories ----
+    # The entries of a directory as (name, inode number).
     def listdir(self, ino):
         entries = []
         raw = self.read_file(ino)
@@ -153,7 +174,7 @@ class CoherentFs:
             if len(e) < 16:
                 break
             i = self._u16(e, 0)
-            if i == 0:
+            if i == 0:  # a deleted entry
                 continue
             name = bytes(e[2:16]).split(b'\0')[0]
             entries.append((name.decode('latin1'), i))
@@ -166,6 +187,7 @@ class CoherentFs:
     MAX_DEPTH = 12
     MAX_FILES = 4096
 
+    # Print all files and directories below a directory, indented by depth.
     def dump_tree(self, path='/', ino=2, depth=0, seen=None):
         if seen is None:
             seen = set()
@@ -188,7 +210,7 @@ class CoherentFs:
     def free_blocks(self):
         """Blocks not referenced by the inode table or metadata.
         Conservative: walk every inode's blocks."""
-        used = set([0, 1])
+        used = set([0, 1])  # boot block and superblock
         for ino in range(1, (self.isize - 2) * self.INO_PER_BLK + 1):
             mode = self.inode_mode(ino)
             if mode:
@@ -201,6 +223,7 @@ class CoherentFs:
                     used.add(ip)
         return sorted(b for b in range(2, self.nblocks) if b not in used)
 
+    # The numbers of the first free inodes, at most "limit" of them.
     def free_inodes(self, limit=64):
         out = []
         for ino in range(1, (self.isize - 2) * self.INO_PER_BLK + 1):
@@ -210,12 +233,15 @@ class CoherentFs:
                     break
         return out
 
+    # The first n free blocks. They are not marked as used; the caller must
+    # enter them in an inode before asking again.
     def alloc_blocks(self, n):
         free = self.free_blocks()
         if len(free) < n:
             raise ValueError(f"need {n} blocks, only {len(free)} free")
         return free[:n]
 
+    # The first free inode.
     def alloc_inode(self):
         fi = self.free_inodes(1)
         if not fi:
@@ -261,7 +287,7 @@ class CoherentFs:
         self._put16(raw, slot, child_ino)
         raw[slot+2:slot+2+len(name)] = name.encode('ascii')
         raw[slot+2+len(name):slot+16] = bytes(14 - len(name))
-        self._write_back_file(dir_ino, bytes(raw))
+        self._write_back_file(dir_ino, bytes(raw))  # the directory grows by one entry
 
     def _write_back_file(self, ino, content):
         """Rewrite content of a file whose block count doesn't change."""
@@ -286,6 +312,7 @@ if __name__ == '__main__':
     print('superblock isize u16@0 =', fs.isize, ' fsize canon@2 =', fs.fsize,
           ' nfree u16@6 =', fs.nfree)
 
+    # Follow a path and return the inode number.
     def lookup(p):
         cur = 2
         for part in [x for x in p.strip('/').split('/') if x]:

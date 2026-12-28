@@ -4,6 +4,8 @@
 # Requires FPC >= 3.2.2. Release: -O3 -Xs with range/overflow checks off
 # (spec 01 section 11; checks are proven on in the debug build and CI
 # runs both). Output: bin/ (binaries), lib/ (units).
+# Stop at the first command that fails, at a variable that is not set, and
+# when a command inside a pipe fails.
 set -euo pipefail
 
 MODE="${1:-release}"
@@ -14,6 +16,8 @@ if ! command -v fpc >/dev/null 2>&1; then
   exit 1
 fi
 
+# Compare the versions: sorted by version number, the required one must
+# come first.
 FPCVER="$(fpc -iV)"
 REQ="3.2.2"
 if [ "$(printf '%s\n%s\n' "$REQ" "$FPCVER" | sort -V | head -1)" != "$REQ" ]; then
@@ -24,11 +28,13 @@ fi
 mkdir -p bin lib
 
 case "$MODE" in
+  # The four kinds of build. -FE and -FU say where the programs and the
+  # compiled units go, -Fu where the sources are searched.
   release)
-    FLAGS="-O3 -Xs -FEbin -FUlib -Fusrc -Futests"
+    FLAGS="-O3 -Xs -FEbin -FUlib -Fusrc -Futests"  # -O3 optimise, -Xs leave out the symbols
     ;;
   debug)
-    FLAGS="-O- -g -gl -dC900P_DEBUG -FEbin -FUlib -Fusrc -Futests"
+    FLAGS="-O- -g -gl -dC900P_DEBUG -FEbin -FUlib -Fusrc -Futests"  # no optimising, with debug information and checks
     ;;
   test)
     "$0" release
@@ -83,6 +89,8 @@ if [ "${USE_SDL:-0}" = "1" ]; then
   SDLFLAGS="-dHAS_SDL -Fl$SDLLIB -k-L$SDLLIB"
 fi
 
+# Compile the emulator and the test program. The compiler finds the units
+# they use by itself.
 fpc $FLAGS $SDLFLAGS src/c900p.dpr
 fpc $FLAGS tests/run_all.pas
 echo "build.sh: $MODE build OK (fpc $FPCVER) -> bin/c900p, bin/run_all"
