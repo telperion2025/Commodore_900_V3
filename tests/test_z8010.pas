@@ -288,8 +288,13 @@ begin
         (TrFlags(Z, 4, $0101, False, True) = 0) and (not Z.SegmentTrap), '');
   MmuCmdWrite(Z, $11, 0);
   Tr(Z, 2, 0, True);
+  Z.SegmentTrap := False;
   Check('Normal-mode warning on flagged VTR -> FAIL',
         TrFlags(Z, 4, $0100, True, True) = V_FAIL, '');
+  Check('the warning that sets FAIL traps', Z.SegmentTrap, 'no trap');
+  Z.SegmentTrap := False;
+  TrFlags(Z, 4, $0100, True, True);
+  Check('a warning after FAIL does not trap', not Z.SegmentTrap, 'trap raised');
   Z.Free;
 end;
 

@@ -85,9 +85,9 @@ end;
 { The help text, then exit code 2 (bad command line). }
 procedure Usage;
 begin
-  WriteLn('usage: mkcoherent OUT [--blocks N] [--src FILE] [--verify]');
-  WriteLn('                   [--verbose] [--rom-lo PATH] [--rom-hi PATH]');
-  WriteLn('                   [--boot PATH]');
+  WriteLn('usage: mkwumpdisk SRC_IMAGE OUT_IMAGE [--verify] [--verbose]');
+  WriteLn('                  [--rom-lo PATH] [--rom-hi PATH]');
+  WriteLn('                  [--boot PATH]');
   Halt(2);
 end;
 

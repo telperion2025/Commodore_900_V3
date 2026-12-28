@@ -69,13 +69,10 @@ begin
   for R := 1 to Runs do
   begin
     C := Fresh;
-    { JR with the condition "always" (8) and the distance FE, which is -2.
-      Note: the distance counts words from the NEXT instruction, so a jump
-      to itself would need FF (-1). With FE the jump goes to 0FFE, and from
-      there the processor runs through memory that holds only zeros, which
-      it decodes as ADDB RH0,#0. So the figure that this workload prints is
-      really the speed of ADDB with an immediate operand. }
-    Load(C, [AsmWord('ZE_cccc_dsp8', -1, -1, -1, 8, -1, 0, -1, -1, -1, $FE)],
+    { JR with the condition "always" (8) and the distance FF, which is -1.
+      The distance counts words from the next instruction, so this is a jump
+      to itself. }
+    Load(C, [AsmWord('ZE_cccc_dsp8', -1, -1, -1, 8, -1, 0, -1, -1, -1, $FF)],
       $1000);
     C.Pc := $1000;
     T0 := GetTickCount64;

@@ -969,10 +969,10 @@ var
   A: LongWord;
 begin
   F := @Forms[FormIdx - 1];
-  { The displacement counts from the end of the instruction. This line
-    relies on the compiler calling FetchW, which moves the PC, before it
-    reads C.Pc. }
-  A := TCore.AddrAdd(C.Pc, LongWord(SmallInt(C.FetchW)));
+  { The displacement counts from the end of the instruction, so FetchW,
+    which moves the PC, has to come before C.Pc is read. }
+  A := LongWord(SmallInt(C.FetchW));
+  A := TCore.AddrAdd(C.Pc, A);
   if ftSsss in FormTags[FormIdx] then
     C.WrW(A, C.Rw(Op and 15))
   else
@@ -985,7 +985,8 @@ var
   A: LongWord;
 begin
   F := @Forms[FormIdx - 1];
-  A := TCore.AddrAdd(C.Pc, LongWord(SmallInt(C.FetchW)));
+  A := LongWord(SmallInt(C.FetchW));
+  A := TCore.AddrAdd(C.Pc, A);
   if ftSsss in FormTags[FormIdx] then
     C.WrB(A, C.Rb(Op and 15))
   else
@@ -998,7 +999,8 @@ var
   A: LongWord;
 begin
   F := @Forms[FormIdx - 1];
-  A := TCore.AddrAdd(C.Pc, LongWord(SmallInt(C.FetchW)));
+  A := LongWord(SmallInt(C.FetchW));
+  A := TCore.AddrAdd(C.Pc, A);
   if ftSsss in FormTags[FormIdx] then
     C.WrL(A, C.Rl(Op and 15))
   else

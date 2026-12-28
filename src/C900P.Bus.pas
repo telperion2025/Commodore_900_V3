@@ -98,15 +98,16 @@ begin
   FDevices := TList.Create;
 end;
 
-{ Frees every entry. A device attached under several ranges is in the list
-  more than once, so this must not be run on a bus that has such devices.
-  At present nothing frees a TBus. }
+{ Frees every device once. A device attached under several ranges is in the
+  list more than once, so only its first entry counts. The search looks at
+  addresses and never into a device, so freed ones do no harm. }
 destructor TBus.Destroy;
 var
   I: Integer;
 begin
   for I := 0 to FDevices.Count - 1 do
-    TBusDevice(FDevices[I]).Free;
+    if FDevices.IndexOf(FDevices[I]) = I then
+      TBusDevice(FDevices[I]).Free;
   FDevices.Free;
   inherited Destroy;
 end;

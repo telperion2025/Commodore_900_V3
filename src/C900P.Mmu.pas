@@ -417,8 +417,8 @@ end;
 { Latch a write warning. The first is a primary warning. While something is
   still latched, a second in system mode is a secondary warning (the
   handler's own stack is running out), and one in normal mode sets the fail
-  flag. Latch has already set that flag when it is tested here, so the
-  normal-mode case never asks for a trap. }
+  flag. That one still asks for a trap; no trap is asked for once the fail
+  flag is set. }
 function TZ8010.LatchWarning(Seg, Off: LongWord; NsNormal, IsWrite: Boolean;
   Status: Byte): Byte;
 var
@@ -433,10 +433,10 @@ begin
   end;
   if NsNormal then
   begin
-    Latch(Seg, Off, V_FAIL, NsNormal, IsWrite, Status);
+    { Test the flag before Latch sets it. }
     if (Vtr and V_FAIL) = 0 then
       SegmentTrap := True;
-    Vtr := Vtr or V_FAIL;
+    Latch(Seg, Off, V_FAIL, NsNormal, IsWrite, Status);
     Exit(V_FAIL);
   end;
   if (Vtr and V_SWW) = 0 then

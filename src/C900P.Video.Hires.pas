@@ -383,7 +383,7 @@ begin
         begin
           { inverse-video cell: retry with the glyph rows re-inverted }
           for S := 0 to TPL_ROWS - 1 do
-            W[S] := (not W[S]) and $FF;
+            W[S] := (not W[S]) and $FFFF;  { a row of a cell is 16 pixels }
           Code := RevCode(W);
         end;
         if Code >= 0 then

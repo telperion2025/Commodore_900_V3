@@ -119,15 +119,6 @@ begin
   Halt(1);
 end;
 
-{ The help text, then exit code 2 (bad command line). }
-procedure Usage;
-begin
-  WriteLn('usage: mkcoherent OUT [--blocks N] [--src FILE] [--verify]');
-  WriteLn('                   [--verbose] [--rom-lo PATH] [--rom-hi PATH]');
-  WriteLn('                   [--boot PATH]');
-  Halt(2);
-end;
-
 { C900 keyboard scan codes (kernel ktab, docs/07 s15.7 of the Python
   oracle). Enumerated per key: the qwerty rows are not contiguous in
   ASCII, so case ranges would catch interloper letters. }
@@ -1124,7 +1115,7 @@ begin
       FromHd := ParamStr(I + 1)
     else if (ParamStr(I) = '--vol1-hd') and (I < ParamCount) then
       Vol1Hd := ParamStr(I + 1);
-  if FindCmdLineSwitch('verbose') then
+  if FindCmdLineSwitch('-verbose') then
     VerboseFlag := True;
   if not FileExists(RomLo) then
     Die('boot EPROM (low) not found - run tools/fetch_roms.sh');

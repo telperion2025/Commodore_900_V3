@@ -14,7 +14,7 @@ program mklifts;
   Then a SESSION SCRIPT drives the machine: floppy swaps, typed lines,
   prompt and screen waits, screen dumps and hd flushes.
 
-  usage: mkgames SCRIPT OUT_HD [--verbose] [--from-hd IMG]
+  usage: mklifts SCRIPT OUT_HD [--verbose] [--from-hd IMG]
     --from-hd IMG   skip the build: boot an already-built dev system.
     --vol1-hd IMG   no build: boot Vol1 from the floppy (root on fd) with
                     IMG on the hard-disk channel; for local tests of the
@@ -104,15 +104,6 @@ procedure Die(const Msg: string);
 begin
   WriteLn('mklifts: ', Msg);
   Halt(1);
-end;
-
-{ The help text, then exit code 2 (bad command line). }
-procedure Usage;
-begin
-  WriteLn('usage: mkcoherent OUT [--blocks N] [--src FILE] [--verify]');
-  WriteLn('                   [--verbose] [--rom-lo PATH] [--rom-hi PATH]');
-  WriteLn('                   [--boot PATH]');
-  Halt(2);
 end;
 
 { C900 keyboard scan codes (kernel ktab, docs/07 s15.7 of the Python
@@ -1211,7 +1202,7 @@ begin
       FromHd := ParamStr(I + 1)
     else if (ParamStr(I) = '--vol1-hd') and (I < ParamCount) then
       Vol1Hd := ParamStr(I + 1);
-  if FindCmdLineSwitch('verbose') then
+  if FindCmdLineSwitch('-verbose') then
     VerboseFlag := True;
   if not FileExists(RomLo) then
     Die('boot EPROM (low) not found - run tools/fetch_roms.sh');

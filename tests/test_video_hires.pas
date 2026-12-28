@@ -281,7 +281,7 @@ var
   Lines, L0, L1, L23, L2: string;
   W: TGlyphWords;
   AllWide: Boolean;
-  I, LineLen: Integer;
+  I, LineLen, P: Integer;
   Same: Boolean;
 begin
   MakeSynthetic(V);
@@ -314,6 +314,16 @@ begin
   Check('stamped glyph decodes by template match', L0[1] = '#', L0);
   Check('glyph at row 1 col 3 decodes', L1[4] = '|', L1);
   Check('last cell (row 23 col 63) decodes', L23[64] = '#', L23);
+  { Turn all 16 pixels of each row of a cell round: inverse video. }
+  V.Stamp(1, 7, Ord('|'));
+  for I := 0 to ROW_SCANLINES - 1 do
+  begin
+    P := ROW_BASE + ROW_PITCH + 7 * 2 + I * SCANLINE;
+    V.Vram^[P] := not V.Vram^[P];
+    V.Vram^[P + 1] := not V.Vram^[P + 1];
+  end;
+  L1 := LineN(V.Text, 1);
+  Check('inverse-video cell decodes', L1[8] = '|', L1);
   Check('other cells stay blank', L0[2] = ' ', L0);
   Check('joined text carries the row', Pos('#', V.TextJoined) > 0, '');
   V.Vram^[ROW_BASE + 2 * ROW_PITCH + 0] := $12;  { a byte that belongs to no glyph }

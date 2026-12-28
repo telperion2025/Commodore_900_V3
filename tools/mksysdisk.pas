@@ -6,7 +6,7 @@
   usage: mksysdisk SRC_WUMP_FLOPPY OUT_SYSDISK [--verbose]
 
   The comment below was carried over from mkwumpdisk.pas, from which this
-  program was made. Most of it holds here too, but the usage line does not. }
+  program was made. Most of it holds here too. }
 program mksysdisk;
 
 { Games-disk factory for the C900 software campaign (wump, PHASE 1).
@@ -18,10 +18,7 @@ program mksysdisk;
   it, compiles wump.c with Coherent's OWN cc (the self-hosting
   gate), renames l.out, RUNS the game with scripted keyboard input
   (the runtime gate), unmounts, syncs and flushes the finished
-  games disk.
-
-  usage: mkwumpdisk SRC_IMAGE OUT_IMAGE [--verify] [--verbose]
-                    [--rom-lo PATH] [--rom-hi PATH] [--boot PATH] }
+  games disk. }
 
 { House conventions: [C]/[S]/[TBD] evidence marks; the typing
   protocol and the live space scan-code check below come from the
@@ -93,15 +90,6 @@ procedure Die(const Msg: string);
 begin
   WriteLn('mkcoherent: ', Msg);
   Halt(1);
-end;
-
-{ The help text, then exit code 2 (bad command line). }
-procedure Usage;
-begin
-  WriteLn('usage: mkcoherent OUT [--blocks N] [--src FILE] [--verify]');
-  WriteLn('                   [--verbose] [--rom-lo PATH] [--rom-hi PATH]');
-  WriteLn('                   [--boot PATH]');
-  Halt(2);
 end;
 
 { C900 keyboard scan codes (kernel ktab, docs/07 s15.7 of the Python
@@ -784,7 +772,7 @@ begin
   end;
   SrcPath := ParamStr(1);
   OutPath := ParamStr(2);
-  if FindCmdLineSwitch('verbose') then
+  if FindCmdLineSwitch('-verbose') then
     VerboseFlag := True;
   if not FileExists(RomLo) then
     Die('boot EPROM (low) not found - run tools/fetch_roms.sh');
