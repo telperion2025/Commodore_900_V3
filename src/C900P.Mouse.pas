@@ -28,6 +28,7 @@ interface
 uses
   C900P.Scc;
 
+{ The bits are also the bit positions in the packet's first byte. }
 const
   MOUSE_BYTE_STEPS = 8300;   { 1200 baud at ~1 MIPS [S: arithmetic above] }
   MOUSE_BTN_LEFT   = 4;
@@ -37,20 +38,22 @@ const
 type
   TSerialMouse = class(TObject)
   private
-    FQueue: array of Byte;
-    FHead: LongInt;
-    FCountdown: LongInt;
-    FButtons: Byte;
+    FQueue: array of Byte;  { packet bytes still to send }
+    FHead: LongInt;  { the next one }
+    FCountdown: LongInt;  { steps until the next byte may go }
+    FButtons: Byte;  { buttons as last reported }
     procedure Push(B: Byte);
   public
     Scc: TSccConsole;   { the SCC chip whose channel B the cable plugs into }
-    ByteSteps: LongInt;
+    ByteSteps: LongInt;  { steps per byte; the tests shorten it }
     constructor Create(AScc: TSccConsole);
     { queue one report: DX right-positive, DY DOWN-positive (screen
       sense; the wire's up-positive Y is applied here). Large moves are
       split across as many packets as needed. }
     procedure Report(DX, DY: LongInt; Buttons: Byte);
+    { Report a movement with the buttons unchanged. }
     procedure Move(DX, DY: LongInt);
+    { Report a change of buttons with no movement. }
     procedure SetButtons(Buttons: Byte);
     { advance N emulated steps; delivers at most one byte per
       ByteSteps when the receiver is free }
@@ -77,6 +80,8 @@ begin
   FQueue[High(FQueue)] := B;
 end;
 
+{ Limit a delta to what one signed byte holds. -128 is avoided to keep the
+  range symmetrical. }
 function Clamp(V: LongInt): LongInt;
 begin
   if V > 127 then
@@ -93,11 +98,15 @@ var
 begin
   FButtons := Buttons and 7;
   DY := -DY;  { wire sense: positive = up }
+  { A packet carries two deltas for each axis. Halve the movement between
+    them, and send further packets for whatever does not fit. The loop runs
+    at least once, so a report of buttons alone still sends a packet. }
   repeat
     X1 := Clamp(DX div 2);
     Y1 := Clamp(DY div 2);
     X2 := Clamp(DX - X1);
     Y2 := Clamp(DY - Y1);
+    { Sync bits, with the button bits inverted because 0 means pressed. }
     Push($80 or ((not FButtons) and 7));
     Push(Byte(ShortInt(X1)));
     Push(Byte(ShortInt(Y1)));
@@ -125,6 +134,7 @@ end;
 
 procedure TSerialMouse.Pump(N: LongInt);
 begin
+  { Nothing to send; reuse the memory. }
   if FHead >= Length(FQueue) then
   begin
     if FHead > 0 then

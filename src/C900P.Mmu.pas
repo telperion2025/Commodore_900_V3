@@ -13,76 +13,91 @@ uses
   C900P.Cpu.K, C900P.Bus;
 
 const
-  A_REF  = $80;
-  A_CHG  = $40;
-  A_DIRW = $20;
-  A_DMAI = $10;
-  A_EXC  = $08;
-  A_CPUI = $04;
-  A_SYS  = $02;
-  A_RD   = $01;
+  { Attribute bits of a segment descriptor. }
+  A_REF  = $80;  { REF: the segment has been accessed }
+  A_CHG  = $40;  { CHG: the segment has been written to }
+  A_DIRW = $20;  { DIRW: grows downwards, as a stack; the limit is a lower bound }
+  A_DMAI = $10;  { DMAI: no DMA access }
+  A_EXC  = $08;  { EXC: execute only }
+  A_CPUI = $04;  { CPUI: no CPU access }
+  A_SYS  = $02;  { SYS: system mode only }
+  A_RD   = $01;  { RD: read only }
 
-  M_MSEN = $80;
-  M_TRNS = $40;
-  M_URS  = $20;
-  M_MST  = $10;
-  M_NMS  = $08;
-  M_ID   = $07;
+  { Bits of the mode register. }
+  M_MSEN = $80;  { MSEN: master enable }
+  M_TRNS = $40;  { TRNS: translate; 0 passes addresses through }
+  M_URS  = $20;  { URS: this chip handles segments 64-127 instead of 0-63 }
+  M_MST  = $10;  { MST: respond only in the CPU mode that NMS names }
+  M_NMS  = $08;  { NMS: 1 = normal mode, 0 = system mode }
+  M_ID   = $07;  { the chip's ID number }
 
-  V_FAIL  = $80;
-  V_SWW   = $40;
-  V_PWW   = $20;
-  V_EXCV  = $10;
-  V_CPUIV = $08;
-  V_SLV   = $04;
-  V_SYSV  = $02;
-  V_RDV   = $01;
+  { Bits of the violation type register, which tells the trap handler what
+    went wrong. }
+  V_FAIL  = $80;  { a further violation came before the first was cleared }
+  V_SWW   = $40;  { secondary write warning }
+  V_PWW   = $20;  { primary write warning: a stack is close to its limit }
+  V_EXCV  = $10;  { data access to an execute-only segment }
+  V_CPUIV = $08;  { CPU access to a segment closed to it }
+  V_SLV   = $04;  { outside the segment's limit }
+  V_SYSV  = $02;  { normal-mode access to a system segment }
+  V_RDV   = $01;  { write to a read-only segment }
 
   V_ALL = V_RDV or V_SYSV or V_CPUIV or V_EXCV or V_SLV or V_PWW or
           V_SWW or V_FAIL;
 
 type
+  { Raised for commands the Z8010 does not define. }
   EMmuCommandError = class(EMachineError);
 
+  { One of the 64 segment descriptors. Base is the physical start and Limit
+    the size, both in units of 256 bytes. Limit holds the number of blocks
+    less one, or for a DIRW segment the lowest valid block. }
   TDesc = record
     Base: Word;
     Limit: Byte;
     Attr: Byte;
   end;
 
+  { The Z8010's registers and its translation logic. The CPU sets it up
+    through the SIO bank below; the board calls Translate for each memory
+    access. }
   TZ8010 = class(TObject)
   public
-    Desc: array[0..63] of TDesc;
-    Mode: Byte;
-    Sar: Byte;
-    Dsc: Byte;
-    Vtr: Byte;
-    VSeg: Byte;
-    VOffHi: Byte;
-    ISeg: Byte;
-    IOffHi: Byte;
-    InstrSeg: Byte;
-    InstrOffHi: Byte;
-    BusStatus: Byte;
-    SegmentTrap: Boolean;
+    Desc: array[0..63] of TDesc;  { the segment table }
+    Mode: Byte;  { mode register }
+    Sar: Byte;  { segment address register: the descriptor that commands act on }
+    Dsc: Byte;  { descriptor selection counter: the byte of it, 0-3 }
+    Vtr: Byte;  { violation type }
+    VSeg: Byte;  { segment of the violating access }
+    VOffHi: Byte;  { high byte of its offset }
+    ISeg: Byte;  { segment of the instruction that made it }
+    IOffHi: Byte;  { high byte of that instruction's offset }
+    InstrSeg: Byte;  { where the current instruction is, before any violation }
+    InstrOffHi: Byte;  { see NoteInstruction }
+    BusStatus: Byte;  { bus status at the time of the violation }
+    SegmentTrap: Boolean;  { asking the CPU for a segment trap }
     { bumped on every register/descriptor write; invalidates the
       per-segment translation cache below }
     Rev: LongWord;
     constructor Create;
     procedure Reset;
+    { Turn a logical address into a physical one and check that the access
+      is allowed. NsNormal is True in normal mode. VtrFlags returns any
+      violation, and Suppress is True if the access must not happen. }
     function Translate(Seg, Off: LongWord; NsNormal, IsWrite,
       IsFetchOrRel, IsDma: Boolean; Status: Byte;
       out VtrFlags: Byte; out Suppress: Boolean): LongWord;
+    { Record the address of the instruction fetch in progress. }
     procedure NoteInstruction(Seg, Off: LongWord);
   private
     { per-(segment, NsNormal) translation cache (hot path: the CPU
       re-accesses the same segments constantly); an entry is valid while
       its CRev matches Rev and it was not invalidated by a rare
       violation/warning path }
-    CRev: array[0..63, 0..1] of LongWord;
-    CActive: array[0..63, 0..1] of Boolean;
-    CTrns: array[0..63, 0..1] of Boolean;
-    CBase: array[0..63, 0..1] of Word;
+    CRev: array[0..63, 0..1] of LongWord;  { the Rev this entry was made at }
+    CActive: array[0..63, 0..1] of Boolean;  { the MMU responds to the segment at all }
+    CTrns: array[0..63, 0..1] of Boolean;  { translation is switched on }
+    CBase: array[0..63, 0..1] of Word;  { copies of the descriptor's fields }
     CLimit: array[0..63, 0..1] of Byte;
     CAttr: array[0..63, 0..1] of Byte;
     function TranslateActive(Seg: LongWord; NsNormal: Boolean): Boolean;
@@ -96,6 +111,8 @@ type
       Status: Byte): Byte;
   end;
 
+{ The Z8010's command set. The command number is the high byte of the
+  Special I/O port. }
 procedure MmuAdvance(Z: TZ8010; Cmd: Byte);
 function MmuCmdRead(Z: TZ8010; Cmd: Byte): Byte;
 procedure MmuCmdWrite(Z: TZ8010; Cmd: Byte; Val: Byte);
@@ -104,8 +121,8 @@ type
   { Special I/O window routing (cmd<<8)|low to attached Z8010s. }
   TZ8010SioBank = class(TBusDevice)
   public
-    ByLow: array[0..255] of TZ8010;
-    Names: array[0..255] of string[24];
+    ByLow: array[0..255] of TZ8010;  { the MMU at each low port byte, or nil }
+    Names: array[0..255] of string[24];  { its name, for error messages }
     constructor Create;
     procedure AttachMmu(Mmu: TZ8010; PortLow: Byte; const Name: string);
     function RangeLo: LongWord; override;
@@ -124,6 +141,8 @@ implementation
 uses
   SysUtils;
 
+{ Power-on state. With the mode register at 0 the MMU is disabled and
+  addresses pass through. }
 constructor TZ8010.Create;
 begin
   inherited Create;
@@ -155,11 +174,15 @@ begin
   Rev := Rev + 1;
   for I := 0 to 63 do
   begin
+    { No Rev has this value, so every cache entry is stale. }
     CRev[I, 0] := $FFFFFFFF;
     CRev[I, 1] := $FFFFFFFF;
   end;
 end;
 
+{ Whether this chip responds to the access: it must be enabled, the segment
+  must be in its half of the 128, and the CPU mode must match if MST asks
+  for that. }
 function TZ8010.TranslateActive(Seg: LongWord; NsNormal: Boolean): Boolean; inline;
 begin
   if (Mode and M_MSEN) = 0 then
@@ -171,6 +194,8 @@ begin
   Result := True;
 end;
 
+{ Whether the offset lies inside the segment. A normal segment is valid
+  from 0 up to its limit, a DIRW one from its limit up to the top. }
 function TZ8010.Legal(Attr: Byte; Limit: Byte; Off: LongWord): Boolean; inline;
 begin
   if (Attr and A_DIRW) <> 0 then
@@ -179,6 +204,8 @@ begin
     Result := Off <= 256 * Limit + 255;
 end;
 
+{ The base is added to the high byte of the offset; the low byte passes
+  straight through. }
 function TZ8010.Phys(Base: Word; Off: LongWord): LongWord; inline;
 begin
   Result := (((Base + (Off shr 8)) and $FFFF) shl 8) or (Off and $FF);
@@ -200,6 +227,9 @@ begin
       [Seg, Off, Ord(IsWrite), Status, Flags, D.Base, D.Limit, D.Attr]));
 end;
 
+{ The order of the work is: try the cache; if that fails, decide whether
+  the MMU applies, reload the cache, check the attributes and limit, and
+  then latch a violation, latch a warning, or mark the segment as used. }
 function TZ8010.Translate(Seg, Off: LongWord; NsNormal, IsWrite,
   IsFetchOrRel, IsDma: Boolean; Status: Byte; out VtrFlags: Byte;
   out Suppress: Boolean): LongWord;
@@ -213,8 +243,13 @@ begin
   Suppress := False;
   { fast path: cached descriptor for this (segment, NsNormal) at this
     revision }
+  { The cached path does the same checks as the full one below. If any
+    check fails, or if a write warning is due, it drops the entry and falls
+    through, so that all the reporting is done in one place. }
   if (not IsDma) and (CRev[Seg and 63, Ord(NsNormal)] = Rev) then
   begin
+    { The MMU is off or not translating for this segment, so the address
+      passes through unchanged. }
     if (not CActive[Seg and 63, Ord(NsNormal)]) or
        (not CTrns[Seg and 63, Ord(NsNormal)]) then
       Exit((Seg shl 16) or Off);
@@ -228,11 +263,14 @@ begin
       Flags := Flags or V_SYSV;
     if (CAttr[Seg and 63, Ord(NsNormal)] and A_CPUI) <> 0 then
       Flags := Flags or V_CPUIV;
+    { EXC is reported only if nothing else is wrong. }
     if (not IsFetchOrRel) and
        ((CAttr[Seg and 63, Ord(NsNormal)] and A_EXC) <> 0) and (Flags = 0) then
       Flags := Flags or V_EXCV;
     if Flags = 0 then
     begin
+      { A write to the lowest block of a stack segment must produce a
+        warning; leave that to the slow path. }
       if IsWrite and ((CAttr[Seg and 63, Ord(NsNormal)] and A_DIRW) <> 0) and
          (Off < 256 * CLimit[Seg and 63, Ord(NsNormal)] + 256) then
         CRev[Seg and 63, Ord(NsNormal)] := $FFFFFFFF
@@ -247,6 +285,7 @@ begin
     else
       CRev[Seg and 63, Ord(NsNormal)] := $FFFFFFFF;
   end;
+  { This chip does not respond. Remember that too. }
   if not TranslateActive(Seg, NsNormal) then
   begin
     if not IsDma then
@@ -257,6 +296,7 @@ begin
     end;
     Exit((Seg shl 16) or Off);
   end;
+  { Enabled, but not translating. }
   if (Mode and M_TRNS) = 0 then
   begin
     if not IsDma then
@@ -268,6 +308,7 @@ begin
     Exit((Seg shl 16) or Off);
   end;
 
+  { A normal translation. Copy the descriptor and refill the cache with it. }
   D := Desc[Seg and 63];
   if not IsDma then
   begin
@@ -279,6 +320,7 @@ begin
     CAttr[Seg and 63, Ord(NsNormal)] := D.Attr;
   end;
 
+  { Collect everything that is wrong with the access. }
   Flags := 0;
   if not Legal(D.Attr, D.Limit, Off) then
     Flags := Flags or V_SLV;
@@ -288,6 +330,8 @@ begin
     Flags := Flags or V_SYSV;
   if (D.Attr and A_CPUI) <> 0 then
     Flags := Flags or V_CPUIV;
+  { DMA is refused in silence: the access is suppressed, but nothing is
+    latched and no trap is raised. CPUI does not concern it; DMAI does. }
   if IsDma then
   begin
     Result := Phys(D.Base, Off);
@@ -297,6 +341,7 @@ begin
   if (not IsFetchOrRel) and ((D.Attr and A_EXC) <> 0) and (Flags = 0) then
     Flags := Flags or V_EXCV;
 
+  { A violation: record it, ask for a trap and suppress the access. }
   if Flags <> 0 then
   begin
     if NsNormal then
@@ -307,6 +352,9 @@ begin
     Exit;
   end;
 
+  { A write to the last block of a downward-growing segment. The access is
+    allowed, and the trap is a warning that lets the system extend the
+    stack in time. }
   if IsWrite and ((D.Attr and A_DIRW) <> 0) and (Off < 256 * D.Limit + 256) then
   begin
     Desc[Seg and 63].Attr := Desc[Seg and 63].Attr or (A_REF or A_CHG);
@@ -316,12 +364,16 @@ begin
     Exit;
   end;
 
+  { A clean access. Mark the segment referenced and, for a write, changed. }
   Desc[Seg and 63].Attr := Desc[Seg and 63].Attr or A_REF;
   if IsWrite then
     Desc[Seg and 63].Attr := Desc[Seg and 63].Attr or A_CHG;
   Result := Phys(D.Base, Off);
 end;
 
+{ Record an access in the violation registers. The instruction's address is
+  kept from the first violation, since that is the one to restart. The rest
+  describes the latest. }
 procedure TZ8010.Latch(Seg, Off: LongWord; Flags: Byte; NsNormal,
   IsWrite: Boolean; Status: Byte);
 begin
@@ -332,6 +384,7 @@ begin
     ISeg := InstrSeg;
     IOffHi := InstrOffHi;
   end;
+  { Status lines, plus bits for "this was a read" and "normal mode". }
   BusStatus := Status and 7;
   if not IsWrite then
     BusStatus := BusStatus or $08;
@@ -340,6 +393,9 @@ begin
   Vtr := Vtr or Flags;
 end;
 
+{ Latch a violation and ask for a trap. A second one before the first has
+  been cleared also sets the FAIL bit, and once that is set no more traps
+  are requested. }
 function TZ8010.LatchViolation(Seg, Off: LongWord; Flags: Byte; NsNormal,
   IsWrite: Boolean; Status: Byte): Byte;
 var
@@ -358,6 +414,11 @@ begin
     Result := Flags;
 end;
 
+{ Latch a write warning. The first is a primary warning. While something is
+  still latched, a second in system mode is a secondary warning (the
+  handler's own stack is running out), and one in normal mode sets the fail
+  flag. Latch has already set that flag when it is tested here, so the
+  normal-mode case never asks for a trap. }
 function TZ8010.LatchWarning(Seg, Off: LongWord; NsNormal, IsWrite: Boolean;
   Status: Byte): Byte;
 var
@@ -389,6 +450,11 @@ end;
 
 { ---------------------------------------------------------- commands }
 
+{ Commands that read or write descriptors move on afterwards, so that a
+  loop can load the table through one port. $0B walks the bytes of one
+  descriptor. $08 and $0C do the two bytes of a base, $0C then moving to
+  the next descriptor. $0D and $0E go to the next descriptor. $0F (the
+  default branch) walks the bytes and then the descriptors. }
 procedure MmuAdvance(Z: TZ8010; Cmd: Byte);
 begin
   case Cmd of
@@ -410,6 +476,8 @@ begin
   end;
 end;
 
+{ The byte of the selected descriptor that DSC points at: base high, base
+  low, limit, attributes. }
 function DescByte(Z: TZ8010): Byte;
 var
   D: TDesc;
@@ -423,6 +491,7 @@ begin
   end;
 end;
 
+{ Special I/O read: carry out a read command. }
 function MmuCmdRead(Z: TZ8010; Cmd: Byte): Byte;
 var
   D: TDesc;
@@ -431,33 +500,36 @@ begin
     raise EMmuCommandError.CreateFmt('bad MMU command %02x', [Cmd]);
   D := Z.Desc[Z.Sar];
   case Cmd of
-    $00: Result := Z.Mode;
-    $01: Result := Z.Sar;
-    $20: Result := Z.Dsc;
-    $02: Result := Z.Vtr;
-    $03: Result := Z.VSeg;
-    $04: Result := Z.VOffHi;
-    $05: Result := Z.BusStatus;
-    $06: Result := Z.ISeg;
-    $07: Result := Z.IOffHi;
+    $00: Result := Z.Mode;  { mode }
+    $01: Result := Z.Sar;  { segment address }
+    $20: Result := Z.Dsc;  { descriptor selection counter }
+    $02: Result := Z.Vtr;  { violation type }
+    $03: Result := Z.VSeg;  { violation segment }
+    $04: Result := Z.VOffHi;  { violation offset, high }
+    $05: Result := Z.BusStatus;  { bus status }
+    $06: Result := Z.ISeg;  { instruction segment }
+    $07: Result := Z.IOffHi;  { instruction offset, high }
     $11, $13, $14, $15, $16:
       raise EMmuCommandError.CreateFmt('MMU command %02x is write-only', [Cmd]);
     $08, $0C:
-      if (Z.Dsc and 1) <> 0 then
+      if (Z.Dsc and 1) <> 0 then  { base, a byte at a time }
         Result := D.Base and $FF
       else
         Result := (D.Base shr 8) and $FF;
-    $09, $0D: Result := D.Limit;
-    $0A, $0E: Result := D.Attr;
-    $0B, $0F: Result := DescByte(Z);
+    $09, $0D: Result := D.Limit;  { limit }
+    $0A, $0E: Result := D.Attr;  { attributes }
+    $0B, $0F: Result := DescByte(Z);  { whichever byte DSC selects }
   else
     raise EMmuCommandError.CreateFmt('unknown MMU command %02x', [Cmd]);
   end;
+  { Only these commands step the pointers. }
   case Cmd of
     $08, $0B, $0C, $0D, $0E, $0F: MmuAdvance(Z, Cmd);
   end;
 end;
 
+{ Special I/O write. Every write counts as a change of mapping, so Rev
+  moves on and all cached translations go stale. }
 procedure MmuCmdWrite(Z: TZ8010; Cmd: Byte; Val: Byte);
 var
   D: ^TDesc;
@@ -473,6 +545,7 @@ begin
     $01:
       begin
         Z.Sar := Val and 63;
+        { Selecting a descriptor also starts again at its first byte. }
         Z.Dsc := 0;
       end;
     $20: Z.Dsc := Val and 3;
@@ -492,6 +565,7 @@ begin
       end;
     $11:
       begin
+        { Reset the violation registers and withdraw the trap request. }
         Z.Vtr := 0;
         Z.VSeg := 0;
         Z.VOffHi := 0;
@@ -500,10 +574,10 @@ begin
         Z.BusStatus := 0;
         Z.SegmentTrap := False;
       end;
-    $13: Z.Vtr := Z.Vtr and not V_SWW;
-    $14: Z.Vtr := Z.Vtr and not V_FAIL;
-    $15: for I := 0 to 63 do Z.Desc[I].Attr := Z.Desc[I].Attr or A_CPUI;
-    $16: for I := 0 to 63 do Z.Desc[I].Attr := Z.Desc[I].Attr or A_DMAI;
+    $13: Z.Vtr := Z.Vtr and not V_SWW;  { clear the secondary write warning }
+    $14: Z.Vtr := Z.Vtr and not V_FAIL;  { clear the fail flag }
+    $15: for I := 0 to 63 do Z.Desc[I].Attr := Z.Desc[I].Attr or A_CPUI;  { set CPUI on every segment }
+    $16: for I := 0 to 63 do Z.Desc[I].Attr := Z.Desc[I].Attr or A_DMAI;  { set DMAI on every segment }
   else
     raise EMmuCommandError.CreateFmt('unknown MMU command %02x', [Cmd]);
   end;
@@ -526,6 +600,8 @@ begin
   end;
 end;
 
+{ Attach an MMU at a low port byte. The same chip can be attached at more
+  than one. }
 procedure TZ8010SioBank.AttachMmu(Mmu: TZ8010; PortLow: Byte; const Name: string);
 begin
   if ByLow[PortLow] <> nil then
@@ -543,11 +619,15 @@ begin
   Result := 0;
 end;
 
+{ The bank covers every port, so it must be the last device on the bus. }
 function TZ8010SioBank.RangeHi: LongWord;
 begin
   Result := $FFFF;
 end;
 
+{ Split a port number into the MMU (low byte) and the command (high byte).
+  False if no MMU is there. Reaching an MMU with ordinary IN and OUT is an
+  error in the guest's code or in the emulator, so it stops the run. }
 function TZ8010SioBank.Decode(Mode, Addr: LongWord; out Mmu: TZ8010;
   out Name: string; out Cmd: Byte): Boolean;
 begin
