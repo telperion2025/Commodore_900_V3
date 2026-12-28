@@ -23,6 +23,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from coherentfs import CoherentFs, BLK, SB_FSIZE
 
+# Read the image, write the files into it, save it under a new name, and
+# read it again to compare.
 def main():
     if len(sys.argv) < 4:
         raise SystemExit(__doc__)
@@ -42,30 +44,33 @@ def main():
         if mode != 0:
             raise SystemExit(f'ABORT: tail inode {ino} not free (mode {mode:#x})')
 
-    contents = [open(p, 'rb').read() for p in files]
+    contents = [open(p, 'rb').read() for p in files]  # the files as they are on the host
     nblocks = [(len(c) + BLK - 1)//BLK for c in contents]
 
     # ---- plan block numbers (appended, in append order) ----
-    cursor = fs.nblocks
+    cursor = fs.nblocks  # the next block number to give out
     plan = []   # (kind, blocks_list, indirect_block)
     for nb in nblocks:
         fblocks = list(range(cursor, cursor + nb))
         cursor += nb
         ind = None
-        if nb > 10:
+        if nb > 10:  # the indirect block follows the data
             ind = cursor
             cursor += 1
         plan.append((fblocks, ind))
 
     # ---- append blocks in exact number order, build inode metadata ----
     for (fblocks, ind), content, ino, nb in zip(plan, contents, inos, nblocks):
-        base = fs.inode_block(ino)*BLK + fs.inode_off(ino)
+        base = fs.inode_block(ino)*BLK + fs.inode_off(ino)  # position of the inode in the image
         data[base:base+64] = bytes(64)
         fs._put16(data, base + 0, 0x81A4)   # regular file, 0644
         fs._put16(data, base + 2, 1)        # nlink
         fs._put16(data, base + 6, 1)        # owner (mirrors the success inode)
         fs._put16(data, base + 10, len(content))
         for k in range(min(nb, 10)):
+            # A block address has three bytes, high, low, middle, and
+            # starts at offset 12. No block number here needs more than 16
+            # bits, so writing a word at offset 13 is enough.
             fs._put16(data, base + 13 + k*3, fblocks[k])
         if nb > 10:
             fs._put16(data, base + 13 + 10*3, ind)
@@ -74,7 +79,7 @@ def main():
             data.extend(chunk + bytes(BLK - len(chunk)))
         if ind is not None:
             ib = bytearray(BLK)
-            for k in range(nb - 10):
+            for k in range(nb - 10):  # the addresses that did not fit into the inode
                 fs._put32(ib, 2 + k*4, fblocks[10 + k])
             data.extend(ib)
         name = files[0]  # placeholder, fixed below in printout
@@ -109,6 +114,8 @@ def main():
         dirs = dict(fs2.listdir(2))
         got = fs2.read_file(ino)
         match = got == expect
+        # A file is right when its contents agree and the directory lists
+        # it.
         ok = ok and match and dirs.get(name) == ino
         print(f'verify /{name}: listed={dirs.get(name)} ino={ino} '
               f'content_match={match} ({len(got)}/{len(expect)} bytes)')

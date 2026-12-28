@@ -19,20 +19,28 @@ uses
   SysUtils, Classes, C900P.Cpu.K, C900P.Cpu, C900P.Bus, C900P.Board,
   C900P.Mmu, C900P.Loader, z8001_kit;
 
+{ A bare CPU and board, without devices or MMUs. This Fresh hides the one
+  in z8001_kit. }
 procedure Fresh(out C: TCore; out B: TBoard);
 begin
   C := TCore.Create;
   B := TBoard.Create(C, TBus.Create);
 end;
 
+{ Puts one big-endian word into a ROM image. }
 procedure ImgWord(var Img: array of Byte; Addr: LongWord; W: Word);
 begin
   Img[Addr] := (W shr 8) and $FF;
   Img[Addr + 1] := W and $FF;
 end;
 
+{ The boot ROM comes as two chips, one for each half of the 16-bit bus. The
+  loader weaves them together: even addresses from the H chip, odd ones
+  from the L chip. }
 procedure TestInterleave;
 const
+  { Addresses and words taken from the real ROM. They are spread over the
+    image, so a wrong byte order or a wrong offset cannot pass. }
   AncAddr: array[0..5] of LongWord =
     ($0326, $01FE, $034A, $0CCC, $0D1C, $422C);
   AncWord: array[0..5] of Word =
@@ -64,6 +72,8 @@ begin
     end
   else
     Skip('interleave anchors (ROM slots hold a non-Commodore image)');
+  { Make a low chip that is one byte too short and a complete high chip.
+    The loader must refuse to combine them. }
   LoTrunc := 'c900p_lo_trunc.tmp';
   HiFull := 'c900p_hi_full.tmp';
   try
@@ -109,6 +119,8 @@ begin
   end;
 end;
 
+{ Two more bad inputs: a file that does not exist, and two files of equal
+  but wrong size (4 KB instead of 16 KB). }
 procedure TestInterleaveEdges;
 var
   Img: array of Byte;
@@ -165,6 +177,8 @@ begin
   end;
 end;
 
+{ The physical memory map after a reset. Physical addresses are written
+  flat here: 080000 is where RAM starts. }
 procedure TestResetMap;
 var
   C: TCore;
@@ -176,6 +190,8 @@ var
 begin
   Fresh(C, B);
   SetLength(Img, $8000);
+  { A pattern that depends on the address, so a shifted or repeated image
+    is noticed. }
   for I := 0 to $7FFF do
     Img[I] := Byte((I xor $A5) and $FF);
   B.Reset(Img, 0);
@@ -189,6 +205,8 @@ begin
     Hex8(B.Mem.ReadB($7FFF)));
   Check('RAM at segment 8 starts zeroed', B.Mem.ReadB($080000) = 0,
     Hex8(B.Mem.ReadB($080000)));
+  { Nothing answers at 3E0000 without a video card. An empty bus reads FF,
+    and that is how the ROM finds out which cards are present. }
   Check('open bus reads 0xFF with no responder',
     B.Mem.ReadB($3E0000) = $FF, Hex8(B.Mem.ReadB($3E0000)));
   B.Mem.WriteB($3E0000, $00);
@@ -197,6 +215,8 @@ begin
   B.Mem.WriteB($100, $00);
   Check('ROM writes ignored (read-only)',
     B.Mem.ReadB($100) = Byte(($100 xor $A5) and $FF), Hex8(B.Mem.ReadB($100)));
+  { Invalid arguments: the image must be 32 KB and the RAM size a multiple
+    of 64 KB below the upper limit. }
   SetLength(Bad, $7000);
   Raised := False;
   try
@@ -223,6 +243,8 @@ begin
   C.Free;
 end;
 
+{ Boots a tiny ROM built here, so the reset sequence is tested without the
+  copyrighted one. }
 procedure TestSyntheticRomBoot;
 var
   C: TCore;
@@ -234,10 +256,13 @@ begin
   SetLength(Img, $8000);
   for I := 0 to $7FFF do
     Img[I] := 0;
+  { The first words are the reset record: word 1 is the FCW, and words 2
+    and 3 are the PC. }
   ImgWord(Img, 0, $E81B);
   ImgWord(Img, 2, $C000);
   ImgWord(Img, 4, $0000);
   ImgWord(Img, 6, $0020);
+  { LD R0,#1234, then LD R1,#BEEF, then JR to itself. }
   ImgWord(Img, $20, $2100);
   ImgWord(Img, $22, $1234);
   ImgWord(Img, $24, $2101);
@@ -253,6 +278,8 @@ begin
   C.Free;
 end;
 
+{ Runs the first 5000 instructions of the real ROM (or of any other ROM in
+  its place) on the full machine. }
 procedure TestRealRomGate;
 var
   C: TCore;
@@ -280,6 +307,7 @@ begin
     Check('reset PC = the image''s PSA offset word',
       C.Pc = ((LongWord(Img[6]) shl 8) or Img[7]), IntToHex(C.Pc, 6));
   end;
+  { Remember the highest PC and whether the vector-copy loop was seen. }
   MaxPc := 0;
   SeenInit := False;
   Raised := False;
@@ -313,6 +341,7 @@ begin
   C.Free;
 end;
 
+{ The ROM window ends exactly at 7FFF. }
 procedure TestRomWindowBoundary;
 var
   C: TCore;
@@ -333,6 +362,7 @@ begin
   C.Free;
 end;
 
+{ The smallest RAM that is allowed: one 64 KB segment. }
 procedure TestRamLowerBound;
 var
   C: TCore;
@@ -363,6 +393,7 @@ begin
   C.Free;
 end;
 
+{ Runs the suite; returns 0 when every check passed. }
 function RunBoardReset: Integer;
 begin
   ResetCounts;

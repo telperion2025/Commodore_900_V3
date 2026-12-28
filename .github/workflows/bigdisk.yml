@@ -72,6 +72,8 @@ jobs:
             python3 tools/bigdisk_fsck.py bigdisk-80mb.img 0
             python3 tools/bigdisk_fsck.py bigdisk-80mb.img 10336
           } 2>&1 | tee -a "$LOG"
+      # "always()" collects the results after a failure too, because they
+      # are needed most then.
       - name: Prepare outputs
         if: always()
         run: |
@@ -84,6 +86,7 @@ jobs:
             fi
           done
           cp "$LOG" out/ 2>/dev/null || true
+      # Keep the results with the run for two weeks.
       - name: Upload outputs
         if: always()
         uses: actions/upload-artifact@v4

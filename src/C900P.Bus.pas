@@ -16,9 +16,13 @@ uses
   Classes;
 
 const
+  { What an I/O read returns when no device claims the port. }
   IO_OPEN_BUS = $00;
 
 type
+  { Base class of everything on the I/O bus. A device says which ports it
+    covers and handles byte reads and writes. Mode is 0 for standard I/O
+    and 1 for Special I/O. }
   TBusDevice = class abstract(TObject)
   public
     { Non-reference-counted IUnknown: bus devices are owned by the
@@ -28,6 +32,7 @@ type
     function QueryInterface(constref IID: TGUID; out Obj): HResult; CDecl;
     function _AddRef: LongInt; CDecl;
     function _Release: LongInt; CDecl;
+    { First and last port of the device's own range. }
     function RangeLo: LongWord; virtual; abstract;
     function RangeHi: LongWord; virtual; abstract;
     function Read(Mode, Addr: LongWord): Byte; virtual; abstract;
@@ -39,20 +44,26 @@ type
     procedure WriteW(Mode, Addr: LongWord; Value: Word); virtual;
   end;
 
+  { The bus: an ordered list of devices with the port range each was
+    attached at. }
   TBus = class(TObject)
   private
-    FDevices: TList;
-    FLo, FHi: array of LongWord;
+    FDevices: TList;  { devices, in attach order }
+    FLo, FHi: array of LongWord;  { the port range of each entry in FDevices }
   public
     constructor Create;
     destructor Destroy; override;
     { A device may be attached under several ranges (CIO2 around the
       MMU port-lows; Aux SCC blocks split around them). }
+    { The order of the calls sets the priority: earlier devices win where
+      ranges overlap. }
     procedure Attach(Lo, Hi: LongWord; Dev: TBusDevice);
+    { Access to the list, for the board's interrupt scan and the tests. }
     function DeviceCount: Integer;
     function Device(I: Integer): TBusDevice;
     function RangeLo(I: Integer): LongWord;
     function RangeHi(I: Integer): LongWord;
+    { I/O cycles from the CPU, for byte and word. }
     function ReadIO(Mode, Addr: LongWord): Byte;
     procedure WriteIO(Mode, Addr: LongWord; Value: Byte);
     function ReadIOW(Mode, Addr: LongWord): Word;
@@ -61,6 +72,7 @@ type
 
 implementation
 
+{ Standard COM-style lookup. The error value is E_NOINTERFACE. }
 function TBusDevice.QueryInterface(constref IID: TGUID; out Obj): HResult; CDecl;
 begin
   if GetInterface(IID, Obj) then
@@ -69,6 +81,7 @@ begin
     Result := HResult($80004002);
 end;
 
+{ -1 is the usual answer for an object that is not reference counted. }
 function TBusDevice._AddRef: LongInt; CDecl;
 begin
   Result := -1;
@@ -85,16 +98,21 @@ begin
   FDevices := TList.Create;
 end;
 
+{ Frees every device once. A device attached under several ranges is in the
+  list more than once, so only its first entry counts. The search looks at
+  addresses and never into a device, so freed ones do no harm. }
 destructor TBus.Destroy;
 var
   I: Integer;
 begin
   for I := 0 to FDevices.Count - 1 do
-    TBusDevice(FDevices[I]).Free;
+    if FDevices.IndexOf(FDevices[I]) = I then
+      TBusDevice(FDevices[I]).Free;
   FDevices.Free;
   inherited Destroy;
 end;
 
+{ Add Dev for ports Lo to Hi, both included. }
 procedure TBus.Attach(Lo, Hi: LongWord; Dev: TBusDevice);
 begin
   FDevices.Add(Dev);
@@ -124,6 +142,7 @@ begin
   Result := FHi[I];
 end;
 
+{ Give the cycle to the first device whose range covers the port. }
 function TBus.ReadIO(Mode, Addr: LongWord): Byte;
 var
   I: Integer;
@@ -154,6 +173,7 @@ begin
   end;
 end;
 
+{ Default word cycles: only the low byte takes part. }
 function TBusDevice.ReadW(Mode, Addr: LongWord): Word;
 begin
   Result := Read(Mode, Addr);
@@ -164,6 +184,7 @@ begin
   Write(Mode, Addr, Value and $FF);
 end;
 
+{ As ReadIO, for a word. }
 function TBus.ReadIOW(Mode, Addr: LongWord): Word;
 var
   I: Integer;

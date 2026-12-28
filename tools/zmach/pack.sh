@@ -5,8 +5,9 @@
 # (fetched at a pinned commit with pinned MD5s, never committed).
 set -euo pipefail
 sw="$1"
-here="$(cd "$(dirname "$0")" && pwd)"
-zm="$sw/own/zmach900"
+here="$(cd "$(dirname "$0")" && pwd)"  # the directory of this script
+zm="$sw/own/zmach900"  # the Z-machine interpreter
+# Everything goes into one directory, because Coherent's make looks there.
 rm -rf stage-zm && mkdir -p stage-zm/zm
 cp "$zm"/src/*.c "$zm"/src/*.h "$zm"/src/Makefile stage-zm/zm/
 cp "$zm"/coherent/check "$zm"/coherent/zplay stage-zm/zm/

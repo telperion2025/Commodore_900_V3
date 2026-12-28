@@ -20,6 +20,10 @@ uses
   SysUtils, C900P.Cpu.K, C900P.Cpu, C900P.Bus, C900P.Board, C900P.Mmu,
   C900P.Cio, C900P.Scc, C900P.Machine, C900P.Keyboard, z8001_kit;
 
+{ After power-up a CIO holds itself in reset: only its master interrupt
+  control register (MICR) can be reached until bit 0 of it is cleared. The
+  register number is the port number divided by two, so port 0013 is
+  register 9. }
 procedure TestRegisterFileAndResetLatch;
 var
   C: TZ8036CIO;
@@ -39,6 +43,8 @@ begin
   C.Write(0, $0005, $08);
   Check('PAIV stores and reads back (vector 8)',
     (C.Read(0, $0005) = $08) and (C.Regs[REG_PAIV] = $08), '');
+  { Counter 3 delivers the clock tick of the system. Its start value has
+    two bytes: 2710 hex = 10000. }
   C.Write(0, $0035, $27);
   C.Write(0, $0037, $10);
   Check('CT3 time constant stores',
@@ -46,6 +52,9 @@ begin
   C.Free;
 end;
 
+{ The keyboard is wired to port A of CIO 1. Press puts a key in the latch
+  and raises "interrupt pending" (IP); reading the data register takes the
+  key away again. }
 procedure TestKeyboardChannel;
 var
   K, K2: TZ8036CIO;
@@ -68,6 +77,8 @@ begin
   Check('empty PADATA falls back to register read-back',
     K.Read(0, KBD_DATA) = $00, Hex8(K.Read(0, KBD_DATA)));
   K.Press('~');
+  { A key code is what the keyboard sent. The checks here use characters
+    only because they are easy to read. }
   V := K.Read(0, KBD_DATA);
   Check('key code masked to 7 bits', V = $7E, Hex8(V));
   K.Press('A');
@@ -77,6 +88,7 @@ begin
   V := K.Read(0, KBD_DATA);
   Check('second key hands out after the first is consumed', V = Ord('B'),
     Hex8(V));
+  { CIO 2 has no keyboard, so a press there is an error in the caller. }
   K2 := TZ8036CIO.Create('C2', False);
   Raised := False;
   try
@@ -100,6 +112,8 @@ var
   Ev, Ev2: TKeyEvents;
   Raised, Ok, Ok2: Boolean;
 
+  { True for the usual three events of a shifted key: modifier down, key
+    down and up as one event, modifier up. }
   function Is3(const E: TKeyEvents; Mod_, Code: Byte): Boolean;
   begin
     Result := Length(E) = 3;
@@ -109,6 +123,7 @@ var
         (E[2].Code = Mod_) and E[2].IsBreak;
   end;
 
+  { True for one plain key press. }
   function Is1(const E: TKeyEvents; Code: Byte): Boolean;
   begin
     Result := Length(E) = 1;
@@ -175,6 +190,9 @@ begin
   Check('an untypeable character raises', Raised, '');
 end;
 
+{ Bits 7 to 5 of the command register are a command, not data: set or clear
+  one of the status bits. Several commands in turn give the values checked
+  here. }
 procedure TestPacsCommandNibble;
 var
   K: TZ8036CIO;
@@ -194,6 +212,8 @@ begin
   K.Free;
 end;
 
+{ Counter 3 as the kernel uses it: enabled, continuous, and producing an
+  interrupt when it runs out. }
 procedure TestCt3CounterTimer;
 var
   K: TZ8036CIO;
@@ -209,6 +229,8 @@ begin
     Hex8(K.Regs[REG_CSC]));
   K.Write(0, $0019, $02);
   Check('TCB software trigger starts the counter', K.Ct3Running, '');
+  { Start value 4 at two counts per step: 2000 steps are far more than one
+    period. }
   K.Write(0, $0035, $00);
   K.Write(0, $0037, $04);
   K.TickSteps(2000);
@@ -220,6 +242,8 @@ begin
   K.Free;
 end;
 
+{ The CIO asks for an interrupt only when master enable, port enable and
+  "pending" are all set. It then answers with its vector number. }
 procedure TestInterruptModel;
 var
   K: TZ8036CIO;
@@ -239,6 +263,8 @@ begin
   K.Free;
 end;
 
+{ Documents the port ranges of CIO 2. The two MMUs sit inside its block at
+  F8 and FC, so the CIO is attached in two pieces around them. }
 procedure TestCio2Ranges;
 var
   Covered: array[0..$FF] of Boolean;
@@ -266,6 +292,9 @@ begin
     (not Covered[$F8]) and (not Covered[$FC]), '');
 end;
 
+{ The console serial chip (SCC). A program first writes a register number
+  to register 0, then reads or writes that register; the next access goes
+  back to register 0. }
 procedure TestSccTier3;
 var
   S: TSccConsole;
@@ -276,6 +305,7 @@ begin
     Hex8(S.Read(0, SCC_STATUS)));
   Check('idle RR0 has no Rx char', (S.Read(0, SCC_STATUS) and RX_READY) = 0,
     '');
+  { Pointer 2, value 14, then pointer 2 again to read it back. }
   S.Write(0, SCC_STATUS, $02);
   S.Write(0, SCC_STATUS, $14);
   S.Write(0, SCC_STATUS, $02);
@@ -284,6 +314,8 @@ begin
     Hex8(V));
   Check('RR2 via port-addressed reg 2 also reads the vector',
     S.Read(0, $0105) = $14, Hex8(S.Read(0, $0105)));
+  { Register 9 is not reachable with 3 bits; the Point High form selects 8
+    to 15. }
   S.Write(0, SCC_STATUS, $09);
   S.Write(0, SCC_STATUS, $00);
   Check('Point High reaches WR9 (read-back)', S.Ch[CH_B].Wr[9] = $00,
@@ -296,6 +328,7 @@ begin
     S.Read(0, SCC_STATUS) = RR0_IDLE, Hex8(S.Read(0, SCC_STATUS)));
   Check('RR8 with no injected char reads 0x00', S.Read(0, SCC_DATA) = $00,
     Hex8(S.Read(0, SCC_DATA)));
+  { Send plays the part of a terminal user who types a character. }
   S.Send('Z');
   Check('RR0 reports the Rx char waiting',
     S.Read(0, SCC_STATUS) = (RR0_IDLE or RX_READY),
@@ -307,6 +340,9 @@ begin
   S.Free;
 end;
 
+{ A receive interrupt needs both the master enable (register 9) and the
+  receive enable (register 1). The chip then mixes the reason into the
+  vector. }
 procedure TestSccInterruptModel;
 var
   S: TSccConsole;
@@ -327,6 +363,8 @@ begin
   S.Free;
 end;
 
+{ Checks the finished machine: which chips are on the bus and at which
+  ports. }
 procedure TestMachineWiring;
 var
   C: TCore;
@@ -341,6 +379,8 @@ begin
   MakeMachine('server', C, B);
   Check('board.keyboard is the CIO1 device',
     (B.Keyboard is TZ8036CIO) and TZ8036CIO(B.Keyboard).Keyboard, '');
+  { A CIO on two port ranges appears twice in the device list, so count
+    different objects, not entries. }
   SetLength(CioDevs, 0);
   for I := 0 to B.Bus.DeviceCount - 1 do
     if B.Bus.Device(I) is TZ8036CIO then
@@ -364,6 +404,7 @@ begin
       Found := (B.Bus.RangeLo(I) = $0000) and (B.Bus.RangeHi(I) = $007F);
     end;
   Check('CIO1 attached at 0x0000-0x007F', Found, '');
+  { Pack each range as (low shl 16) or high, to compare it with one number. }
   Ranges[0] := $FFFF;
   Ranges[1] := $FFFF;
   for I := 0 to B.Bus.DeviceCount - 1 do
@@ -379,6 +420,7 @@ begin
     (Ranges[0] = ($0080 shl 16) or $00F7) and
     (Ranges[1] = ($00FD shl 16) or $00FF),
     IntToHex(Ranges[0], 8) + ' ' + IntToHex(Ranges[1], 8));
+  { The same counting for the serial chips. }
   SetLength(SccBases, 0);
   for I := 0 to B.Bus.DeviceCount - 1 do
     if B.Bus.Device(I) is TSccConsole then
@@ -405,6 +447,8 @@ begin
     SetLength(AuxBases, Length(AuxBases) + 1);
     AuxBases[High(AuxBases)] := TSccConsole(B.AuxSccs[I]).Base;
   end;
+  { Sort the base addresses, because the order on the bus does not matter
+    here. }
   for I := 0 to High(SccBases) - 1 do
     for J := I + 1 to High(SccBases) do
       if SccBases[J] < SccBases[I] then
@@ -422,6 +466,8 @@ begin
   C.Free;
 end;
 
+{ Boots Coherent with the real ROM and reads the results of the ROM's own
+  chip tests on the serial console. }
 procedure TestRealRomGate;
 var
   C: TCore;
@@ -439,6 +485,8 @@ begin
   end;
   MakeServerRoms(C, B);
   Scc := TSccConsole(B.SccConsole);
+  { The idle kernel waits in a HALT instruction at one address. If the PC
+    has not changed for 300,000 steps, the boot is over. }
   Last := 0;
   Same := 0;
   for I := 1 to 12000000 do
@@ -468,6 +516,8 @@ begin
   C.Free;
 end;
 
+{ Clearing the interrupt must not lose the key: the handler clears it first
+  and reads the key afterwards. }
 procedure TestKeyboardLatchSurvivesIpClear;
 var
   K: TZ8036CIO;
@@ -488,6 +538,8 @@ begin
   K.Free;
 end;
 
+{ Without the continuous bit the counter stops after one period, and in
+  this model the ticks then raise no interrupt. }
 procedure TestCt3SingleShotMode;
 var
   K: TZ8036CIO;
@@ -508,6 +560,9 @@ begin
   K.Free;
 end;
 
+{ At turbo speed the CPU runs several times faster, so the clock must count
+  slower by the same factor. Otherwise the guest's time of day would run
+  fast. }
 procedure TestCt3TurboScale;
 var
   K: TZ8036CIO;
@@ -525,7 +580,7 @@ begin
   K.TickSteps(45000);
   Check('turbo 4: four real periods tick',
     (K.Regs[REG_CSC] and CS_IP) <> 0, Hex8(K.Regs[REG_CSC]));
-  CioTickScale := 1;
+  CioTickScale := 1;  { a global: put it back for the suites that follow }
   K.Free;
 end;
 

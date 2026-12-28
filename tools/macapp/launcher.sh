@@ -31,10 +31,11 @@ LOGD="$HOME/Library/Logs/Commodore 900"
 LOG="$LOGD/c900p.log"
 mkdir -p "$DISKS" "$LOGD"
 
-HIRES="Coherent 0.7.3, hi-res (boots the floppy, root shell)"
-LORES="Coherent 0.7.3, lo-res text (boots the floppy, log in as root)"
+HIRES="System: Coherent 0.7.3, hi-res screen (starts at a root shell)"
+LORES="System: Coherent 0.7.3, text screen (log in as root)"
 ADD="Add a hard-disk image..."
 SHOW="Show the disks folder in Finder"
+HELP="Help: keys and tips"
 
 # AppleScript string literal from a shell string
 asq() {
@@ -69,45 +70,81 @@ for f in "$DISKS"/*.img "$DISKS"/*.bin; do
     [ "$s" = "$name" ] && skip=1
   done
   [ $skip = 1 ] && continue
-  LABELS+=("Hard disk: ${name%.*}")
+  LABELS+=("Your disk: ${name%.*}")
   TARGETS+=("user:$name")
   STARTS+=("")
 done
-LABELS+=("$ADD" "$SHOW")
-TARGETS+=("add" "show")
-STARTS+=("" "")
+LABELS+=("$ADD" "$SHOW" "$HELP")
+TARGETS+=("add" "show" "help")
+STARTS+=("" "" "")
 
 LIST=""
 for l in "${LABELS[@]}"; do
   LIST="${LIST:+$LIST, }$(asq "$l")"
 done
+# the last machine started is picked already (if it is still listed:
+# a default that is not in the list is an AppleScript error)
 LAST="$HIRES"
-[ -f "$SUP/last-choice" ] && LAST="$(cat "$SUP/last-choice")"
+if [ -f "$SUP/last-choice" ]; then
+  L="$(cat "$SUP/last-choice")"
+  for l in "${LABELS[@]}"; do
+    [ "$l" = "$L" ] && LAST="$L"
+  done
+fi
 
-CHOICE="$(osascript \
-  -e 'tell me to activate' \
-  -e "choose from list {$LIST} with title \"Commodore 900\" with prompt \"Start which machine?  (In the window: F10 or Cmd-E opens the emulator menu: speed, colours, disks. F1 changes floppy, close the window to quit.)\" default items {$(asq "$LAST")} OK button name \"Start\"" \
-  2>/dev/null)"
-[ -z "$CHOICE" ] || [ "$CHOICE" = "false" ] && exit 0
+HELPTEXT="Pick a machine and press Start (or double-click it). It opens in its own window.
 
-TARGET=""
-START=""
-for i in "${!LABELS[@]}"; do
-  if [ "${LABELS[$i]}" = "$CHOICE" ]; then
-    TARGET="${TARGETS[$i]}"
-    START="${STARTS[$i]}"
-  fi
+In the window:
+  F10 or Cmd-E    the emulator menu (speed, full screen, disks, reboot, help); click an entry or press its key
+  Cmd-F           full screen on/off
+  F1              next floppy of the set
+  F2 twice        put the hard disk back to its clean copy, and reboot
+  Close the window to quit.
+
+Your changes to a hard disk are kept between runs. The disks live in ~/Library/Application Support/Commodore 900/Disks.
+
+The games start by themselves. For the plain Coherent machines, try ls, cd /usr/games, or ls /bin.
+
+If something goes wrong, the log is in ~/Library/Logs/Commodore 900."
+
+# the list comes back after Help or Show (they start nothing)
+while :; do
+  CHOICE="$(osascript \
+    -e 'tell me to activate' \
+    -e "choose from list {$LIST} with title \"Commodore 900\" with prompt \"Choose a machine to start.  In its window, F10 or Cmd-E opens the menu.\" default items {$(asq "$LAST")} OK button name \"Start\" cancel button name \"Quit\"" \
+    2>/dev/null)"
+  [ -z "$CHOICE" ] || [ "$CHOICE" = "false" ] && exit 0
+
+  TARGET=""
+  START=""
+  for i in "${!LABELS[@]}"; do
+    if [ "${LABELS[$i]}" = "$CHOICE" ]; then
+      TARGET="${TARGETS[$i]}"
+      START="${STARTS[$i]}"
+    fi
+  done
+  [ -n "$TARGET" ] || exit 0
+  case "$TARGET" in
+    help)
+      osascript -e 'tell me to activate' \
+        -e "display dialog $(asq "$HELPTEXT") with title \"Commodore 900 help\" buttons {\"Back to the list\"} default button 1" \
+        >/dev/null 2>&1
+      LAST="$HELP"
+      continue
+      ;;
+    show)
+      open "$DISKS"
+      LAST="$SHOW"
+      continue
+      ;;
+  esac
+  break
 done
-[ -n "$TARGET" ] || exit 0
 
 # --- turn the choice into a c900p command line
 COH="$RES/coherent"
 ARGS=()
 case "$TARGET" in
-  show)
-    open "$DISKS"
-    exit 0
-    ;;
   add)
     PICK="$(osascript -e 'tell me to activate' \
       -e 'POSIX path of (choose file with prompt "Choose a Commodore 900 hard-disk image (.img or .img.gz)")' \
@@ -120,7 +157,7 @@ case "$TARGET" in
     esac || { alert "Could not add the disk" "Copying $PICK failed."; exit 1; }
     case "$name" in *.img|*.bin) ;; *) name="$name.img" ;; esac
     mv "$DISKS/$name.tmp" "$DISKS/$name"
-    CHOICE="Hard disk: ${name%.*}"
+    CHOICE="Your disk: ${name%.*}"
     ARGS=(--config hires --hd "$DISKS/$name")
     ;;
   hires)

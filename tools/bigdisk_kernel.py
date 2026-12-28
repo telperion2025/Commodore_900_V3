@@ -50,6 +50,8 @@ Format pins (all from the image, checked at run time):
 import sys
 
 BLK = 512
+# The table and the drive parameters of the unchanged kernel. Finding
+# exactly these bytes proves that the right place was found.
 STOCK_WDBTAB = [(0, 10336), (10336, 10336), (20672, 10336),
                 (31008, 10336)] + [(0, 0)] * 11 + [(0, 41344)]
 STOCK_WDPARAM = bytes.fromhex('0f4264080811')
@@ -62,17 +64,24 @@ def canon32(b, o):
     return ((b[o] | (b[o + 1] << 8)) << 16) | b[o + 2] | (b[o + 3] << 8)
 
 
+# Just enough of a Coherent file system to find a file, read it, and change
+# bytes in it without moving anything.
 class Fs:
-    def __init__(self, data):
+    def __init__(self, data):  # data: the floppy image
         self.d = bytearray(data)
 
+    # Block n of the image.
     def blk(self, n):
         return self.d[n * BLK:(n + 1) * BLK]
 
+    # The 64 bytes of inode i. Numbers start at 1, and the table starts at
+    # block 2.
     def inode(self, i):
         o = (2 + (i - 1) // 8) * BLK + ((i - 1) % 8) * 64
         return self.d[o:o + 64]
 
+    # The size of a file and the list of all its blocks, in order. A 0 in
+    # the list is a hole, which reads as zeros.
     def blocks(self, i):
         raw = self.inode(i)
         size = canon32(raw, 8)
@@ -82,6 +91,8 @@ class Fs:
             x = raw[12 + k * 3:15 + k * 3]
             addr.append((x[0] << 16) | x[1] | (x[2] << 8))
 
+        # The addresses in an indirect block. With lvl 2 they are again
+        # indirect blocks, so the lists of those are joined.
         def ind(b, lvl):
             if b == 0:
                 return [0] * (128 ** lvl)
@@ -92,17 +103,21 @@ class Fs:
                 out += [v] if lvl == 1 else ind(v, lvl - 1)
             return out
         bl = addr[:10]
-        if n > 10:
+        if n > 10:  # more than the ten direct addresses
             bl += ind(addr[10], 1)
-        if n > 10 + 128:
+        if n > 10 + 128:  # more than one indirect block holds
             bl += ind(addr[11], 2)
         return size, bl[:n]
 
+    # The contents of a file.
     def read(self, i):
         size, bl = self.blocks(i)
         return bytes(b''.join(self.blk(b) if b else bytes(BLK)
                               for b in bl)[:size])
 
+    # Follow a path from the root directory (inode 2) and return the inode
+    # number. A directory is a file with entries of 16 bytes: the inode
+    # number, then a name of up to 14 characters.
     def lookup(self, path):
         ino = 2
         for comp in path.strip('/').split('/'):
@@ -132,13 +147,16 @@ class Fs:
             self.d[b * BLK + p % BLK] = v
 
 
+# Read the symbol table of the kernel file k. Return the symbols as name ->
+# (segment, offset), and the position in the file at which the data segment
+# begins. The layout is described at the top of this file.
 def lout_symbols(k):
     if (k[0] | (k[1] << 8)) != 0x0107:
         sys.exit('bigdisk_kernel: kernel is not an l.out (magic)')
     seg = [canon32(k, 8 + 4 * j) for j in range(9)]
     shri, prvi, bssi, shrd, prvd, bssd, debug, sym, rel = seg
     symoff = 48 + shri + prvi + shrd + prvd
-    if symoff + sym + rel + debug != len(k):
+    if symoff + sym + rel + debug != len(k):  # a check that the header was understood
         sys.exit(f'bigdisk_kernel: l.out sizes {seg} do not add up to '
                  f'{len(k)} bytes')
     if sym % 22:
@@ -146,12 +164,14 @@ def lout_symbols(k):
     syms = {}
     for p in range(symoff, symoff + sym, 22):
         name = k[p:p + 16].split(b'\0')[0].decode('latin1')
-        a = canon32(k, p + 18)
+        a = canon32(k, p + 18)  # segment number in the high word, offset in the low
         syms[name] = ((a >> 24) & 0x7F, a & 0xFFFF)
     data_file_base = 48 + shri + prvi   # data segment 0x31 offset 0
     return syms, data_file_base
 
 
+# Compute the partition table for a drive. Return the total number of
+# blocks and the 16 entries as (start, size).
 def layout(cyl, heads, spt):
     total = cyl * heads * spt
     usable = total - RESERVED_CYLS * heads * spt
@@ -173,7 +193,7 @@ def main(argv):
             '--spt': '17'}
     check = '--check' in args
     args = [a for a in args if a != '--check']
-    pos = []
+    pos = []  # the file names
     i = 0
     while i < len(args):
         if args[i] in opts:
@@ -185,12 +205,14 @@ def main(argv):
     if len(pos) != 2 and not (check and len(pos) == 1):
         sys.exit(__doc__.split('\n\n')[1])
     cyl, heads, spt = (int(opts[x]) for x in ('--cyl', '--heads', '--spt'))
+    # The parameters go into fields of limited width in the kernel.
     if not (0 < cyl < 4096 and 0 < heads < 16 and 0 < spt < 256):
         sys.exit('bigdisk_kernel: geometry does not fit wdparam_ '
                  '(12-bit cylinders, 4-bit heads, 8-bit sectors)')
     fs = Fs(open(pos[0], 'rb').read())
     ino = fs.lookup(opts['--kernel'])
     k = fs.read(ino)
+    # Find the two tables by their names, and show what they contain now.
     syms, dbase = lout_symbols(k)
     for need in ('wdbtab_', 'wdparam_'):
         if need not in syms or syms[need][0] != 0x31:
@@ -205,12 +227,14 @@ def main(argv):
           f'file +0x{tab_off:x}, wdparam_ at +0x{par_off:x}')
     print('  wdbtab_ :', ' '.join(f'{s}+{n}' for s, n in cur if n))
     print('  wdparam_:', par.hex(' '))
-    if check:
+    if check:  # --check only looks
         return
     if cur != STOCK_WDBTAB or par != STOCK_WDPARAM:
         sys.exit('bigdisk_kernel: not the stock 612x4x17 table - refusing '
                  'to patch')
     total, tab = layout(cyl, heads, spt)
+    # Build the new table and the new parameters, and write them over the
+    # old ones. The sizes do not change, so nothing else in the file moves.
     newtab = b''.join(s.to_bytes(4, 'big') + n.to_bytes(4, 'big')
                       for s, n in tab)
     newpar = bytes([par[0], (heads << 4) | (cyl >> 8), cyl & 0xFF,

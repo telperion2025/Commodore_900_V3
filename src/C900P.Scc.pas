@@ -15,38 +15,45 @@ uses
   Classes, C900P.Bus, C900P.Vi;
 
 const
-  SCC_BASE    = $0100;
-  SCC_REG_LO  = $0101;
-  SCC_REG_HI  = $013F;
-  RR0_IDLE  = $6C;
-  RX_READY  = $01;
-  RR1_IDLE  = $01;
+  SCC_BASE    = $0100;  { port base of the main chip }
+  SCC_REG_LO  = $0101;  { its first register }
+  SCC_REG_HI  = $013F;  { its last register }
+  RR0_IDLE  = $6C;  { read register 0 with nothing received: transmitter empty, modem lines on }
+  RX_READY  = $01;  { added when a byte has arrived }
+  RR1_IDLE  = $01;  { read register 1: all sent }
   TX_EMPTY  = $04;
-  RX_SRC    = $02;
+  RX_SRC    = $02;  { interrupt source code for "channel B receive" }
 
   CH_A = 1;
   CH_B = 0;
 
-  SCC_STATUS = SCC_REG_LO;
-  SCC_DATA   = $0111;
+  SCC_STATUS = SCC_REG_LO;  { channel B status port }
+  SCC_DATA   = $0111;  { channel B data port (register 8) }
 
 type
+  { One serial channel. }
   TSccChan = record
-    Wr: array[0..15] of Byte;
-    Ptr: Byte;
-    RxAvail: Boolean;
-    RxData: Byte;
+    Wr: array[0..15] of Byte;  { write registers }
+    Ptr: Byte;  { register selected through WR0 for the next access, or 0 }
+    RxAvail: Boolean;  { a received byte is waiting }
+    RxData: Byte;  { that byte }
   end;
 
+  { One Z8030 with its two channels. Channel B is the console. Sent bytes
+    are collected in Output, instantly and without a baud rate. }
   TSccConsole = class(TBusDevice, IViSource)
   public
-    Base: LongWord;
+    Base: LongWord;  { first port of the chip }
     Ch: array[0..1] of TSccChan;
-    Output: array of Byte;
+    Output: array of Byte;  { everything sent on channel B }
     constructor Create(ABase: LongWord = SCC_BASE);
+    { Output as a string. }
     function Text: string;
+    { Make a byte arrive on channel B. There is room for one, so check
+      RxAvail first. }
     procedure Send(ACh: Char);
     procedure SendB(AByte: Byte);
+    { The base interrupt vector, as programmed. }
     function Vector: Byte;
     { IViSource (RxbInt/SccVector double as the public interrupt law) }
     function PaInterrupt: Integer;
@@ -72,6 +79,7 @@ implementation
 uses
   SysUtils, C900P.Cpu.K;
 
+{ A chip occupies 128 ports, so its base must be a multiple of that. }
 constructor TSccConsole.Create(ABase: LongWord);
 var
   C: Integer;
@@ -117,6 +125,8 @@ begin
   Result := Ch[CH_B].Wr[2];
 end;
 
+{ Split a port number into channel and register. False if the port is not
+  this chip's. }
 function TSccConsole.RegOf(Addr: LongWord; out Chan, AddrReg: Integer): Boolean;
 begin
   Result := ((Addr and not $7F) = Base);
@@ -127,6 +137,8 @@ begin
   end;
 end;
 
+{ Channel B wants a receive interrupt: the master enable (WR9 bit 3) is
+  set, a byte is waiting, and receive interrupts are on (WR1 bits 3 and 4). }
 function TSccConsole.RxbInt: Boolean;
 var
   B: ^TSccChan;
@@ -136,6 +148,9 @@ begin
             ((B^.Wr[1] and $18) <> 0);
 end;
 
+{ The vector with the interrupt source merged in. WR9 bit 4 chooses whether
+  the source goes in bits 4-6 or in bits 1-3. With no interrupt pending,
+  the plain vector. }
 function TSccConsole.SccVector: Integer;
 var
   V: Integer;
@@ -149,6 +164,7 @@ begin
     Result := (V and $F1) or (RX_SRC shl 1);
 end;
 
+{ Sources this chip does not have. }
 function TSccConsole.PaInterrupt: Integer;
 begin
   Result := -1;
@@ -202,26 +218,28 @@ var
 begin
   if not RegOf(Addr, Chan, AddrReg) then
     Exit($00);
+  { A register chosen through WR0 takes priority for one access, and is
+    then forgotten. }
   if Ch[Chan].Ptr <> 0 then
     Reg := Ch[Chan].Ptr
   else
     Reg := AddrReg and $0F;
   Ch[Chan].Ptr := 0;
   case Reg of
-    0: if Ch[Chan].RxAvail then
+    0: if Ch[Chan].RxAvail then  { status }
          Result := RR0_IDLE or RX_READY
        else
          Result := RR0_IDLE;
-    1: Result := RR1_IDLE;
-    2: if Chan = CH_B then
+    1: Result := RR1_IDLE;  { special receive conditions }
+    2: if Chan = CH_B then  { the interrupt vector: channel B includes the source }
          Result := Byte(SccVector)
        else
          Result := Ch[Chan].Wr[2];
-    3: if (Chan = CH_A) and RxbInt then
+    3: if (Chan = CH_A) and RxbInt then  { pending interrupts, readable in channel A only }
          Result := $04
        else
          Result := $00;
-    8: if Ch[Chan].RxAvail then
+    8: if Ch[Chan].RxAvail then  { the received byte; reading it frees the receiver }
        begin
          Ch[Chan].RxAvail := False;
          Result := Ch[Chan].RxData;
@@ -246,6 +264,8 @@ begin
   else
     Reg := AddrReg and $0F;
   Ch[Chan].Ptr := 0;
+  { WR0 selects the register for the next access. Command 1, "point high",
+    adds 8 to the number. The other commands are ignored. }
   if Reg = 0 then
   begin
     Ptr := Value and $07;
@@ -256,6 +276,7 @@ begin
       Ch[Chan].Ptr := Ptr;
     Exit;
   end;
+  { Transmit. Only channel B is recorded; channel A's output is dropped. }
   if Reg = 8 then
   begin
     if Chan = CH_B then
@@ -266,6 +287,7 @@ begin
     Exit;
   end;
   Ch[Chan].Wr[Reg and $0F] := Value;
+  { WR2 and WR9 are shared by the two channels. }
   if (Reg = 2) or (Reg = 9) then
   begin
     Ch[CH_A].Wr[Reg] := Value;

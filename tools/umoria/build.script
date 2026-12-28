@@ -41,12 +41,16 @@ prompt
 dump after-copy
 mark moria900: build
 type sh /work/m9/mkmoria
+# "look" goes on when the text does not appear, so that the logs are saved
+# even after a failed build.
 look M9 DONE 60000000000
 dump after-build
 shot after-build
 mark moria900: play
 type cd /tmp
 prompt
+# Start the game in its wizard mode, and create a character: race, sex,
+# class and name. "^" is Enter and "~" Escape.
 key /usr/games/moria -w
 run 400000000
 shot title
@@ -71,6 +75,7 @@ shot sheet
 keys ^
 run 300000000
 shot town
+# Walk through the town: 6 is right, 2 down, 4 left, 8 up.
 keys 6
 run 50000000
 keys 6
@@ -88,6 +93,7 @@ run 100000000
 shot inventory
 keys ~
 run 50000000
+# Ctrl+D is a wizard command: go straight to a dungeon level, here level 2.
 keys %d
 run 50000000
 keys 2^

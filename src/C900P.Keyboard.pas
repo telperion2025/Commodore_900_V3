@@ -53,6 +53,7 @@ const
   HOST_QUIT_KEY = #$1D;
 
 type
+  { One key going down or up. }
   TKeyEvent = record
     Code: Byte;
     IsBreak: Boolean;
@@ -62,14 +63,16 @@ type
   { Paces key events into the CIO1 keyboard channel. }
   TKeyFeeder = class
   private
-    FQueue: TKeyEvents;
-    FHead: Integer;
-    FIdle: LongWord;
-    FKbd: TZ8036CIO;
+    FQueue: TKeyEvents;  { events still to send }
+    FHead: Integer;  { the next one }
+    FIdle: LongWord;  { steps since the keyboard was last busy }
+    FKbd: TZ8036CIO;  { the chip that receives them }
   public
-    SettleSteps: LongWord;
+    SettleSteps: LongWord;  { steps to wait between events }
     constructor Create(AKbd: TZ8036CIO);
+    { Queue events for sending. }
     procedure Add(const Ev: TKeyEvents);
+    { True while anything is queued or unread. }
     function Busy: Boolean;
     { call once per machine step }
     procedure Service;
@@ -90,12 +93,16 @@ procedure SendEvent(Kbd: TZ8036CIO; const E: TKeyEvent);
 implementation
 
 const
+  { The four rows of the keyboard, left to right, without and with Shift.
+    Scan codes run in order along a row, so a key's code is its row's base
+    plus its position. }
   ROW_NORMAL: array[0..3] of string = (
     '1234567890-=', 'qwertyuiop[]', 'asdfghjkl;''`', '\zxcvbnm,./');
   ROW_SHIFT: array[0..3] of string = (
     '!@#$%^&*()_+', 'QWERTYUIOP{}', 'ASDFGHJKL:"~', '|ZXCVBNM<>?');
   ROW_BASE: array[0..3] of Byte = ($02, $10, $1E, $2B);
 
+{ The scan code of Ch in one of the row sets, or -1. }
 function RowCode(const Rows: array of string; Ch: Char): Integer;
 var
   R, P: Integer;
@@ -109,6 +116,7 @@ begin
   end;
 end;
 
+{ The scan code of a character that needs no Shift, or -1. }
 function NormalCode(Ch: Char): Integer;
 begin
   case Ch of
@@ -123,6 +131,7 @@ begin
   end;
 end;
 
+{ Append one event. }
 procedure Put(var Ev: TKeyEvents; Code: Byte; IsBreak: Boolean);
 begin
   SetLength(Ev, Length(Ev) + 1);
@@ -136,11 +145,13 @@ var
 begin
   Ev := nil;
   Code := NormalCode(Ch);
+  { A plain key. No release is sent; the guest does not need it. }
   if Code >= 0 then
   begin
     Put(Ev, Code, False);
     Exit(True);
   end;
+  { A shifted key: Shift down, the key, Shift up. }
   Code := RowCode(ROW_SHIFT, Ch);
   if Code >= 0 then
   begin
@@ -149,6 +160,7 @@ begin
     Put(Ev, SC_LSHIFT, True);
     Exit(True);
   end;
+  { A control character: Ctrl held around the letter it stands for. }
   if (Ord(Ch) >= 1) and (Ord(Ch) <= 26) then
   begin
     Code := RowCode(ROW_NORMAL, Chr(Ord(Ch) + $60));
@@ -195,6 +207,7 @@ begin
   FKbd := AKbd;
   FQueue := nil;
   FHead := 0;
+  { Start as if already settled, so the first key goes without a wait. }
   FIdle := FEED_SETTLE_STEPS;
   SettleSteps := FEED_SETTLE_STEPS;
 end;
@@ -214,11 +227,13 @@ end;
 
 procedure TKeyFeeder.Service;
 begin
+  { The guest has not read the last key yet. }
   if FKbd.KeyPending then
   begin
     FIdle := 0;
     Exit;
   end;
+  { It has, but the interrupt handler needs time to finish. }
   if FIdle < SettleSteps then
   begin
     Inc(FIdle);
@@ -229,6 +244,7 @@ begin
     SendEvent(FKbd, FQueue[FHead]);
     Inc(FHead);
     FIdle := 0;
+    { All sent: release the memory. }
     if FHead = Length(FQueue) then
     begin
       FQueue := nil;

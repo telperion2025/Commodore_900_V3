@@ -3,10 +3,11 @@
 # Each floppy is a blank mkcoherent filesystem (blank-fd.img) with one
 # source tree from the Commodore_900_software checkout packed into it.
 set -euo pipefail
-session="$1"; sw="$2"
-here="$(cd "$(dirname "$0")" && pwd)"
-pool="$sw/ports/bsdgames-pool/coherent-kit"
+session="$1"; sw="$2"  # which session, and where the software repository is
+here="$(cd "$(dirname "$0")" && pwd)"  # the directory of this script
+pool="$sw/ports/bsdgames-pool/coherent-kit"  # the shared kit of the ported games
 case "$session" in
+  # The session "probe": test programs for the C compiler, on one floppy.
   probe)
     rm -rf stage-probe && mkdir -p stage-probe
     cp -R "$pool/lib" "$pool/probe" stage-probe/

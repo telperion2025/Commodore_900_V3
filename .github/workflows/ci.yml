@@ -1,5 +1,8 @@
 name: build-and-test
 
+# The basic check, run for every push: does the emulator compile in all its
+# variants, and do the tests pass? It takes a few minutes and does not
+# install Coherent; the longer runs have workflows of their own.
 on: [push, pull_request]
 
 permissions:
@@ -11,16 +14,23 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      # Free Pascal, the compiler for the emulator and its tools.
+      # Everything that the steps print also goes into one log file;
+      # "pipefail" keeps tee from hiding a failure.
       - name: Install FPC >= 3.2.2
         run: |
           sudo apt-get update
           sudo apt-get install -y fp-compiler-3.2.2
           fpc -iV
+      # The debug build has the range and overflow checks switched on, the
+      # release build does not, so both must be tried.
       - name: Byte-level syntax sanity (build both modes)
         run: |
           ./build.sh release
           ./build.sh debug
           ./bin/c900p
+      # Also make the font table again and compare it with the one in the
+      # repository, so that nobody edits the generated file by hand.
       - name: Build the optional SDL2 window (USE_SDL=1) so it cannot rot
         run: |
           sudo apt-get install -y libsdl2-dev
@@ -31,12 +41,17 @@ jobs:
           ./build.sh release
       # M0 gate: binary builds in release and debug. Suites are enforced
       # green (Python-oracle parity: same checks at the identical count).
+      # The two boot ROM chips. They are under copyright, so they are
+      # fetched for each run and never stored in the repository or in the
+      # results.
       - name: Fetch boot EPROMs (pinned MD5, runtime only, never committed)
         run: bash tools/fetch_roms.sh
       - name: Coherent filesystem tools (offline, real disks)
         run: python3 tests/py/test_coherentfs.py
       - name: Run suites
         run: ./build.sh test
+      # Compare the processor step by step with a recording from the Python
+      # emulator.
       - name: Phase B differential replay (golden corpus)
         run: ./build.sh difftest
       - name: Compile the disk factories (catches tool breakage before main)

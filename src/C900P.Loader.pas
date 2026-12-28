@@ -14,11 +14,14 @@ uses
 type
   TByteDyn = array of Byte;
 
+{ Read the two boot EPROM files and merge them into the 32 KB image the CPU
+  sees. Raises EMachineError if a file is missing or the sizes are wrong. }
 function InterleaveBootRoms(const LoPath, HiPath: string;
   out Img: TByteDyn): Boolean;
 
 implementation
 
+{ Read a whole file. False if it does not exist. }
 function ReadFile(const Path: string; out Data: TByteDyn): Boolean;
 var
   Fs: TFileStream;
@@ -50,6 +53,8 @@ begin
     raise EMachineError.Create('boot EPROM not found: ' + HiPath);
   if not ReadFile(LoPath, Lo) then
     raise EMachineError.Create('boot EPROM not found: ' + LoPath);
+  { Two chips supply the two halves of each word, so they must be the same
+    size. }
   if Length(Hi) <> Length(Lo) then
     raise EMachineError.CreateFmt('boot EPROM pair size mismatch: %d vs %d',
       [Length(Lo), Length(Hi)]);

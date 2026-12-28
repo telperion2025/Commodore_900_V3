@@ -26,41 +26,49 @@ uses
   Classes, C900P.Bus, C900P.Vi;
 
 const
+  { Port ranges of the two CIO chips. Registers sit on odd ports, two
+    apart. }
   CIO1_LO = $0000;
   CIO1_HI = $007F;
   CIO2_LO = $0080;
   CIO2_HI = $00FF;
 
-  REG_MICR   = $00;
-  REG_PAIV   = $02;
-  REG_CTIV   = $04;
-  REG_PACS   = $08;
-  REG_CSC    = $0C;
-  REG_PADATA = $0D;
-  REG_PCDATA = $0F;
-  REG_TC_MSB = $1A;
-  REG_TC_LSB = $1B;
-  REG_CT3MODE = $1E;
+  { Register numbers, from the port number divided by 2. }
+  REG_MICR   = $00;  { master interrupt control }
+  REG_PAIV   = $02;  { port A interrupt vector }
+  REG_CTIV   = $04;  { counter/timer interrupt vector }
+  REG_PACS   = $08;  { port A command and status }
+  REG_CSC    = $0C;  { counter/timer 3 command and status }
+  REG_PADATA = $0D;  { port A data }
+  REG_PCDATA = $0F;  { port C data }
+  REG_TC_MSB = $1A;  { counter/timer 3 time constant, high byte }
+  REG_TC_LSB = $1B;  { and low byte }
+  REG_CT3MODE = $1E;  { counter/timer 3 mode }
 
-  MICR_MIE   = $80;
-  MICR_CTVIS = $04;
-  CS_IUS  = $80;
-  CS_IE   = $40;
-  CS_IP   = $20;
-  CS_GCB  = $04;
-  CS_TCB  = $02;
-  MODE_CONT = $80;
-  MODE_REB  = $04;
+  MICR_MIE   = $80;  { master interrupt enable }
+  MICR_CTVIS = $04;  { the timer vector includes status, so its low bits vary }
+  { Command and status register bits. }
+  CS_IUS  = $80;  { interrupt under service }
+  CS_IE   = $40;  { interrupt enable }
+  CS_IP   = $20;  { interrupt pending }
+  CS_GCB  = $04;  { gate command bit: the timer may count }
+  CS_TCB  = $02;  { trigger command bit: start the timer }
+  MODE_CONT = $80;  { continuous: reload at the end of each count }
+  MODE_REB  = $04;  { retrigger enable: a trigger restarts a running timer }
 
   KEY_READY  = $02;
-  AUX_ACCEPT = $00;
+  AUX_ACCEPT = $00;  { PCDATA value for a key going down }
   AUX_BREAK  = $04;   { PCDATA bit 2: the latched key is a release [C] }
   KEY_BREAK  = $80;   { break code = make code or $80 [S: PyReveng3] }
 
+  { The keyboard registers' port numbers, for the tests. }
   KBD_STATUS = $0011;
   KBD_DATA   = $001B;
   KBD_AUX    = $001F;
 
+  { Bounds on the emulated clock tick, in CPU steps. The real tick is 100
+    Hz; these stop an odd time constant from flooding the guest with
+    interrupts or stopping its clock. }
   TICK_MIN = 2000;
   TICK_MAX = 60000;
 
@@ -75,24 +83,31 @@ var
   CioClockPermille: LongWord = 1000;
 
 type
+  { One Z8036. The C900 has two; only the first has the keyboard. Only what
+    the ROM and Coherent use is modelled: the registers, the keyboard
+    channel and counter/timer 3. }
   TZ8036CIO = class(TBusDevice, IViSource)
   public
-    Name: string;
-    Keyboard: Boolean;
-    Regs: array[0..63] of Byte;
-    Writes: array[0..255] of Byte;
-    WritesSet: array[0..255] of Boolean;
-    InReset: Boolean;
-    Ct3Running: Boolean;
-    Ct3Accum: LongWord;
+    Name: string;  { name for messages }
+    Keyboard: Boolean;  { this chip has the keyboard channel }
+    Regs: array[0..63] of Byte;  { the register file }
+    Writes: array[0..255] of Byte;  { last value written to each port, for the tests }
+    WritesSet: array[0..255] of Boolean;  { which ports have been written }
+    InReset: Boolean;  { held in reset until MICR is written }
+    Ct3Running: Boolean;  { counter/timer 3 has been triggered }
+    Ct3Accum: LongWord;  { steps since the last tick }
     { the last period worked out, and what it was worked out from (one
       compare per step instead of a multiply and divide) }
     FPerTc, FPerScale, FPerClock, FPeriod: LongWord;
     constructor Create(const AName: string; AKeyboard: Boolean);
+    { Queue key events. The "characters" are scan codes, not ASCII; see
+      C900P.Keyboard. }
     procedure Press(Key: Char);
     procedure Release(Key: Char);
     procedure TypeStr(const S: string);
+    { True while a key is waiting for the guest to read it. }
     function KeyPending: Boolean;
+    { Let N CPU steps of time pass for the timer. }
     procedure TickSteps(N: LongWord);
     { IViSource }
     function PaInterrupt: Integer;
@@ -112,9 +127,9 @@ type
   private
     FLo, FHi: LongWord;
     FQueue: array of Word;   { scan code, KEY_QUEUED_BREAK = a release }
-    Latched: Byte;
-    Ready: Boolean;
-    LatchedBreak: Boolean;
+    Latched: Byte;  { scan code now on offer in PADATA }
+    Ready: Boolean;  { it has not been read yet }
+    LatchedBreak: Boolean;  { it is a key release }
     procedure Enqueue(Code: Byte; IsBreak: Boolean);
     procedure Poll;
   end;
@@ -127,21 +142,25 @@ uses
   SysUtils, C900P.Cpu.K;
 
 const
+  { Marks a release in FQueue, above the 7-bit scan code. }
   KEY_QUEUED_BREAK = $100;
 
+{ Writing to a command and status register does not store the value. Its
+  top three bits are a command that sets or clears one of the status flags.
+  Returns the new contents. }
 function CioApplyCommand(Cs, V: Byte): Byte;
 var
   Cmd: Byte;
 begin
   Cmd := (V shr 5) and $07;
   case Cmd of
-    1: Cs := Cs and not (CS_IP or CS_IUS);
-    2: Cs := Cs or CS_IUS;
-    3: Cs := Cs and not CS_IUS;
-    4: Cs := Cs or CS_IP;
-    5: Cs := Cs and not CS_IP;
-    6: Cs := Cs or CS_IE;
-    7: Cs := Cs and not CS_IE;
+    1: Cs := Cs and not (CS_IP or CS_IUS);  { clear IP and IUS }
+    2: Cs := Cs or CS_IUS;  { set IUS }
+    3: Cs := Cs and not CS_IUS;  { clear IUS }
+    4: Cs := Cs or CS_IP;  { set IP }
+    5: Cs := Cs and not CS_IP;  { clear IP }
+    6: Cs := Cs or CS_IE;  { set IE }
+    7: Cs := Cs and not CS_IE;  { clear IE }
   end;
   Result := Cs;
 end;
@@ -188,6 +207,7 @@ begin
     FQueue[High(FQueue)] := (Code and $7F) or KEY_QUEUED_BREAK
   else
     FQueue[High(FQueue)] := Code and $7F;
+  { Offer it at once if nothing else is waiting. }
   Poll;
 end;
 
@@ -214,6 +234,10 @@ begin
   Result := Ready;
 end;
 
+{ If the latch is free, move the next key into it and set the interrupt
+  pending flag. Called only when a key is queued, not when one is read, so
+  a second queued key waits for the next Enqueue. TKeyFeeder avoids that by
+  sending one at a time. }
 procedure TZ8036CIO.Poll;
 begin
   if (Length(FQueue) > 0) and (not Ready) then
@@ -230,6 +254,8 @@ begin
   end;
 end;
 
+{ Advance counter/timer 3. When a period has passed, its interrupt pending
+  flag is set, which is the system's clock tick. }
 procedure TZ8036CIO.TickSteps(N: LongWord);
 var
   Tc, Period: LongWord;
@@ -240,6 +266,8 @@ begin
   if (Tc <> FPerTc) or (CioTickScale <> FPerScale) or
      (CioClockPermille <> FPerClock) or (FPeriod = 0) then
   begin
+    { The timer counts at a different rate from CPU steps. Half the time
+      constant is the approximation used here. }
     Period := Tc shr 1;
     if Period < TICK_MIN then
       Period := TICK_MIN
@@ -263,6 +291,8 @@ begin
   end;
 end;
 
+{ The vector for a pending keyboard interrupt, or -1. An interrupt needs
+  all three: pending, enabled for the port, and enabled for the chip. }
 function TZ8036CIO.PaInterrupt: Integer;
 var
   Cs: Byte;
@@ -284,6 +314,8 @@ begin
      ((Regs[REG_MICR] and MICR_MIE) <> 0) then
   begin
     Vec := Regs[REG_CTIV] and $FF;
+    { With status included in the vector, counter/timer 3 is identified by
+      zeros in the low bits. }
     if (Regs[REG_MICR] and MICR_CTVIS) <> 0 then
       Vec := Vec and $F8;
     Result := Vec;
@@ -292,6 +324,7 @@ begin
     Result := -1;
 end;
 
+{ Sources this chip does not have. }
 function TZ8036CIO.RxbInt: Boolean;
 begin
   Result := False;
@@ -348,11 +381,14 @@ begin
   Result := FHi;
 end;
 
+{ Registers sit on odd ports, so the port number halved gives the register. }
 function TZ8036CIO.Read(Mode, Addr: LongWord): Byte;
 var
   Reg: Byte;
 begin
   Reg := (Addr shr 1) and $3F;
+  { Reading the key takes it: the latch is emptied and the interrupt
+    withdrawn. }
   if (Reg = REG_PADATA) and Keyboard then
   begin
     if Ready then
@@ -367,6 +403,8 @@ begin
     Result := Regs[Reg];
     Exit;
   end;
+  { The make or break flag of the waiting key. This must be read before
+    PADATA. }
   if (Reg = REG_PCDATA) and Keyboard then
   begin
     if Ready then
@@ -381,6 +419,7 @@ begin
       Result := Regs[Reg];
     Exit;
   end;
+  { Until reset is released, only MICR can be read. }
   if InReset and (Reg <> REG_MICR) then
     Result := $00
   else
@@ -394,8 +433,10 @@ var
 begin
   Value := Value and $FF;
   Reg := (Addr shr 1) and $3F;
+  { Keep a record for the tests. }
   Writes[Addr and $FF] := Value;
   WritesSet[Addr and $FF] := True;
+  { MICR bit 0 is the reset bit; writing it as 0 releases the chip. }
   if Reg = REG_MICR then
   begin
     if (Value and $01) = 0 then
@@ -408,6 +449,8 @@ begin
     Regs[REG_PACS] := CioApplyCommand(Regs[REG_PACS], Value);
     Exit;
   end;
+  { Counter/timer 3 control. On top of the flag commands, GCB is stored as
+    written, and TCB starts the timer. }
   if Reg = REG_CSC then
   begin
     Cs := CioApplyCommand(Regs[REG_CSC], Value);

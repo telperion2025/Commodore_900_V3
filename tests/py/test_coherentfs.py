@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.join(ROOT, 'tools'))
 from coherentfs import CoherentFs, BLK, SB_FSIZE  # noqa: E402
 
 fails = 0
+# Print one result line; the detail only when the check failed.
 def check(label, cond, detail=''):
     global fails
     print(('ok   ' if cond else 'FAIL ') + label + (f'  [{detail}]' if detail and not cond else ''))
@@ -29,15 +30,18 @@ for name, nfree in DISKS.items():
 src = os.path.join(ROOT, 'assets/Coherent.0.7.3.Vol1.Low.Res.bin')
 wump = os.path.join(ROOT, 'tools/wumpdisk-src/wump.c')
 with tempfile.TemporaryDirectory() as td:
+    # The committed image can have an incomplete last block; cut it off
+    # first.
     base = os.path.join(td, 'base.img')
     raw = open(src, 'rb').read()
-    open(base, 'wb').write(raw[:len(raw) - len(raw) % BLK])
+    open(base, 'wb').write(raw[:len(raw) - len(raw) % BLK])  # work on a copy, never on the committed file
     out = os.path.join(td, 'out.img')
     r = subprocess.run([sys.executable, os.path.join(ROOT, 'tools/inject_wump.py'), base, out, wump],
                        capture_output=True, text=True)
     check('inject_wump.py succeeds and self-validates', r.returncode == 0, r.stdout[-400:] + r.stderr[-400:])
     if r.returncode == 0:
         b, a = open(base, 'rb').read(), open(out, 'rb').read()
+        # Compare the superblock (block 1) byte by byte.
         diff = [i for i in range(BLK) if b[BLK + i] != a[BLK + i]]
         check('superblock: only s_fsize bytes changed', set(diff) <= set(range(SB_FSIZE, SB_FSIZE + 4)), diff)
         fs2 = CoherentFs(bytearray(a))

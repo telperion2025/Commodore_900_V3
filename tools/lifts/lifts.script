@@ -1,5 +1,8 @@
 # Lifts and Robots: copy the sources off the floppy, build them with
 # Coherent's own cc, then play a scripted opening and save screenshots.
+# Commands: type = a line with Enter, press = single keys ("_" is the space
+# bar), run = let the machine work for this many steps, pbm = save the
+# screen, prompt = wait for the shell. mklifts.pas describes them all.
 mark lifts: mount the source floppy
 floppy lifts-fd.img
 type /etc/mount /dev/fd1 /f0
@@ -18,15 +21,18 @@ mark lifts: play
 type ./lifts -d
 run 200000000
 pbm lifts-0-title
+# Leave the title picture.
 press _
 run 100000000
 pbm lifts-1-shaft
+# Walk to the right, into a room.
 press d
 run 100000000
 pbm lifts-2-room
 press d
 run 2500000
 pbm lifts-3-walking
+# Stop walking, then jump.
 press x
 run 4000000
 pbm lifts-4-walked
@@ -34,6 +40,7 @@ press _
 run 600000
 pbm lifts-5-jump
 run 20000000
+# Walk back to the lift, and use its terminal.
 press a
 run 60000000
 pbm lifts-6-shaft
@@ -42,6 +49,7 @@ run 60000000
 pbm lifts-7-terminal
 press t
 run 30000000
+# Quit the game; it asks for confirmation.
 press q
 run 20000000
 press y

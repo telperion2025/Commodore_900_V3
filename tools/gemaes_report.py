@@ -13,6 +13,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from coherentfs import CoherentFs
 
 
+# Follow a path from the root directory and return the inode number, or
+# None when it does not exist.
 def lookup(fs, path):
     ino = 2
     for part in [p for p in path.split('/') if p]:
@@ -23,6 +25,7 @@ def lookup(fs, path):
     return ino
 
 
+# Print a text file from the disk.
 def show(fs, path):
     ino = lookup(fs, path)
     print('==== %s' % path)
@@ -32,19 +35,21 @@ def show(fs, path):
     print(fs.read_file(ino).decode('latin-1').rstrip())
 
 
+# Print a screen dump, once as a rough picture made of characters and once
+# as PNG in base64.
 def picture(path):
     d = open(path, 'rb').read()
-    body = d[d.index(b'1024 800\n') + 9:]
+    body = d[d.index(b'1024 800\n') + 9:]  # the pixels after the header
     # the C900 stores black as 0: ink = bit clear
     print('==== %s' % os.path.basename(path))
     for cy in range(50):
         row = []
         for cx in range(128):
             black = 0
-            for y in range(cy * 16, cy * 16 + 16, 2):
+            for y in range(cy * 16, cy * 16 + 16, 2):  # every second line is enough
                 b = body[y * 128 + cx]
-                black += 8 - bin(b).count('1')
-            row.append('#' if black > 32 else ('+' if black > 6 else ' '))
+                black += 8 - bin(b).count('1')  # count the bits that are 0
+            row.append('#' if black > 32 else ('+' if black > 6 else ' '))  # of at most 64 pixels
         print(''.join(row).rstrip())
     try:
         from PIL import Image

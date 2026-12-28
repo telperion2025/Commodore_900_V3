@@ -16,6 +16,10 @@ import fnmatch, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from cofs_pack import Fs, u16, c32, B
 
+# Find the file systems on a hard disk without knowing its partitions. Try
+# each block as a beginning: the block after it must look like a superblock
+# with sensible sizes, and inode 2 must be a directory. After a hit,
+# continue behind that file system.
 def find_filesystems(data):
     out = []
     nblk = len(data) // B
@@ -35,6 +39,8 @@ def find_filesystems(data):
             b += 1
     return out
 
+# Visit all files and directories from the root on. "seen" protects against
+# a damaged directory that contains itself.
 def walk(fs, ino=2, path='', seen=None):
     seen = seen if seen is not None else set()
     for name, n in fs.listdir(ino):
@@ -49,6 +55,7 @@ def walk(fs, ino=2, path='', seen=None):
         elif m & 0xF000 == 0x8000:
             yield p, n, False
 
+# A message for GitHub must be a single line, so the line ends are coded.
 def esc(s):
     return s.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
 
@@ -58,14 +65,16 @@ def main():
         raise SystemExit(__doc__)
     img = args.pop(0)
     annotate = '--annotate' in args
-    items = []       # (priority, title, text)
-    groups = {}
-    skip = 0
+    items = []       # (priority, title, text)  # annotations: (priority, title, text)
+    groups = {}  # directory -> its logs, joined later by emit
+    skip = 0  # annotations that an earlier step has already shown
     if '--skip' in args:
         k = args.index('--skip'); skip = int(args[k+1]); del args[k:k+2]
     extract = None
     if '--extract' in args:
         k = args.index('--extract'); extract = args[k+1]; del args[k:k+2]
+    # Also report the screen dumps that mkgames collected in one file,
+    # where a line of five dashes and a name begins each screen.
     if '--screens' in args:
         k = args.index('--screens'); sfile = args[k+1]; del args[k:k+2]
         if os.path.exists(sfile):
@@ -88,6 +97,7 @@ def main():
     fss = find_filesystems(data)
     print(f'{img}: {len(fss)} filesystem(s): ' +
           ', '.join(f'@{b} ({n} blocks)' for b, n in fss))
+    # Go through all files of all file systems.
     for k, (start, n) in enumerate(fss):
         fs = Fs(data[start*B:(start+n)*B])
         for p, ino, isdir in walk(fs):
@@ -102,7 +112,7 @@ def main():
                 print(f'===== fs{k}{p} ({len(txt)} bytes)')
                 print(txt)
                 if annotate:
-                    pri = 0 if p.endswith('/results.log') or p.endswith('/probe.log') else 1
+                    pri = 0 if p.endswith('/results.log') or p.endswith('/probe.log') else 1  # the summaries come first
                     # one annotation per directory (a game's build + smoke logs)
                     key = f'fs{k}' + os.path.dirname(p)
                     groups.setdefault(key, []).append((pri, f'--- {os.path.basename(p)}', txt))
@@ -117,7 +127,10 @@ def emit(items, groups, skip):
         pri = min(pp for pp, _, _ in parts)
         body = ''
         for _, head, txt in sorted(parts, key=lambda x: x[1]):
-            budget = 3700 // len(parts)
+            budget = 3700 // len(parts)  # an annotation holds about 4 KB
+            # Too long: keep the first third and the last two thirds of the
+            # budget, because the end of a log usually says what went
+            # wrong.
             if len(txt) > budget:
                 txt = txt[:budget // 3] + '\n[... %d bytes cut ...]\n' % (len(txt) - budget) + txt[-(2 * budget) // 3:]
             body += head + '\n' + txt + '\n'

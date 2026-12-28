@@ -28,9 +28,12 @@ begin
   SetLength(Rates, Runs);
   for R := 0 to Runs - 1 do
   begin
+    { A new machine for each run, so that every run does the same work. }
     MakeServerRoms(C, B);
     Steps := 0;
-    T0 := GetTickCount64;
+    T0 := GetTickCount64;  { milliseconds }
+    { The kernel reaches its first HALT after about seven million steps.
+      The limit only stops a boot that went wrong. }
     for I := 1 to 12000000 do
     begin
       B.Step;
@@ -39,6 +42,7 @@ begin
         Break;
     end;
     Ms := GetTickCount64 - T0;
+    { Guard against a division by zero when a run was too short to measure. }
     if Ms > 0 then
       Rates[R] := Steps * 1000.0 / Ms
     else

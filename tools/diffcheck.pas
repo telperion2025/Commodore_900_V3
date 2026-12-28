@@ -1,4 +1,16 @@
 {$mode objfpc}{$H+}{$B+}
+{ The corpus is a text file. Its first line names the format, then follow
+  the cases:
+
+   CASE number
+   REGS r0 ... r15       registers at the start
+   FCW flags             flag word at the start
+   PROG n w1 ... wn      the program, n words
+   STEPS n               number of steps to compare
+   T pc fcw r0 ... r15 halt hash     one line per step, state after it
+   ENDCASE
+
+  All numbers are hexadecimal, except the counts and the halt flag. }
 program diffcheck;
 
 { Phase B differential replay (spec 01 section 9): replays the
@@ -15,13 +27,14 @@ uses
   SysUtils, Classes, C900P.Cpu.K, C900P.Cpu;
 
 const
-  LOAD_ADDR = $1000;
-  HASH_HI = $10000;
+  LOAD_ADDR = $1000;  { where each program is loaded }
+  HASH_HI = $10000;  { the hash covers memory up to here }
 
 var
   Lines: TStringList;
   Cases, StepsCompared, Divergences: LongWord;
 
+{ Split a line at its spaces into T and return the number of words in N. }
 procedure Tokens(const S: string; var T: array of string; out N: Integer);
 var
   P: Integer;
@@ -47,11 +60,13 @@ begin
   end;
 end;
 
+{ Read a hexadecimal number. }
 function Hx(const S: string): LongWord;
 begin
   Result := StrToInt('$' + S);
 end;
 
+{ Read a hexadecimal number of 64 bits, which StrToInt cannot hold. }
 function HexQ(const S: string): QWord;
 var
   I: Integer;
@@ -70,6 +85,8 @@ begin
   end;
 end;
 
+{ FNV-1a hash (64 bit) of the first 64 KB of memory. Comparing one number
+  replaces a copy of the memory for each step. }
 function Fnv64(C: TCore): QWord;
 var
   I: LongWord;
@@ -81,6 +98,10 @@ begin
   Result := H;
 end;
 
+{ Read one case from line LineIdx on, run it and compare every step. On
+  return LineIdx is behind the line ENDCASE. A difference is reported and
+  counted, and the comparison goes on, because the following steps show how
+  the error spreads. }
 procedure RunCase(Idx: LongWord; var LineIdx: Integer);
 var
   T: array[0..40] of string;
@@ -98,6 +119,7 @@ begin
   Tokens(Lines[LineIdx], T, N);
   Inc(LineIdx);
   Tokens(Lines[LineIdx], T, N);
+  { T[0] is the keyword of the line, so the values start at T[1]. }
   for R := 0 to 15 do
     Regs[R] := Hx(T[R + 1]);
   Inc(LineIdx);
@@ -121,6 +143,7 @@ begin
     C.Pc := LOAD_ADDR;
     for I := 0 to W - 1 do
     begin
+      { The Z8001 stores the high byte first. }
       C.Mem^[LOAD_ADDR + 2 * I] := (Prog[I] shr 8) and $FF;
       C.Mem^[LOAD_ADDR + 2 * I + 1] := Prog[I] and $FF;
     end;
@@ -128,6 +151,8 @@ begin
     S := 0;
     while S < Integer(Steps) do
     begin
+      { The recording stopped when the program halted or left its own code,
+        so stop at the same point. }
       if C.Halt or (C.Pc < LOAD_ADDR) or (C.Pc >= EndAddr) then
         Break;
       Step(C);
@@ -154,6 +179,7 @@ begin
 
       end;
     end;
+    { Both emulators must also agree on where the program ends. }
     if S <> Integer(Steps) then
     begin
       Inc(Divergences);
@@ -162,6 +188,7 @@ begin
   finally
     C.Free;
   end;
+  { Skip lines that were not used because the program ended early. }
   while (LineIdx < Lines.Count) and (Lines[LineIdx] <> 'ENDCASE') do
     Inc(LineIdx);
   Inc(LineIdx);

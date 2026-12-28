@@ -13,28 +13,37 @@ uses
   C900P.Cpu.K, C900P.Cpu, C900P.Bus, C900P.Board, C900P.Machine;
 
 var
+  { Running totals of the suite that is running now. Every suite clears
+    them first (ResetCounts), adds to them through Check and Skip, and
+    prints them last (Summary). }
   PassCount: Integer;
   FailCount: Integer;
   SkipCount: Integer;
 
+{ One test assertion. Label_ says what must hold; Detail is printed only on
+  failure, so callers put the value they really got there. }
 procedure Check(const Label_: string; Cond: Boolean; const Detail: string = '');
+{ Counts a check that could not run here, normally because the boot ROMs
+  are not on this machine. A skip never makes a suite fail. }
 procedure Skip(const Label_: string);
 procedure ResetCounts;
+{ Prints the suite's last line and returns its exit value: 0 when all is
+  well, 1 when any check failed. }
 function Summary(const SuiteName: string): Integer;
 
 { Scratch bus device recording traffic on one port (ports block-io suite) }
 type
   TWriteRec = record
-    Mode: LongWord;
-    Val: Word;
+    Mode: LongWord;  { which I/O space: 0 = standard, 1 = special }
+    Val: Word;  { byte or word the CPU sent }
   end;
 
   TPortDev = class(TBusDevice)
   public
-    Port: LongWord;
-    Writes: array of TWriteRec;
-    Reads: array of Byte;
-    ReadIdx: Integer;
+    Port: LongWord;  { the only port this device answers on }
+    Writes: array of TWriteRec;  { everything written, in order }
+    Reads: array of Byte;  { bytes to hand out, in order }
+    ReadIdx: Integer;  { next entry of Reads }
     constructor Create(APort: LongWord; const AReads: array of Byte);
     function RangeLo: LongWord; override;
     function RangeHi: LongWord; override;
@@ -55,8 +64,12 @@ type
     procedure WriteW(Mode, Port: LongWord; V: Word);
   end;
 
+{ Routes the I/O instructions of a bare CPU to the bus B. }
 procedure WireBus(C: TCore; B: TBus);
+{ Writes one 8-byte entry of the program status area (the Z8001's vector
+  table): the FCW and the PC that a trap loads. }
 procedure PsaEntry(Mem: PByteArray; Base: LongWord; Fcw: Word; Seg: Word; Off: Word);
+{ Stores a list of words in memory, high byte first, as the Z8000 does. }
 procedure WordsAt(Mem: PByteArray; Addr: LongWord; const Words: array of Word);
 
 function Hex16(V: Word): string;
@@ -79,24 +92,42 @@ function HaveRoms: Boolean;
 function HaveRealRoms: Boolean;
 function HaveAssets: Boolean;
 procedure MakeServerRoms(out C: TCore; out B: TBoard);
+{ FNV-1a, 64 bits: a small hash that pins file contents without a library. }
 function Fnv64Buf(const Buf: array of Byte): QWord;
 { Tap user-mode write(4) syscalls the way the Python suites wrap
   _deliver_trap: call BEFORE B.Step, when TrapReq is still pending. }
 function TapWrite4(C: TCore): Boolean;
 
 type
+  { The operand fields of one instruction word. The letters are those used
+    in the layout names of the opcode table: s and d are the source and
+    destination registers, i a small immediate, c a condition code, x an
+    index register, a, r and b other registers. Dsp is a branch distance. }
   TAsmF = record
     S, D, I, C, X, Imm, A, R, B, Dsp: Integer;
   end;
 
+{ A one-word assembler. Handler is the layout name used in the Zilog tables
+  and in opmap.inc, such as ZA1_ssss_dddd: "Z", then the fixed high hex
+  digits, then one token for each remaining 4-bit field. The fields come
+  from the arguments; -1 means "not used by this layout". Only the first
+  instruction word is built, so tests add extension words themselves. }
 function AsmWord(const Handler: string; S: Integer = -1; D: Integer = -1;
   I: Integer = -1; C: Integer = -1; X: Integer = -1; Imm: Integer = 0;
   A: Integer = -1; R: Integer = -1; B: Integer = -1; Dsp: Integer = 0): Word;
 
+{ A new CPU as it comes out of the constructor: segmented, system mode. }
 function Fresh: TCore;
+{ A new CPU with FCW = 0: non-segmented and normal mode. Addresses are then
+  plain 16-bit offsets, which suits the edge-case suite. }
 function FreshEdge: TCore;
+{ Stores an instruction (and anything after it) at Addr. }
 procedure Load(C: TCore; const Words: array of Word; Addr: LongWord = 0);
+{ Stores the words at Addr, points the PC there and runs one instruction.
+  This is how nearly every CPU test runs its instruction. }
 procedure Step1(C: TCore; const Words: array of Word; Addr: LongWord = 0);
+{ Loads a register pair with a segmented address: segment number in the
+  high half of the even register, offset in the odd one. }
 procedure SegPair(C: TCore; Pair: Integer; Seg: Word; Off: Word);
 
 implementation
@@ -104,6 +135,8 @@ implementation
 uses
   C900P.Loader;
 
+{ The next three routines are the whole test framework. Nothing here raises
+  an exception, so one failed check never hides the ones after it. }
 procedure Check(const Label_: string; Cond: Boolean; const Detail: string);
 begin
   if Cond then
@@ -161,6 +194,8 @@ begin
   Result := Port;
 end;
 
+{ Hands out the prepared bytes one after another, then zeros. Any other
+  port reads 0. }
 function TPortDev.Read(Mode, Addr: LongWord): Byte;
 begin
   if Addr = Port then
@@ -177,6 +212,8 @@ begin
     Result := 0;
 end;
 
+{ Records the write instead of doing anything with it. Mode shows whether
+  the CPU used standard or special I/O. }
 procedure TPortDev.Write(Mode, Addr: LongWord; Value: Byte);
 begin
   if Addr = Port then
@@ -187,11 +224,15 @@ begin
   end;
 end;
 
+{ A word read is two byte reads. Only the first one hits Port, so the low
+  byte is always 0 here. }
 function TPortDev.ReadW(Mode, Addr: LongWord): Word;
 begin
   Result := (Word(Read(Mode, Addr)) shl 8) or Read(Mode, Addr + 1);
 end;
 
+{ Unlike ReadW, a word write is logged as one entry with all 16 bits. That
+  lets a test tell OUT from OUTB. }
 procedure TPortDev.WriteW(Mode, Addr: LongWord; Value: Word);
 begin
   if Addr = Port then
@@ -208,6 +249,8 @@ begin
   Bus := ABus;
 end;
 
+{ Four thin forwarders. The CPU core calls plain method pointers for I/O,
+  and these have the signature it expects. }
 function TIoWire.ReadB(Mode, Port: LongWord): Byte;
 begin
   Result := Bus.ReadIO(Mode, Port);
@@ -232,6 +275,8 @@ procedure WireBus(C: TCore; B: TBus);
 var
   W: TIoWire;
 begin
+  { W is never freed: it must live as long as the CPU that points to it,
+    and the test programs are short-lived. }
   W := TIoWire.Create(B);
   C.FIoReadB := @W.ReadB;
   C.FIoReadW := @W.ReadW;
@@ -241,13 +286,13 @@ end;
 
 procedure PsaEntry(Mem: PByteArray; Base: LongWord; Fcw: Word; Seg: Word; Off: Word);
 begin
-  Mem^[Base] := 0;
+  Mem^[Base] := 0;  { word 0 is reserved }
   Mem^[Base + 1] := 0;
-  Mem^[Base + 2] := (Fcw shr 8) and $FF;
+  Mem^[Base + 2] := (Fcw shr 8) and $FF;  { word 1: new FCW }
   Mem^[Base + 3] := Fcw and $FF;
-  Mem^[Base + 4] := $80 or ((Seg shr 8) and $7F);
+  Mem^[Base + 4] := $80 or ((Seg shr 8) and $7F);  { bit 15 set = long segmented address }
   Mem^[Base + 5] := Seg and $FF;
-  Mem^[Base + 6] := (Off shr 8) and $FF;
+  Mem^[Base + 6] := (Off shr 8) and $FF;  { last word: new PC offset }
   Mem^[Base + 7] := Off and $FF;
 end;
 
@@ -275,6 +320,7 @@ begin
   Result := IntToHex(V, 2);
 end;
 
+{ Value of one hex digit, upper or lower case. }
 function HexVal(Ch: Char): Integer;
 begin
   if (Ch >= '0') and (Ch <= '9') then
@@ -283,6 +329,7 @@ begin
     Result := Ord(UpCase(Ch)) - Ord('A') + 10;
 end;
 
+{ Splits a layout name at its underscores. The caller frees the list. }
 function SplitToks(const S: string): TStringList;
 var
   Rest: string;
@@ -306,6 +353,8 @@ begin
   end;
 end;
 
+{ Picks the argument that a register token stands for, by its first letter.
+  An unused field (-1) becomes 0. }
 function FieldVal(Letter: Char; S, D, I, C, X, A, R, B: Integer): Integer;
 begin
   case Letter of
@@ -331,6 +380,8 @@ var
 begin
   Toks := SplitToks(Handler);
   try
+    { The first token is "Z" and the fixed hex digits. Idx counts the 4-bit
+      fields from 3 (the top one) down to 0. }
     Prefix := Copy(Toks[0], 2, MaxInt);
     Result := 0;
     Idx := 3;
@@ -342,6 +393,9 @@ begin
     for K := 1 to Toks.Count - 1 do
     begin
       Tok := Toks[K];
+      { ZC is the short LDB: its 8-bit immediate sits in the opcode word
+        itself. All other immediates and addresses are extension words, so
+        the token walk can stop there. }
       if (Handler = 'ZC_dddd_imm8') and (Tok = 'imm8') then
       begin
         Result := Result or (Word(Imm) and $FF);
@@ -350,6 +404,8 @@ begin
       if (Tok = 'imm8') or (Tok = 'imm16') or (Tok = 'imm32') or
          (Tok = 'addr') then
         Break;
+      { The branch distance fills the rest of the word: 8 bits for JR, 12
+        for CALR, and 7 plus a direction bit for DBJNZ and DJNZ. }
       if (Tok = 'dsp8') or (Tok = 'dsp12') then
       begin
         if Tok = 'dsp8' then
@@ -365,6 +421,7 @@ begin
           Result := Result or $80;
         Break;
       end;
+      { From here every token is one 4-bit field. V gets its value. }
       if (Tok = 'dddd') or (Tok = 'ssss') or (Tok = 'aaaa') or
          (Tok = 'rrrr') or (Tok = 'bbbb') or (Tok = 'ddN0') or
          (Tok = 'ssN0') then
@@ -380,12 +437,19 @@ begin
         V := C
       else if Tok = '1ccc' then
         V := 8 or C
+      { "00ii" and "01ii": two fixed bits, then a 2-bit immediate (DI and
+        EI). }
       else if (Tok = '00ii') or (Tok = '01ii') then
         V := (Ord(Tok[2]) - Ord('0')) * 4 or (I and 3)
+      { "00I0" and so on: the rotate group. Bit 1 chooses a rotation by one
+        or by two places. }
       else if (Tok = '00I0') or (Tok = '01I0') or (Tok = '10I0') or
               (Tok = '11I0') then
         V := ((Ord(Tok[1]) - Ord('0')) * 2 + (Ord(Tok[2]) - Ord('0'))) * 4 or
              ((I and 1) * 2)
+      { Anything else with four characters must be a fixed bit pattern such
+        as 0001. A token this code does not know is an error in the test,
+        so it raises instead of guessing. }
       else if Length(Tok) = 4 then
       begin
         AllHex := True;
@@ -403,6 +467,7 @@ begin
       if Idx < 0 then
         Break;
       Shift := 4 * Idx;
+      { Merge the field and move one 4-bit place to the right. }
       Result := Result or (Word(V and 15) shl Shift);
       Dec(Idx);
     end;
@@ -422,6 +487,7 @@ begin
   Result.Fcw := 0;
 end;
 
+{ Same as WordsAt, but on the CPU's own memory. }
 procedure Load(C: TCore; const Words: array of Word; Addr: LongWord);
 var
   I: Integer;
@@ -445,6 +511,8 @@ end;
 
 procedure SegPair(C: TCore; Pair: Integer; Seg: Word; Off: Word);
 begin
+  { Pair and $E clears the lowest bit, so either register of the pair may
+    be named. The segment number goes in bits 14 to 8. }
   C.SetRw(Pair and $E, (Seg and $7F) shl 8);
   C.SetRw((Pair and $E) or 1, Off and $FFFF);
 end;
@@ -455,8 +523,13 @@ begin
 end;
 
 const
+  { Hash of the real Commodore boot ROM pair after interleaving. A constant
+    instead of the ROM itself, which is copyrighted and is not in this
+    repository. }
   REAL_ROM_FNV64 = QWord($2d4209bfe40d7d56);
 
+{ Any failure to read or combine the files means "not the real ROMs", never
+  an error. }
 function HaveRealRoms: Boolean;
 var
   Img: TByteDyn;
@@ -479,6 +552,8 @@ begin
   Result := HaveRoms and FileExists(ImageHiRes);
 end;
 
+{ The usual machine for the ROM tests: server configuration with 1 MB of
+  RAM and, when it is there, the Hi.Res Coherent image as hard disk. }
 procedure MakeServerRoms(out C: TCore; out B: TBoard);
 var
   Hd: string;
@@ -494,12 +569,14 @@ var
   I: Integer;
   H: QWord;
 begin
-  H := QWord($cbf29ce484222325);
+  H := QWord($cbf29ce484222325);  { FNV-1a 64-bit offset basis }
   for I := 0 to High(Buf) do
-    H := (H xor Buf[I]) * QWord($100000001b3);
+    H := (H xor Buf[I]) * QWord($100000001b3);  { xor the byte, then multiply by the FNV prime }
   Result := H;
 end;
 
+{ True when user code has just executed SC #4, which is write() in
+  Coherent. The caller then finds the character in a register. }
 function TapWrite4(C: TCore): Boolean;
 begin
   Result := (C.TrapReq = TRAP_SYSCALL) and (not C.SysMode) and

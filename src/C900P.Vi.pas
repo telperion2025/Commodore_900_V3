@@ -18,6 +18,7 @@ type
     function ViPending: Boolean;            { PDMAC completion (one-shot) }
     function Pending: Boolean;              { any line above could fire }
     function NeedsTick: Boolean;            { false for no-op Tick devices }
+    { The CPU has taken this device's interrupt. }
     procedure ClearVi;
     procedure Tick;                         { CIO counter-timers advance }
   end;
