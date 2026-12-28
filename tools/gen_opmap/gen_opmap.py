@@ -27,9 +27,15 @@ OUT = os.path.join(REPO, 'src', 'opmap.inc')
 TRAILING = ('imm8', 'imm16', 'imm32', 'addr')
 
 
+# Take a layout name from the opcode table apart. "Z", then the fixed high
+# hex digits, then one token for each remaining 4-bit field, for example
+# ZA1_ssss_dddd: opcode A1, source register, destination register. A
+# register field ending in N0 must not be 0. Words that follow the opcode
+# (immediate values, addresses) come last. The position of a field is
+# counted in nibbles from the left.
 def parse_form(handler):
     toks = handler.split('_')
-    nib = len(toks[0][1:])
+    nib = len(toks[0][1:])  # the first nibble behind the fixed digits
     fields = {}
     trailing = []
     for tok in toks[1:]:
@@ -54,6 +60,9 @@ def parse_form(handler):
     }
 
 
+# The opcode map stores runs of equal opcodes. Spread them out into a table
+# with an entry (mnemonic, layout) for each of the 65536 possible words;
+# None marks a reserved one.
 def build_table(raw):
     table = [None] * 65536
     for start, count, idx in raw['runs']:
@@ -65,10 +74,12 @@ def build_table(raw):
     return table
 
 
+# The name of a mnemonic in the Pascal enumeration: ld becomes mnLd.
 def pas_name(mnem):
     return 'mn' + mnem[0].upper() + mnem[1:]
 
 
+# Return the text of opmap.inc.
 def emit(table):
     mnems = sorted({base for entry in table if entry for base, _ in [entry]})
     enum = ['mnReserved'] + [pas_name(m) for m in mnems]
@@ -77,6 +88,8 @@ def emit(table):
     forms = []
     form_idx = {}
 
+    # The index of a layout. Many opcodes share one, so each is stored
+    # once.
     def fid(form):
         key = json.dumps(form, sort_keys=True)
         if key not in form_idx:
@@ -84,8 +97,8 @@ def emit(table):
             forms.append(form)
         return form_idx[key]
 
-    ops = []
-    fids = []
+    ops = []  # for each word, the number of its mnemonic
+    fids = []  # for each word, the number of its layout, or 0
     for entry in table:
         if entry is None:
             ops.append(0)

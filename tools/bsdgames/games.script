@@ -11,6 +11,8 @@ type mkdir /usr/src
 prompt
 type mkdir /usr/src/bsdgames
 prompt
+# split_floppies.py replaces the next line with the copy and build steps of
+# all floppies.
 @COPY@
 type cd /usr/src/bsdgames
 prompt

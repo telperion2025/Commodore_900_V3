@@ -9,6 +9,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 from cofs_pack import Fs, B
 from games_report import find_filesystems, walk
 
+# Go through all files of all file systems on the disk and print those
+# whose path matches.
 def main():
     img, pats = sys.argv[1], sys.argv[2:]
     data = open(img, 'rb').read()

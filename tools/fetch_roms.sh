@@ -15,13 +15,17 @@
 #              fresh clone) and split into the same lo/hi file names, so every ROM-gated
 #              test, tool and game factory picks it up unchanged.
 # Switching overwrites whatever pair is already in assets/roms/.
+# Stop at the first command that fails, at a variable that is not set, and
+# when a command inside a pipe fails.
 set -euo pipefail
 
-HERE="$(cd "$(dirname "$0")/.." && pwd)"
+HERE="$(cd "$(dirname "$0")/.." && pwd)"  # the root of the repository, wherever the script is called from
 DEST="$HERE/assets/roms"
 ROM="${C900_ROM:-real}"
 BASE="https://raw.githubusercontent.com/bsdphk/PyReveng3/master/examples/CBM900"
 
+# The names, checksums and size of the two chips. L holds the low byte of
+# every word, H the high byte.
 LO="EPROM_C_900_boot-L_V_1.0.bin"
 HI="EPROM_C_900_boot-H_V_1.0.bin"
 LO_MD5="3b012295da0f72be7b6eb4c2a28c80e4"
@@ -46,6 +50,7 @@ if [ "$ROM" = "synthetic" ]; then
   export Z8ASM_ORACLE
   echo "synthetic ROM from $(git -C "$SRC" rev-parse --short HEAD 2>/dev/null || echo "$SRC")"
   TMP="$(mktemp -d)"
+  # Assemble the ROM and split the image into the two halves.
   python3 -I "$SRC/tools/assemble.py" "$SRC/src/rom/boot.asm" -o "$TMP/synth.img" --split "$TMP/synth"
   for half in L H; do
     f="$TMP/synth-$half.bin"
@@ -66,6 +71,10 @@ md5_of() {   # md5sum on Linux, md5 -q on macOS
     md5 -q "$1"
   fi
 }
+# Make sure that one chip image is present and right: download it when it
+# is missing or different, then check size and checksum. The file gets its
+# final name only after the check, so an interrupted download never looks
+# like a good one.
 fetch() {
   local name="$1" md5="$2" out="$DEST/$1"
   if [ -f "$out" ] && [ "$(md5_of "$out")" = "$md5" ]; then

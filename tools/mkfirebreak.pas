@@ -20,7 +20,7 @@ uses
   C900P.Cio, C900P.Scc, C900P.Hdc, C900P.Video.Hires;
 
 const
-  DEMO_FRAMES = 300;
+  DEMO_FRAMES = 300;  { length of the measured demonstration }
   KERNEL_PARK_PC = $300FC2;      { kernel idle HALT (logical) [C] }
   PARK_STABLE    = 300000;       { pc samples unchanged -> parked [C] }
   MIN_BOOT_STEPS = 3000000;      { ignore parks before this [C] }
@@ -39,39 +39,48 @@ const
   MOUNT_POINT = '/f0';
 
 type
+  { One emulated Commodore 900 with a hi-res screen, a keyboard, a hard
+    disk and a floppy, driven the way a person would drive it. The methods
+    type lines, watch what comes back, and give up with a clear message
+    when an answer does not come in time.
+
+    Time is always counted in emulated CPU steps, never in seconds, so a
+    run takes the same course on a fast and on a slow computer. }
   TSession = class(TObject)
   public
-    Cpu: TCore;
-    Board: TBoard;
-    Console: array of Byte;
-    Kbd: TZ8036CIO;
-    Hdc: THardDiskController;
-    Verbose: Boolean;
+    Cpu: TCore;  { the Z8001, with its registers and main memory }
+    Board: TBoard;  { the machine around the CPU; Step runs one instruction }
+    Console: array of Byte;  { text caught from the shell's write calls, see TapStep }
+    Kbd: TZ8036CIO;  { the CIO chip that receives the key presses }
+    Hdc: THardDiskController;  { the disk card: both media live in its memory }
+    Verbose: Boolean;  { also log each typed line and each swapped disk }
     LineMark: LongInt;  { console length when the last TypeLine began }
     constructor Create(const ARomLo, ARomHi, AHdPath, AFloppyPath: string;
       AVerbose: Boolean);
-    procedure TapStep;
-    procedure Run(N: LongWord);
-    procedure BootToShell;
-    procedure TypeLine(const S: string);
+    procedure TapStep;  { one step, listening to the shell's output }
+    procedure Run(N: LongWord);  { N steps }
+    procedure BootToShell;  { from power-on to the first '# ' prompt }
+    procedure TypeLine(const S: string);  { type one line and press Enter }
     function WaitFor(const Needle, What: string; Budget: Int64 = -1): string;
     function WaitScreen(const Needle, What: string): string;
-    function RamContains(const Sub: string): Boolean;
-    function EchoSince(Mark: LongInt): string;
-    function TailText(N: LongInt): string;
-    procedure InsertHardDisk(Blocks: LongInt);
-    function CmdLogText(N: LongInt): string;
+    function RamContains(const Sub: string): Boolean;  { is this text in memory? }
+    function EchoSince(Mark: LongInt): string;  { console text from Mark on }
+    function TailText(N: LongInt): string;  { the last N console characters }
+    procedure InsertHardDisk(Blocks: LongInt);  { put in an empty hard disk }
+    function CmdLogText(N: LongInt): string;  { the last N disk commands }
   end;
 
 var
-  VerboseFlag: Boolean = False;
+  VerboseFlag: Boolean = False;  { set by --verbose }
 
+{ Print a message and stop with exit code 1. }
 procedure Die(const Msg: string);
 begin
   WriteLn('mkcoherent: ', Msg);
   Halt(1);
 end;
 
+{ The help text, then exit code 2 (bad command line). }
 procedure Usage;
 begin
   WriteLn('usage: mkcoherent OUT [--blocks N] [--src FILE] [--verify]');
@@ -86,6 +95,9 @@ end;
 function ScanCode(Ch: Char): Integer;
 begin
   case Ch of
+    { The codes follow the position of the key on the keyboard, row by row,
+      and not the letter: digits first, then the row of Q, of A and of Z.
+      They are the codes of the IBM PC keyboard. }
     '1'..'9': Result := $02 + (Ord(Ch) - Ord('1'));
     '0': Result := $0B;
     '-': Result := $0C;
@@ -102,7 +114,7 @@ begin
     'p': Result := $19;
     '[': Result := $1A;
     ']': Result := $1B;
-    #13: Result := $1C;
+    #13: Result := $1C;  { Enter }
     'a': Result := $1E;
     's': Result := $1F;
     'd': Result := $20;
@@ -127,23 +139,27 @@ begin
     '.': Result := $34;
     '/': Result := $35;
     '*': Result := $36;
-    ' ': Result := $39;
+    ' ': Result := $39;  { the space bar }
   else
     Result := -1;
   end;
 end;
 
+{ FNV-1a hash (32 bit) of the first N bytes of memory. The boot trace
+  prints it, so two runs, or this emulator and the Python one, can be
+  compared by a single number at the same step. }
 function RamHash(Mem: PByteArray; N: LongWord): LongWord;
 var
   I: LongWord;
   H: LongWord;
 begin
-  H := $811C9DC5;
+  H := $811C9DC5;  { the start value that FNV prescribes }
   for I := 0 to N - 1 do
-    H := (H xor Mem^[I]) * $01000193;
+    H := (H xor Mem^[I]) * $01000193;  { the FNV prime; the product wraps at 32 bits }
   Result := H;
 end;
 
+{ Write N bytes from memory to a file, for study after a failure. }
 procedure DumpFile(const Name: string; P: Pointer; N: LongWord);
 var
   Fs: TFileStream;
@@ -157,6 +173,7 @@ begin
   end;
 end;
 
+{ Read a whole file into a byte array. }
 function LoadFileBytes(const Path: string): TByteArr;
 var
   Fs: TFileStream;
@@ -186,7 +203,7 @@ begin
     Session B: hd = the built system, floppy absent (rootdev = hd;
     the ROM falls back to the hard disk when the floppy has no boot
     block - pinned at milestone 5a/5b of the oracle). }
-  MakeMachine('hires', Cpu, Board, AHdPath, AFloppyPath, ARomLo, ARomHi, 1024);
+  MakeMachine('hires', Cpu, Board, AHdPath, AFloppyPath, ARomLo, ARomHi, 1024);  { 1024 = KB of main memory }
   Kbd := TZ8036CIO(Board.Keyboard);
   Hdc := THardDiskController(Board.Hdc);
   if Kbd = nil then
@@ -195,6 +212,8 @@ begin
     Die('PDMAC card not attached');
 end;
 
+{ Search all of memory for a text. It is slow and used only in error
+  messages. }
 function TSession.RamContains(const Sub: string): Boolean;
 var
   J, K, M: LongWord;
@@ -220,6 +239,15 @@ begin
   end;
 end;
 
+{ Run one instruction. When that step is about to carry out the system call
+  write (number 4) made by a user program, keep a copy of a byte of what is
+  being written. Trap request 3 is the SC instruction, and the low byte of
+  its opcode is the number of the system call. The shell writes its prompt
+  one character at a time, and the character is then in the low byte of
+  register R12.
+
+  Programs that write whole blocks (ls, wc, most games) do not show up here
+  in full. Their text has to be read from the screen, see WaitScreen. }
 procedure TSession.TapStep;
 begin
   { tap user-mode write(4) before the step that delivers the trap:
@@ -234,6 +262,7 @@ begin
   Board.Step;
 end;
 
+{ Run N instructions. }
 procedure TSession.Run(N: LongWord);
 var
   I: LongWord;
@@ -242,6 +271,9 @@ begin
     TapStep;
 end;
 
+{ Boot from the floppy and return when the kernel sleeps with the root
+  shell prompt on the screen. Any other result ends the program with as
+  much information as can be collected. }
 procedure TSession.BootToShell;
 var
   Total, LastPc: LongWord;
@@ -254,6 +286,7 @@ begin
   begin
     TapStep;
     Inc(Total);
+    { Count how long the program counter has stood still. }
     if Cpu.Pc = LastPc then
       Inc(Same)
     else
@@ -261,6 +294,7 @@ begin
       LastPc := Cpu.Pc;
       Same := 0;
     end;
+    { A sign of life in the log every half million steps. }
     if (Total mod 500000) = 0 then
       WriteLn('  [trace] step=', Total,
         ' hash=', IntToHex(RamHash(Cpu.Mem, $100000), 8),
@@ -305,8 +339,14 @@ begin
     '; last disk commands: ' + CmdLogText(12));
 end;
 
+{ Type a line and press Enter. Each key is pressed, then the machine runs
+  until the kernel has fetched the code from the keyboard chip, then a
+  little longer so that the kernel can act on it. Pressing the next key too
+  soon would lose it. }
 procedure TSession.TypeLine(const S: string);
 const
+  { The characters typed with Shift, and below them the keys that carry
+    them on the C900 keyboard, in the same order. }
   SHIFTED   = '><|_&":!?()';
   SHIFTBASE = '.,\-7'';1/90';
 var
@@ -327,6 +367,7 @@ begin
       Ch := #13;
     Shift := False;
     Base := Ch;
+    { Find out whether the character needs Shift, and which key it is on. }
     if Ch in ['A'..'Z'] then
     begin
       Shift := True;
@@ -359,6 +400,8 @@ begin
       Die('cannot type character ' + IntToStr(Ord(Ch)) +
         ' (no ktab entry; the typed alphabet is lowercase letters, ' +
         'digits and - = [ ] ; apostrophe backslash , . / * space)');
+    { Press the key and run until the CIO reports that the code has been
+      read. }
     Kbd.Press(Char(Code));
     N := 0;
     repeat
@@ -371,6 +414,7 @@ begin
     WriteLn('  typed: ', S);
 end;
 
+{ The console text written since position Mark. }
 function TSession.EchoSince(Mark: LongInt): string;
 var
   I, N: LongInt;
@@ -383,6 +427,7 @@ begin
     Result[I - Mark + 1] := Chr(Console[I]);
 end;
 
+{ The last N characters of the console text, for messages. }
 function TSession.TailText(N: LongInt): string;
 var
   I, Len, Start: LongInt;
@@ -396,6 +441,10 @@ begin
     Result[I + 1] := Chr(Console[Start + I]);
 end;
 
+{ Run until Needle appears in the console text, and return the text that
+  came in the meantime. What names the thing being waited for in the error
+  message. Budget is the largest number of steps to wait; without it
+  PROMPT_TIMEOUT applies. }
 function TSession.WaitFor(const Needle, What: string; Budget: Int64): string;
 var
   Mark, LastLen, Len, L, I, J, Start: LongInt;
@@ -427,9 +476,11 @@ begin
   begin
     TapStep;
     Inc(N);
+    { A compile can run for a billion steps: show that it still lives. }
     if (N mod 50000000) = 0 then
       WriteLn('  [wait] ', What, ' ... ', N, ' steps');
     Len := Length(Console);
+    { Searching is only worth the time when something new was written. }
     if (Len <> LastLen) or (N = 1) then
     begin
       LastLen := Len;
@@ -459,6 +510,9 @@ begin
   Result := EchoSince(Mark);
 end;
 
+{ Run until Needle can be read on the screen. The emulator recognises the
+  characters in the picture by comparing them with the kernel's own font.
+  Return the whole screen as text. }
 function TSession.WaitScreen(const Needle, What: string): string;
 var
   N, I: LongWord;
@@ -484,6 +538,9 @@ begin
     ']; write(4) tail: ' + TailText(160));
 end;
 
+{ The last N commands that the disk card received, as one line: drive,
+  operation code, first block, number of blocks and memory address. It
+  tells in an error message what the kernel was last busy with. }
 function TSession.CmdLogText(N: LongInt): string;
 var
   I, Start: LongInt;
@@ -506,6 +563,7 @@ begin
   end;
 end;
 
+{ Replace the hard disk with an empty one of the given size. }
 procedure TSession.InsertHardDisk(Blocks: LongInt);
 begin
   { blank the HARD-DISK channel mid-session. The kernel roots on the
@@ -532,6 +590,8 @@ procedure LoginRoot(S: TSession);
 var
   Echo: string;
 begin
+  { The boot floppy starts a shell without a login. Starting getty by hand
+    gives the normal login prompt. }
   S.TypeLine('/etc/getty');
   S.WaitScreen('Coherent login: ', 'the login prompt');
   S.TypeLine('root');
@@ -554,6 +614,9 @@ begin
     WriteLn('  logged in as root; space scan code verified live');
 end;
 
+{ Replace the hard disk with the contents of an image file while the
+  machine runs. A block has 512 bytes, so any other length means a damaged
+  file. }
 procedure SwapInImage(S: TSession; const Path: string);
 var
   Img: TByteArr;
@@ -570,6 +633,8 @@ begin
       Length(Img) div 512, ' blocks)');
 end;
 
+{ Take the floppy out and put the disk image Path in; an empty Path leaves
+  the drive empty. }
 procedure SwapFloppy(S: TSession; const Path: string);
 begin
   { the floppy channel is only swappable while it is NOT the root fs
@@ -593,6 +658,8 @@ begin
       S.Hdc.Floppy.Sectors, ' blocks)');
 end;
 
+{ Print everything known about the present state under a heading: the last
+  console text, the screen as text and the last disk commands. }
 procedure DumpScreen(S: TSession; const Tag: string);
 begin
   WriteLn('  [screen ', Tag, ' write(4) tail]: ' + S.TailText(300));
@@ -611,6 +678,8 @@ begin
   DumpScreen(S, Tag);
 end;
 
+{ Save the hard disk. The emulator keeps the disk in memory, so without
+  this step nothing that Coherent wrote would survive. }
 procedure FlushHd(S: TSession; const Path: string);
 var
   Fs: TFileStream;
@@ -626,6 +695,7 @@ begin
     Length(S.Hdc.Hd.Image) div 512, ' blocks)');
 end;
 
+{ Create a disk image of Blocks blocks filled with zeros. }
 procedure MakeBlankFile(const Path: string; Blocks: LongInt);
 var
   Fs: TFileStream;
@@ -642,6 +712,8 @@ begin
   end;
 end;
 
+{ The last N console bytes in readable form: a line end becomes '|' and
+  everything that cannot be printed becomes '.'. }
 function PrintTail(S: TSession; N: LongInt): string;
 var
   I, Start: LongInt;
@@ -667,6 +739,9 @@ begin
   end;
 end;
 
+{ Run until Needle can be read on the screen, at most Budget steps. The
+  screen is looked at once per million steps, because reading it costs far
+  more time than running the machine. }
 procedure WaitScreenBudget(S: TSession; const Needle, What: string;
   Budget: Int64);
 var
@@ -688,6 +763,9 @@ begin
     IntToStr(Budget) + ' steps)');
 end;
 
+{ Start from the hard disk and wait for Needle on the screen. First run far
+  enough for the kernel to be in memory, then find its font there (near the
+  address 0A3AE6), because the screen can only be read with that font. }
 procedure BootToPrompt(S: TSession; const Needle, What: string);
 begin
   { the built hd system boots from hd (floppy absent: ROM hd-fallback,
@@ -701,6 +779,9 @@ begin
 end;
 
 
+{ Save the whole screen as a picture. PBM in its binary form has a short
+  text header and then one bit per pixel, 128 bytes for a line of 1024
+  pixels, which is also the layout of the screen memory. }
 procedure DumpPbm(S: TSession; const Name: string);
 var
   Fs: TFileStream;
@@ -728,7 +809,7 @@ end;
 { coarse render: one character per 8x16 pixel cell, by lit-pixel count }
 procedure AsciiShot(S: TSession; const Tag: string);
 const
-  Ramp = ' .:-=+*#%@';
+  Ramp = ' .:-=+*#%@';  { from dark to bright }
 var
   V: PByte;
   CX, CY, R, B, N: LongInt;
@@ -744,19 +825,20 @@ begin
       N := 0;
       for R := 0 to 15 do
       begin
-        B := V[(CY * 16 + R) * 128 + CX];
+        B := V[(CY * 16 + R) * 128 + CX];  { eight pixels of line R in this cell }
         while B <> 0 do
         begin
           Inc(N, B and 1);
           B := B shr 1;
         end;
       end;
-      Line := Line + Ramp[1 + (N * 9) div 128];
+      Line := Line + Ramp[1 + (N * 9) div 128];  { 0 to 128 lit pixels become one of ten characters }
     end;
     WriteLn(Line, '|');
   end;
 end;
 
+{ The size of a file on the host, in bytes. }
 function HostSize(const Path: string): Int64;
 var
   Fs: TFileStream;
@@ -769,6 +851,9 @@ begin
   end;
 end;
 
+{ Run one of the game's benchmarks and return how many steps it took, from
+  the typing of the command to the closing message. The screen is cleared
+  afterwards, so that the next call does not find this message again. }
 function BenchSteps(S: TSession; const Cmd: string): Int64;
 var
   M: Int64;
@@ -782,6 +867,8 @@ begin
   S.WaitFor('# ', 'clear', 200000000);
 end;
 
+{ Measure one operation of the game. Running it once and eleven times and
+  taking the difference removes the cost of starting the program. }
 procedure Prof(S: TSession; const F, What: string);
 var
   A, B: Int64;
@@ -810,6 +897,9 @@ begin
   case M of
     mnLd, mnLdb, mnAdd, mnAddb, mnSub, mnSubb, mnCp, mnCpb, mnAnd, mnAndb,
     mnOr, mnOrb, mnXor, mnXorb, mnAdc, mnAdcb, mnSbc, mnSbcb, mnTest, mnTestb:
+      { In each group the time depends on where the operand is: in a
+        register, at an address in a register, or at an address in the
+        instruction. }
       case Md of 2: Result := 4; 0: Result := 7; else Result := 12; end;
     mnLdl, mnAddl, mnSubl, mnCpl, mnTestl:
       case Md of 2: Result := 8; 0: Result := 14; else Result := 17; end;
@@ -843,6 +933,8 @@ begin
     mnDivl: Result := 744;
     mnSla, mnSlab, mnSll, mnSllb, mnSlal, mnSlll:
       begin
+        { A shift takes time for each bit. The count is in the second word,
+          negative for a shift to the right. }
         N := SmallInt(W2);
         if N < 0 then N := -N;
         if N > 32 then N := 32;
@@ -860,11 +952,15 @@ begin
   end;
 end;
 
+{ Run the game's demonstration, in which it plays itself for a fixed number
+  of frames, and find out where the time goes. The cost of every
+  instruction is added to a counter for its address, which gives a table of
+  the most expensive parts of the program. }
 procedure ProfDemo(S: TSession);
 var
-  Hist: array[0..4095] of Int64;
-  Hist2: array[0..255] of Int64;
-  CycU, CycS, StU, StS, M, N, Best, C1: Int64;
+  Hist: array[0..4095] of Int64;  { cycles per 16 bytes of user code }
+  Hist2: array[0..255] of Int64;  { cycles per 256 bytes of user code }
+  CycU, CycS, StU, StS, M, N, Best, C1: Int64;  { cycles and steps, in user and system mode }
   I, J, K: LongInt;
   Done: Boolean;
   SavePc: LongWord;
@@ -885,6 +981,10 @@ begin
     begin
       if not S.Cpu.Halt then
       begin
+        { Read the next two words of the program without executing them,
+          and put the program counter back. The reading fails when the
+          memory management refuses it; then the instruction counts with
+          the default cost. }
         SavePc := S.Cpu.Pc;
         try
           Op1 := S.Cpu.FetchW;
@@ -908,6 +1008,7 @@ begin
       S.TapStep;
     end;
     Inc(N, 1000000);
+    { The demonstration prints this line when it has ended. }
     if Pos('firebreak demo frames=', THiResConsole(S.Board.Video).KernelText) > 0 then
       Done := True;
   end;
@@ -920,6 +1021,9 @@ begin
     Die('the demo never reported');
   end;
   N := S.Cpu.StepCount - M;
+  { The emulator runs at a certain number of steps per second on a given
+    computer; 7 and 5.4 million are speeds that were measured on two of
+    them. }
   WriteLn('  demo: ', DEMO_FRAMES, ' frames in ', N, ' steps = ',
     N div DEMO_FRAMES, ' steps/frame (', (7000000 * DEMO_FRAMES) div N,
     ' fps at 7M steps/s, ', (5400000 * DEMO_FRAMES) div N,
@@ -932,6 +1036,7 @@ begin
       ' fps at 6 MHz, ',
       FormatFloat('0.0', 10000000.0 * DEMO_FRAMES / (CycU + CycS)),
       ' fps at 10 MHz (no wait states)');
+  { The kernel's share, then the thirty most expensive places in the game. }
   WriteLn('  PROFILE user steps=', StU, ' system steps=', StS,
     ' system=', (StS * 100) div (StU + StS + 1), '%');
   for K := 1 to 30 do
@@ -961,6 +1066,8 @@ begin
   end;
 end;
 
+{ Press one key given by its scan code, for keys like Escape that have no
+  character. }
 procedure KeyCode(S: TSession; Code: Integer);
 var
   N: LongInt;
@@ -974,6 +1081,7 @@ begin
   S.Run(SETTLE_STEPS);
 end;
 
+{ Press the key of one character, without Enter. }
 procedure Key(S: TSession; Ch: Char);
 begin
   KeyCode(S, ScanCode(Ch));
@@ -987,6 +1095,8 @@ var
   Blocks: LongInt;
   
 begin
+  { The files that every run needs: the two halves of the boot ROM, and the
+    three Coherent floppies (Vol1 for the hi-res screen). }
   RomLo := 'assets/roms/EPROM_C_900_boot-L_V_1.0.bin';
   RomHi := 'assets/roms/EPROM_C_900_boot-H_V_1.0.bin';
   Vol1 := 'assets/Coherent.0.7.3.Vol1.Hi.Res.bin';
@@ -1009,11 +1119,17 @@ begin
   if not FileExists(SrcPath) then
     Die('sources floppy not found: ' + SrcPath);
 
+  { Session A runs from the floppy. The installation ends with the request
+    to press the reset key. }
   WriteLn('[1] SESSION A - boot Vol1 and run the real build');
   MakeBlankFile('blank-hd.img', Blocks);
   S := TSession.Create(RomLo, RomHi, 'blank-hd.img', Vol1, VerboseFlag);
   S.BootToShell;
   LoginRoot(S);
+  { build is Coherent's own installation program. It asks for confirmation
+    before it erases the hard disk; Enter says yes. Then it tests the disk
+    for bad blocks, makes the file system, copies the root floppy and asks
+    for a reset. }
   S.TypeLine('build');
   S.WaitScreen('destroy all data', 'the build warning');
   S.TypeLine('');
@@ -1023,6 +1139,9 @@ begin
 
   WriteLn('[2] SESSION B - reboot from the built hard disk, feed Vol2/Vol3');
   S.Free;
+  { Session B is that reset: a new machine with the same hard disk and no
+    floppy, so the boot ROM starts from the hard disk. The installation
+    goes on by itself and asks for the other two floppies. }
   S := TSession.Create(RomLo, RomHi, 'build-hd.img', '', VerboseFlag);
   BootToPrompt(S, 'Insert volume 2', 'the hd boot and build resume');
   SwapFloppy(S, Vol2);
@@ -1062,6 +1181,9 @@ begin
   DumpScreen(S, 'C-cc');
   S.TypeLine('mv l.out /bin/firebreak');
   S.WaitFor('# ', 'mv l.out', 200000000);
+  { Coherent's cc writes l.out only when the compilation succeeded. When mv
+    cannot find the file, stop here, with the messages of cc still on the
+    screen. }
   if Pos('mv: l.out', THiResConsole(S.Board.Video).KernelText) > 0 then
   begin
     DumpScreen(S, 'FAIL-cc');
@@ -1087,6 +1209,9 @@ begin
     WriteLn(THiResConsole(S.Board.Video).KernelText);
   end;
 
+  { A short game with real key presses: start, turn the hose, spray, walk,
+    pause, and leave with Escape. Pictures are saved at each stage for a
+    person to look at. }
   WriteLn('[5] play from the shell with keys');
   S.TypeLine('firebreak');
   S.Run(40000000);
@@ -1136,6 +1261,8 @@ begin
   S.Run(20000000);
   FlushHd(S, OutPath);
 
+  { The last proof is the way a player will use the disk: a new machine,
+    only this hard disk, and the game must start. }
   WriteLn('[7] SESSION C - boot the shipped disk alone and run the game');
   S.Free;
   S := TSession.Create(RomLo, RomHi, OutPath, '', VerboseFlag);
@@ -1157,7 +1284,7 @@ begin
     S.TypeLine('root');
     S.WaitFor('# ', 'root shell on the shipped disk', 200000000);
   end;
-  S.TypeLine('firebreak -d 30');
+  S.TypeLine('firebreak -d 30');  { a short demonstration is enough here }
   WaitScreenBudget(S, 'firebreak demo frames=', 'the demo on the shipped disk',
     1000000000);
   DumpScreen(S, 'F-demo');
